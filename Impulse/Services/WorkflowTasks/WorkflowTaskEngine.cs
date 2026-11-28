@@ -1410,11 +1410,23 @@ namespace Impulse.Services.WorkflowTasks
                 if (request.Status != "Pending")
                     throw new InvalidOperationException($"Production deletion request #{requestId} is already {request.Status}.");
 
-                // Final check: confirm no linked downstream issuances
+                // Final check: confirm no linked downstream issuances, lot splits, or posted bills
                 int issCount = await _makerRcvListData.CheckIssuanceExistsAsync(request.EntityRefID);
                 if (issCount > 0)
                 {
                     throw new InvalidOperationException($"Cannot delete Lot #{request.LotNo}: {issCount} linked downstream issuance(s) found. Delete them first or reject this request.");
+                }
+
+                int splitCount = await _makerRcvListData.CheckLotSplitExistsAsync(request.EntityRefID);
+                if (splitCount > 0)
+                {
+                    throw new InvalidOperationException($"Cannot delete Lot #{request.LotNo}: Lot has been split. Reject this request.");
+                }
+
+                int billingCount = await _makerRcvListData.CheckBillingExistsAsync(request.EntityRefID);
+                if (billingCount > 0)
+                {
+                    throw new InvalidOperationException($"Cannot delete Lot #{request.LotNo}: Lot has already been billed. Reject this request.");
                 }
 
                 // 1. Delete receiving record (archives to VendRcvdDetail_Deletions & deletes from VendRcvdDetail)

@@ -164,12 +164,13 @@ namespace DataAccessLibrary.DAC.Dashboard
 
             // 4. Open Maker POs
             string openPoSql = @"
-                SELECT VItemOpenPOs.EntryID, VItemOpenPOs.RecieptID, VItemOpenPOs.VenderName AS MakerName,
+                SELECT VItemOpenPOs.EntryID, VItemOpenPOs.RecieptID AS ReceiptID, VItemOpenPOs.VenderName AS MakerName,
                        VItemOpenPOs.OrderNo, ISNULL(FCustomerOrders.InternalRefNo, VItemOpenPOs.OrderNo) AS InternalRefNo,
                        VItemOpenPOs.Qty, VItemOpenPOs.ReturnDT, VItemOpenPOs.MasterPONo
                 FROM VItemOpenPOs
                 LEFT OUTER JOIN FCustomerOrders ON VItemOpenPOs.OrderNo = FCustomerOrders.OrderNo
-                WHERE VItemOpenPOs.ItemCode = @ItemCode";
+                WHERE VItemOpenPOs.ItemCode = @ItemCode
+                  AND VItemOpenPOs.Qty > 0";
 
             if (!string.IsNullOrWhiteSpace(filterOrderNo))
                 openPoSql += " AND VItemOpenPOs.OrderNo = @FilterOrderNo";

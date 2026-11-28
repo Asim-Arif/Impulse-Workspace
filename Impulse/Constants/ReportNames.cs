@@ -134,8 +134,10 @@ namespace Impulse.Constants
             public const string DesignationDetail      = Folder + "Designation.rpt";
 
             // Loan & Advance Ledger Reports
-            public const string ShortTermLoanLedger     = Folder + "ShortTermLoanLedger.rpt";
-            public const string EmployeeLoanLedger      = Folder + "EmployeeLoanLedger.rpt";
+            public const string ShortTermLoanLedger      = Folder + "ShortTermLoanLedger.rpt";
+            public const string EmployeeLoanLedger       = Folder + "EmployeeLoanLedger.rpt";
+            public const string EmpLoanBalance           = Folder + "rptEmpLoanBalance.rpt";
+            public const string EmpLoanBalanceTerminated = Folder + "rptEmpLoanBalanceTerminated.rpt";
         }
 
 

@@ -18,6 +18,8 @@ namespace DataAccessLibrary.Interface.Production
         Task<(bool Success, string Message)> MarkMoveToStoreAsync(long vrdEntryId, string userName, string machineName);
         Task<bool> UpdateManualPTCNoAsync(string lotNo, string manualPTCNo);
         Task<int> CheckIssuanceExistsAsync(long vrdEntryId);
+        Task<int> CheckLotSplitExistsAsync(long vrdEntryId);
+        Task<int> CheckBillingExistsAsync(long vrdEntryId);
         Task<bool> GetUserRightAsync(string rightName, string userName);
 
         // Split / Transfer Lot lookups

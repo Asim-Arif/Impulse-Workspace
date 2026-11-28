@@ -421,9 +421,50 @@ namespace DataAccessLibrary.DAC.Production
                         p, tx);
                 }
 
-                // Get LotNo for clean-up if isolated
-                string? deletedLotNo = await db.ExecuteScalarAsync<string>(
-                    "SELECT LotNo FROM VendRcvdDetail WHERE EntryID = @VRD_EntryID", p, tx);
+                // Get LotNo & RcvdQty for reversal and clean-up
+                var vrdInfo = await db.QueryFirstOrDefaultAsync<(string? LotNo, int RcvdQty)>(
+                    "SELECT LotNo, ISNULL(RcvdQty, 0) AS RcvdQty FROM VendRcvdDetail WHERE EntryID = @VRD_EntryID", p, tx);
+                string? deletedLotNo = vrdInfo.LotNo;
+
+                // 0b. Reverse VendIssdDetail_ReturnDTs.RcvQty (mirrors legacy mnuDeleteRcving_Click)
+                if (vrdInfo.RcvdQty > 0)
+                {
+                    var returnDtRows = (await db.QueryAsync<(int EntryID, int RcvQty)>(@"
+                        SELECT rd.EntryID, ISNULL(rd.RcvQty, 0) AS RcvQty
+                        FROM VendIssdDetail_ReturnDTs rd
+                        INNER JOIN VendIssdDetail vid ON rd.VIS_RefID = vid.EntryID
+                        INNER JOIN VendRcvdDetail vrd ON vid.EntryID = vrd.Issue_RefID
+                        WHERE ISNULL(rd.RcvQty, 0) > 0
+                          AND vrd.EntryID = @VRD_EntryID
+                        ORDER BY rd.ReturnDT DESC", p, tx)).ToList();
+
+                    int remainingToReverse = vrdInfo.RcvdQty;
+                    foreach (var rd in returnDtRows)
+                    {
+                        if (remainingToReverse <= 0) break;
+                        int reverseQty = Math.Min(rd.RcvQty, remainingToReverse);
+                        await db.ExecuteAsync(
+                            "UPDATE VendIssdDetail_ReturnDTs SET RcvQty = RcvQty - @ReverseQty WHERE EntryID = @EntryID",
+                            new { ReverseQty = reverseQty, EntryID = rd.EntryID }, tx);
+                        remainingToReverse -= reverseQty;
+                    }
+                }
+
+                // 0c. Reverse VendIssdDetail.RcvdQty on the parent issuance (mirrors legacy mnuDeleteRcving_Click)
+                await db.ExecuteAsync(@"
+                    UPDATE vid
+                    SET vid.RcvdQty = CASE
+                        WHEN ISNULL(vid.RcvdQty, 0) >= Tab1.RcvdQty THEN ISNULL(vid.RcvdQty, 0) - Tab1.RcvdQty
+                        ELSE 0
+                    END
+                    FROM VendIssdDetail vid
+                    INNER JOIN (
+                        SELECT Issue_RefID, SUM(ISNULL(RcvdQty, 0)) AS RcvdQty
+                        FROM VendRcvdDetail
+                        WHERE EntryID = @VRD_EntryID
+                          AND ISNULL(Issue_RefID, 0) > 0
+                        GROUP BY Issue_RefID
+                    ) Tab1 ON vid.EntryID = Tab1.Issue_RefID", p, tx);
 
                 // 1. Log to deletions archive
                 await db.ExecuteAsync(@"
@@ -437,7 +478,10 @@ namespace DataAccessLibrary.DAC.Production
                     INNER JOIN VendRcvdDetail vrd ON vr.EntryID = vrd.RefID
                     WHERE vrd.EntryID = @VRD_EntryID", p, tx);
 
-                // 2. Delete detail row
+                // 2. Delete ReturnDTs link & detail row
+                await db.ExecuteAsync(
+                    "DELETE FROM VendRcvdDetail_VID_RDTs WHERE VRD_RefID = @VRD_EntryID", p, tx);
+
                 await db.ExecuteAsync(
                     "DELETE FROM VendRcvdDetail WHERE EntryID = @VRD_EntryID", p, tx);
 
@@ -569,6 +613,22 @@ namespace DataAccessLibrary.DAC.Production
             using IDbConnection db = new SqlConnection(ConnectionString);
             return await db.ExecuteScalarAsync<int>(
                 "SELECT COUNT(*) FROM VendIssdDetail WHERE Rcvd_RefID = @VRD_EntryID",
+                new { VRD_EntryID = vrdEntryId });
+        }
+
+        public async Task<int> CheckLotSplitExistsAsync(long vrdEntryId)
+        {
+            using IDbConnection db = new SqlConnection(ConnectionString);
+            return await db.ExecuteScalarAsync<int>(
+                "SELECT COUNT(VRD_From_RefID) FROM LotTransferDetails WHERE VRD_From_RefID = @VRD_EntryID",
+                new { VRD_EntryID = vrdEntryId });
+        }
+
+        public async Task<int> CheckBillingExistsAsync(long vrdEntryId)
+        {
+            using IDbConnection db = new SqlConnection(ConnectionString);
+            return await db.ExecuteScalarAsync<int>(
+                "SELECT COUNT(VRD_RefID) FROM MakerPostedBillsDetail_Receivings WHERE VRD_RefID = @VRD_EntryID",
                 new { VRD_EntryID = vrdEntryId });
         }
 

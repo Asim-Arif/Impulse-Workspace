@@ -29,8 +29,9 @@ namespace Impulse.Pages.Payroll.Reports
         private string CriteriaModalTitle { get; set; } = "Report Filter Criteria";
         private PayrollReportCardItem? ActiveReportItem { get; set; }
 
-        // Shared Date Range Modal Reference
+        // Shared Date Modals Reference
         private DateRangeModal DateRangeModalRef { get; set; } = default!;
+        private DateSingleModal DateSingleModalRef { get; set; } = default!;
 
         protected override void OnInitialized()
         {
@@ -185,6 +186,40 @@ namespace Impulse.Pages.Payroll.Reports
                     Category = "Statutory & Government",
                     Icon = "fas fa-building-user",
                     NavigationUrl = "/payroll/eobi?returnUrl=/payroll/reports"
+                },
+                new PayrollReportCardItem
+                {
+                    Id = "emp-loan-balance",
+                    Title = "Employees Loan Balance",
+                    Description = "Current outstanding loan and advance balances for active employees.",
+                    Category = "Loans & Advances",
+                    Icon = "fas fa-hand-holding-usd",
+                    BadgeText = "rptEmpLoanBalance.rpt",
+                    BadgeClass = "bg-primary",
+                    ReportName = ReportNames.Payroll.EmpLoanBalance
+                },
+                new PayrollReportCardItem
+                {
+                    Id = "emp-loan-balance-date",
+                    Title = "Employees Loan Balance (Date)",
+                    Description = "Active employee loan and advance balances as of a selected date.",
+                    Category = "Loans & Advances",
+                    Icon = "fas fa-calendar-day",
+                    BadgeText = "rptEmpLoanBalance.rpt",
+                    BadgeClass = "bg-info text-dark",
+                    ReportName = ReportNames.Payroll.EmpLoanBalance,
+                    RequiresSingleDateModal = true
+                },
+                new PayrollReportCardItem
+                {
+                    Id = "emp-loan-balance-terminated",
+                    Title = "Loan Balance (Terminated)",
+                    Description = "Outstanding loan and advance balances for terminated / inactive employees.",
+                    Category = "Loans & Advances",
+                    Icon = "fas fa-user-minus",
+                    BadgeText = "rptEmpLoanBalanceTerminated.rpt",
+                    BadgeClass = "bg-danger text-white",
+                    ReportName = ReportNames.Payroll.EmpLoanBalanceTerminated
                 }
             };
         }
@@ -201,6 +236,14 @@ namespace Impulse.Pages.Payroll.Reports
             if (!string.IsNullOrEmpty(item.NavigationUrl))
             {
                 NavigationManager.NavigateTo(item.NavigationUrl);
+                return;
+            }
+
+            if (item.Id is "emp-loan-balance" or "emp-loan-balance-date" or "emp-loan-balance-terminated")
+            {
+                bool isInactive = item.Id == "emp-loan-balance-terminated";
+                bool pickDate = item.RequiresSingleDateModal;
+                await PrintLoanBalanceAsync(isInactive, pickDate, item.Title);
                 return;
             }
 
@@ -271,6 +314,53 @@ namespace Impulse.Pages.Payroll.Reports
                     Severity = NotificationSeverity.Info,
                     Summary = "Generating Report",
                     Detail = $"Generating '{item.Title}'...",
+                    Duration = 3000
+                });
+            }
+            catch (Exception ex)
+            {
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Error,
+                    Summary = "Report Execution Error",
+                    Detail = ex.Message,
+                    Duration = 5000
+                });
+            }
+        }
+
+        private async Task PrintLoanBalanceAsync(bool isInactive, bool pickDate, string title)
+        {
+            DateTime targetDate = DateTime.Today;
+
+            if (pickDate)
+            {
+                var res = await DateSingleModalRef.Show();
+                if (!res.Success) return;
+                targetDate = res.Date;
+            }
+
+            try
+            {
+                var request = new ReportRequest
+                {
+                    ReportName = isInactive
+                        ? ReportNames.Payroll.EmpLoanBalanceTerminated
+                        : ReportNames.Payroll.EmpLoanBalance,
+                    Parameters = new Dictionary<string, object>
+                    {
+                        { "@DT", targetDate },
+                        { "@InActive", isInactive }
+                    }
+                };
+
+                await ReportNavigationService.PrintReportAsync(request);
+
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Info,
+                    Summary = "Generating Report",
+                    Detail = $"Generating '{title}'...",
                     Duration = 3000
                 });
             }
@@ -471,6 +561,7 @@ namespace Impulse.Pages.Payroll.Reports
         public string NavigationUrl { get; set; } = string.Empty;
         public bool RequiresFilterModal { get; set; } = false;
         public bool RequiresDateRangeModal { get; set; } = false;
+        public bool RequiresSingleDateModal { get; set; } = false;
     }
 }
 

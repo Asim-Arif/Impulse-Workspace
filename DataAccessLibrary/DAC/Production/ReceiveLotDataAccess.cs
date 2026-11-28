@@ -213,9 +213,10 @@ namespace DataAccessLibrary.DAC.Production
                                              ) VALUES (
                                                 @RefID, @RecieptID, @ItemCode, @NextProcessID, @RcvdQty, 0, 0, @Rate,
                                                 @LotNo, @ReqAuth, @OrderNo, @CountedBy, @IssueRefID, @ProcessID, @RcvdWeight, @ReWorkLot, @RepairType, @InspEmpID, 0
-                                             );";
+                                             );
+                                             SELECT CAST(SCOPE_IDENTITY() AS BIGINT);";
 
-                    await db.ExecuteAsync(insertLineSql, new
+                    long vrdEntryId = await db.ExecuteScalarAsync<long>(insertLineSql, new
                     {
                         RefID = headerEntryId,
                         RecieptID = receivingReceiptId,
@@ -235,7 +236,7 @@ namespace DataAccessLibrary.DAC.Production
                         InspEmpID = line.Insp_EmpID ?? ""
                     }, trans);
 
-                    // Update VendIssdDetail only if authorization is NOT required
+                    // Update VendIssdDetail & VendIssdDetail_ReturnDTs only if authorization is NOT required
                     if (!reqAuth)
                     {
                         string updateVidSql = @"UPDATE VendIssdDetail 
@@ -243,6 +244,56 @@ namespace DataAccessLibrary.DAC.Production
                                                 WHERE EntryID = @IssueRefID";
 
                         await db.ExecuteAsync(updateVidSql, new { line.RcvdQty, IssueRefID = line.VendIssdDetailEntryID }, trans);
+
+                        // Allocate received qty across VendIssdDetail_ReturnDTs (mirrors legacy SP_UpdateIssuedNew)
+                        int qtyToAllocate = (int)Math.Round(line.RcvdQty, MidpointRounding.AwayFromZero);
+                        if (qtyToAllocate > 0 && line.VendIssdDetailEntryID > 0)
+                        {
+                            var returnDtRows = (await db.QueryAsync<(int EntryID, int Remaining)>(@"
+                                SELECT EntryID, ISNULL(IssQty, 0) - ISNULL(RcvQty, 0) AS Remaining
+                                FROM VendIssdDetail_ReturnDTs
+                                WHERE VIS_RefID = @IssueRefID
+                                ORDER BY ReturnDT ASC, EntryID ASC",
+                                new { IssueRefID = line.VendIssdDetailEntryID }, trans)).ToList();
+
+                            if (returnDtRows.Any())
+                            {
+                                int allocatedTotal = 0;
+                                int lastEntryId = returnDtRows.Last().EntryID;
+
+                                foreach (var rd in returnDtRows)
+                                {
+                                    int remainingToAllocate = qtyToAllocate - allocatedTotal;
+                                    if (remainingToAllocate <= 0) break;
+
+                                    int take = rd.Remaining > remainingToAllocate ? remainingToAllocate : Math.Max(0, rd.Remaining);
+                                    if (take > 0)
+                                    {
+                                        await db.ExecuteAsync(
+                                            "UPDATE VendIssdDetail_ReturnDTs SET RcvQty = ISNULL(RcvQty, 0) + @Qty WHERE EntryID = @EntryID",
+                                            new { Qty = take, EntryID = rd.EntryID }, trans);
+
+                                        await db.ExecuteAsync(
+                                            "INSERT INTO VendRcvdDetail_VID_RDTs (VID_RDTs_RefID, VRD_RefID, Qty) VALUES (@VID_RDTs_RefID, @VRD_RefID, @Qty)",
+                                            new { VID_RDTs_RefID = rd.EntryID, VRD_RefID = vrdEntryId, Qty = take }, trans);
+
+                                        allocatedTotal += take;
+                                    }
+                                }
+
+                                int excess = qtyToAllocate - allocatedTotal;
+                                if (excess > 0)
+                                {
+                                    await db.ExecuteAsync(
+                                        "UPDATE VendIssdDetail_ReturnDTs SET RcvQty = ISNULL(RcvQty, 0) + @Qty WHERE EntryID = @EntryID",
+                                        new { Qty = excess, EntryID = lastEntryId }, trans);
+
+                                    await db.ExecuteAsync(
+                                        "INSERT INTO VendRcvdDetail_VID_RDTs (VID_RDTs_RefID, VRD_RefID, Qty) VALUES (@VID_RDTs_RefID, @VRD_RefID, @Qty)",
+                                        new { VID_RDTs_RefID = lastEntryId, VRD_RefID = vrdEntryId, Qty = excess }, trans);
+                                }
+                            }
+                        }
                     }
 
                     // Multi-Process Auto Issuance / Receiving check

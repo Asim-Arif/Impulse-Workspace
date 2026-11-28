@@ -569,6 +569,34 @@ namespace Impulse.Pages.Production.ReceivingList
                 return;
             }
 
+            // Check if lot has been split (mirrors legacy mnuDeleteRcving_Click)
+            int splitCount = await RcvListService.CheckLotSplitExistsAsync(SelectedItem.VRD_EntryID);
+            if (splitCount > 0)
+            {
+                NotificationService.Notify(new Radzen.NotificationMessage
+                {
+                    Severity = Radzen.NotificationSeverity.Error,
+                    Summary = "Cannot Delete",
+                    Detail = $"Cannot delete Lot {SelectedItem.LotNo}: Lot has been split.",
+                    Duration = 5000
+                });
+                return;
+            }
+
+            // Check if lot has already been billed (mirrors legacy mnuDeleteRcving_Click)
+            int billingCount = await RcvListService.CheckBillingExistsAsync(SelectedItem.VRD_EntryID);
+            if (billingCount > 0)
+            {
+                NotificationService.Notify(new Radzen.NotificationMessage
+                {
+                    Severity = Radzen.NotificationSeverity.Error,
+                    Summary = "Cannot Delete",
+                    Detail = $"Cannot delete Lot {SelectedItem.LotNo}: Lot has already been billed.",
+                    Duration = 5000
+                });
+                return;
+            }
+
             // Verify Password via Global Security Service for any user attempting deletion
             bool isAuthorized = await SecurityService.VerifyActionAsync("DeleteProdRcv");
 

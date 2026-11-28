@@ -29,13 +29,19 @@ namespace Impulse.Pages.Payroll.SalarySheet
         private string companyName = string.Empty;
 
         // ── UI State ──────────────────────────────────────────────────────────
-        private bool IsLoading    { get; set; } = true;
-        private bool IsSaving     { get; set; } = false;
-        private bool IsFinalized  { get; set; } = false;
-        private bool IsContractor { get; set; } = false;
+        private bool IsLoading              { get; set; } = true;
+        private bool IsSaving               { get; set; } = false;
+        private bool IsFinalizing           { get; set; } = false;
+        private bool IsTransferringNegative { get; set; } = false;
+        private bool IsFinalized            { get; set; } = false;
+        private bool IsContractor           { get; set; } = false;
 
         // ── Filter State ──────────────────────────────────────────────────────
         private SalarySheetFilterDto Filter { get; set; } = new();
+        private int?    _loadedYear;
+        private int?    _loadedMonth;
+        private string? _loadedDeptId;
+        private string? _loadedEmpId;
 
         // ── Lookups & Selections ──────────────────────────────────────────────
         private List<DepartmentListItemModel> AllDepartments     { get; set; } = new();
@@ -105,9 +111,13 @@ namespace Impulse.Pages.Payroll.SalarySheet
             try
             {
                 var (rows, kpi, finalized) = await _salarySheetService.GetSalarySheetDataAsync(Filter);
-                SalaryRows  = rows;
-                KpiSummary  = kpi;
-                IsFinalized = finalized;
+                SalaryRows    = rows;
+                KpiSummary    = kpi;
+                IsFinalized   = finalized;
+                _loadedYear   = Filter.Year;
+                _loadedMonth  = Filter.Month;
+                _loadedDeptId = string.IsNullOrWhiteSpace(Filter.DeptID) ? "0" : Filter.DeptID;
+                _loadedEmpId  = string.IsNullOrWhiteSpace(Filter.EmpID) ? "0" : Filter.EmpID;
             }
             catch (Exception ex)
             {
@@ -172,7 +182,26 @@ namespace Impulse.Pages.Payroll.SalarySheet
 
         private async Task FinalizeSalarySheetAsync()
         {
-            if (IsSaving) return;
+            if (IsFinalizing || IsSaving || IsTransferringNegative) return;
+
+            string currentDeptId = string.IsNullOrWhiteSpace(Filter.DeptID) ? "0" : Filter.DeptID;
+            string currentEmpId  = string.IsNullOrWhiteSpace(Filter.EmpID) ? "0" : Filter.EmpID;
+
+            if (currentDeptId != "0" || currentEmpId != "0")
+            {
+                _notificationService.ShowWarning(
+                    "All Departments & Employees Required",
+                    "Please select All Departments and All Employees, then click Refresh before finalizing the salary sheet.");
+                return;
+            }
+
+            if (_loadedDeptId != "0" || _loadedEmpId != "0" || _loadedYear != Filter.Year || _loadedMonth != Filter.Month)
+            {
+                _notificationService.ShowWarning(
+                    "Refresh Required",
+                    "Filter criteria changed or data was loaded with a specific Department/Employee filter. Please click Refresh with All Departments and All Employees before finalizing.");
+                return;
+            }
 
             if (!SalaryRows.Any())
             {
@@ -183,30 +212,26 @@ namespace Impulse.Pages.Payroll.SalarySheet
             var negativeSalaries = SalaryRows.Where(r => r.NetPayable < 0).ToList();
             if (negativeSalaries.Any())
             {
-                bool forceFinalize = await _notificationService.ShowQuestionNotification(
-                    "Negative Salary Warning",
-                    $"There are {negativeSalaries.Count} employees with negative net payable salaries.\nDo you want to Force Salary Finalization?");
-                if (!forceFinalize)
-                {
-                    IsSaving = false;
-                    await InvokeAsync(StateHasChanged);
-                    return;
-                }
-            }
-            else
-            {
-                bool confirm = await _notificationService.ShowQuestionNotification(
-                    "Confirm Finalize",
-                    $"Are you sure you want to finalize the salary sheet for {Filter.Month}/{Filter.Year}?");
-                if (!confirm)
-                {
-                    IsSaving = false;
-                    await InvokeAsync(StateHasChanged);
-                    return;
-                }
+                string sampleEmps = string.Join(", ", negativeSalaries.Take(5).Select(r => $"{r.EmpID} ({r.NetPayable:N0})"));
+                if (negativeSalaries.Count > 5) sampleEmps += $" +{negativeSalaries.Count - 5} more";
+
+                _notificationService.ShowError(
+                    "Negative Salary Blocked",
+                    $"Cannot finalize salary sheet: {negativeSalaries.Count} employee(s) have a negative Net Payable ({sampleEmps}). Please transfer or adjust negative salaries first.");
+                return;
             }
 
-            IsSaving = true;
+            bool confirm = await _notificationService.ShowQuestionNotification(
+                "Confirm Finalize",
+                $"Are you sure you want to finalize the salary sheet for {Filter.Month}/{Filter.Year}?");
+            if (!confirm)
+            {
+                IsSaving = false;
+                await InvokeAsync(StateHasChanged);
+                return;
+            }
+
+            IsFinalizing = true;
             try
             {
                 await _salarySheetService.FinalizeSalarySheetAsync(Filter.Year, Filter.Month, Filter.IsExternal, SalaryRows);
@@ -223,7 +248,7 @@ namespace Impulse.Pages.Payroll.SalarySheet
             }
             finally
             {
-                IsSaving = false;
+                IsFinalizing = false;
             }
         }
 
@@ -395,7 +420,7 @@ namespace Impulse.Pages.Payroll.SalarySheet
                     return;
             }
 
-            IsSaving = true;
+            IsTransferringNegative = true;
             StateHasChanged();
 
             try
@@ -404,7 +429,7 @@ namespace Impulse.Pages.Payroll.SalarySheet
                 DateTime monthDate = new DateTime(Filter.Year, Filter.Month, 1);
                 foreach (var row in FilteredSalaryRows)
                 {
-                    if (row.NetPayable < 0 && row.ShortTermAdvanceDeduction > 0 && row.ShortTermAdvanceDeduction > Math.Abs(row.NetPayable))
+                    if (row.NetPayable < 0 && row.ShortTermAdvanceDeduction > 0 && row.ShortTermAdvanceDeduction >= Math.Abs(row.NetPayable))
                     {
                         await _salarySheetService.TransferNegativeSalaryAsync(row.EmpID, Math.Abs(row.NetPayable), monthDate);
                         count++;
@@ -423,7 +448,7 @@ namespace Impulse.Pages.Payroll.SalarySheet
             }
             finally
             {
-                IsSaving = false;
+                IsTransferringNegative = false;
             }
         }
 

@@ -26,6 +26,8 @@ namespace Impulse.Services.Production
         public Task<(bool Success, string Message)> MarkMoveToStoreAsync(long vrdEntryId, string userName, string machineName) => _dataAccess.MarkMoveToStoreAsync(vrdEntryId, userName, machineName);
         public Task<bool> UpdateManualPTCNoAsync(string lotNo, string manualPTCNo) => _dataAccess.UpdateManualPTCNoAsync(lotNo, manualPTCNo);
         public Task<int> CheckIssuanceExistsAsync(long vrdEntryId) => _dataAccess.CheckIssuanceExistsAsync(vrdEntryId);
+        public Task<int> CheckLotSplitExistsAsync(long vrdEntryId) => _dataAccess.CheckLotSplitExistsAsync(vrdEntryId);
+        public Task<int> CheckBillingExistsAsync(long vrdEntryId) => _dataAccess.CheckBillingExistsAsync(vrdEntryId);
         public Task<bool> GetUserRightAsync(string rightName, string userName) => _dataAccess.GetUserRightAsync(rightName, userName);
 
         // Split / Transfer Lot lookups

@@ -1,5 +1,7 @@
 using Dapper;
+using DataAccessLibrary.Interface.Accounts;
 using DataAccessLibrary.Interface.Payroll;
+using DataAccessLibrary.Models.ViewModels.Accounts;
 using DataAccessLibrary.Models.ViewModels.Payroll;
 using Microsoft.Extensions.Configuration;
 using System;
@@ -14,10 +16,12 @@ namespace DataAccessLibrary.DAC.Payroll
     public class SalarySheetDataAccess : ISalarySheetDataAccess
     {
         private readonly string _connectionString;
+        private readonly IVouchersDataAccess _vouchersDataAccess;
 
-        public SalarySheetDataAccess(IConfiguration config)
+        public SalarySheetDataAccess(IConfiguration config, IVouchersDataAccess vouchersDataAccess)
         {
             _connectionString = config.GetConnectionString("DefaultConnection");
+            _vouchersDataAccess = vouchersDataAccess;
         }
 
         public async Task<bool> IsSalarySheetFinalizedAsync(int year, int month, bool isExternal)
@@ -151,10 +155,15 @@ namespace DataAccessLibrary.DAC.Payroll
             var rawRows = await db.QueryAsync<dynamic>(spName, parameters, commandType: CommandType.StoredProcedure, commandTimeout: 180);
 
             int monthDays = DateTime.DaysInMonth(filter.Year, filter.Month);
-            List<SalarySheetRowModel> list = new List<SalarySheetRowModel>();
+            DateTime monthStart = new DateTime(filter.Year, filter.Month, 1);
 
-            // Cache of Holidays-table counts keyed by TotalSalDays (same for most employees)
-            var holidayCountCache = new Dictionary<int, int>();
+            // Pre-load all holiday days for this month in 1 query (eliminates per-employee DB round-trips)
+            var monthHolidayDays = (await db.QueryAsync<int>(
+                "SELECT DAY(DT) FROM Holidays WHERE DT >= @MonthStart AND DT <= @MonthEnd",
+                new { MonthStart = monthStart, MonthEnd = targetDate },
+                commandTimeout: 60)).ToList();
+
+            List<SalarySheetRowModel> list = new List<SalarySheetRowModel>();
 
             foreach (var r in rawRows)
             {
@@ -187,23 +196,9 @@ namespace DataAccessLibrary.DAC.Payroll
                 bool joinedThisMonth = joinDate.HasValue
                     && joinDate.Value.Year == filter.Year && joinDate.Value.Month == filter.Month;
 
-                int holidayCount;
-                if (joinedThisMonth)
-                {
-                    holidayCount = await db.ExecuteScalarAsync<int>(
-                        "SELECT COUNT(DT) FROM Holidays WHERE DT BETWEEN @FromDT AND @ToDT",
-                        new { FromDT = joinDate.Value, ToDT = targetDate });
-                }
-                else
-                {
-                    if (!holidayCountCache.TryGetValue(totalSalDays, out holidayCount))
-                    {
-                        holidayCount = await db.ExecuteScalarAsync<int>(
-                            "SELECT COUNT(DT) FROM Holidays WHERE MONTH(DT) = @Month AND YEAR(DT) = @Year AND DAY(DT) <= @TotalSalDays",
-                            new { Month = filter.Month, Year = filter.Year, TotalSalDays = totalSalDays });
-                        holidayCountCache[totalSalDays] = holidayCount;
-                    }
-                }
+                int holidayStartDay = joinedThisMonth ? joinDate.Value.Day : 1;
+                int holidayEndDay   = joinedThisMonth ? monthDays : totalSalDays;
+                int holidayCount    = monthHolidayDays.Count(d => d >= holidayStartDay && d <= holidayEndDay);
 
                 double holidays = TotalSundays(filter.Year, filter.Month, totalSalDays,
                     joinedThisMonth ? joinDate.Value.Day : 1) + holidayCount;
@@ -607,6 +602,14 @@ namespace DataAccessLibrary.DAC.Payroll
             string userName,
             string machineName)
         {
+            var negativeRows = rows.Where(r => r.NetPayable < 0).ToList();
+            if (negativeRows.Any())
+            {
+                string sample = string.Join(", ", negativeRows.Take(5).Select(r => $"{r.EmpID} ({r.NetPayable:N0})"));
+                throw new InvalidOperationException(
+                    $"Cannot finalize salary sheet: {negativeRows.Count} employee(s) have a negative Net Payable ({sample}).");
+            }
+
             using IDbConnection db = new SqlConnection(_connectionString);
             if (db.State != ConnectionState.Open) db.Open();
 
@@ -620,6 +623,81 @@ namespace DataAccessLibrary.DAC.Payroll
             try
             {
                 DateTime dtMonthEnd = new DateTime(year, month, DateTime.DaysInMonth(year, month));
+
+                // ── 0a. Prevent double-finalization ──────────────────────────
+                int existingCount = await db.ExecuteScalarAsync<int>(
+                    @"SELECT COUNT(*) FROM MonthlySalaries WITH (UPDLOCK, HOLDLOCK)
+                      WHERE MONTH(DT) = @Month AND YEAR(DT) = @Year AND ISNULL(IsForSA, 0) = @IsForSA",
+                    new { Month = month, Year = year, IsForSA = isExternal ? 1 : 0 },
+                    transaction: trans);
+
+                if (existingCount > 0)
+                {
+                    throw new InvalidOperationException($"Salary sheet for {month}/{year} has already been finalized.");
+                }
+
+                // ── 0b. Pre-validate Department & General Accounts before writing anything ──
+                var deptGroups = rows
+                    .Where(r => !string.IsNullOrWhiteSpace(r.DeptID))
+                    .GroupBy(r => r.DeptID.Trim(), StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                var deptIds = deptGroups.Select(g => g.Key).ToList();
+                var deptAccounts = (await db.QueryAsync<(string DeptID, string Name, string AccruedAccNo, string SalaryAccNo, string SchAccNo, string OnePercentAccNo, string AccruedUnionAccNo, string AccruedEOBIAccNo, string TaxAccNo)>(@"
+                    SELECT
+                        DeptID,
+                        ISNULL(Name, '') AS Name,
+                        ISNULL(AccruedAccNo, '') AS AccruedAccNo,
+                        ISNULL(SalaryAccNo, '') AS SalaryAccNo,
+                        ISNULL(SchAccNo, '') AS SchAccNo,
+                        ISNULL(OnePercentAccNo, '') AS OnePercentAccNo,
+                        ISNULL(AccruedUnionAccNo, '') AS AccruedUnionAccNo,
+                        ISNULL(AccruedEOBIAccNo, '') AS AccruedEOBIAccNo,
+                        ISNULL(TaxAccNo, '') AS TaxAccNo
+                    FROM Departments
+                    WHERE DeptID IN @DeptIds",
+                    new { DeptIds = deptIds },
+                    transaction: trans)).ToDictionary(d => d.DeptID.Trim(), StringComparer.OrdinalIgnoreCase);
+
+                var missingAccountErrors = new List<string>();
+
+                foreach (var grp in deptGroups)
+                {
+                    if (!deptAccounts.TryGetValue(grp.Key, out var dept))
+                    {
+                        missingAccountErrors.Add($"[{grp.Key}] Department not found");
+                        continue;
+                    }
+
+                    var missingCols = new List<string>();
+                    if (string.IsNullOrWhiteSpace(dept.AccruedAccNo)) missingCols.Add("AccruedAccNo");
+                    if (string.IsNullOrWhiteSpace(dept.SalaryAccNo)) missingCols.Add("SalaryAccNo");
+                    if (string.IsNullOrWhiteSpace(dept.SchAccNo)) missingCols.Add("SchAccNo");
+                    if (string.IsNullOrWhiteSpace(dept.OnePercentAccNo)) missingCols.Add("OnePercentAccNo");
+                    if (grp.Any(r => r.OTAmount != 0) && string.IsNullOrWhiteSpace(dept.AccruedUnionAccNo)) missingCols.Add("AccruedUnionAccNo (OT)");
+                    if (grp.Any(r => r.EOBIDeduction != 0) && string.IsNullOrWhiteSpace(dept.AccruedEOBIAccNo)) missingCols.Add("AccruedEOBIAccNo (EOBI)");
+                    if (grp.Any(r => r.TaxDeduction > 0) && string.IsNullOrWhiteSpace(dept.TaxAccNo)) missingCols.Add("TaxAccNo (Tax)");
+
+                    if (missingCols.Any())
+                    {
+                        missingAccountErrors.Add($"[{dept.DeptID}] {dept.Name.Trim()} ({string.Join(", ", missingCols)})");
+                    }
+                }
+
+                if (rows.Any(r => r.ShortTermAdvanceDeduction != 0) && string.IsNullOrWhiteSpace(empShortTermAccNo))
+                {
+                    missingAccountErrors.Add("GeneralData: EmpShortTermAccNo");
+                }
+                if (rows.Any(r => r.LongTermLoanDeduction != 0) && string.IsNullOrWhiteSpace(empLongTermAccNo))
+                {
+                    missingAccountErrors.Add("GeneralData: EmpLongTermAccNo");
+                }
+
+                if (missingAccountErrors.Any())
+                {
+                    throw new InvalidOperationException(
+                        "Cannot finalize salary sheet — missing account setup for: " + string.Join("; ", missingAccountErrors) + ". Please configure these accounts first.");
+                }
 
                 // Legacy layout (frmSalarySheet.frm finalize): external sheet stores hours
                 // (HrsMultiple = 8), hourly rate and 'HH:MM' time strings; internal stores days.
@@ -727,6 +805,131 @@ namespace DataAccessLibrary.DAC.Payroll
                     WHERE MONTH(DeductionStartDT) = @Month AND YEAR(DeductionStartDT) = @Year AND Type = 0 AND Cleared = 0";
 
                 await db.ExecuteAsync(updateSTAdvSql, new { Month = month, Year = year }, transaction: trans);
+
+                // ── 4. Post Department Salary Journal Vouchers inside the SAME atomic transaction ──
+                const string deptSummarySql = @"
+                    SELECT
+                        d.Name,
+                        ISNULL(d.AccruedAccNo, '') AS AccruedAccNo,
+                        ISNULL(d.SalaryAccNo, '') AS SalaryAccNo,
+                        ISNULL(d.AccruedFoodAccNo, '') AS AccruedFoodAccNo,
+                        ISNULL(d.AccruedUnionAccNo, '') AS AccruedUnionAccNo,
+                        ISNULL(d.SchAccNo, '') AS SchAccNo,
+                        ISNULL(d.AccruedEOBIAccNo, '') AS AccruedEOBIAccNo,
+                        ISNULL(d.TaxAccNo, '') AS TaxAccNo,
+                        ISNULL(d.OnePercentAccNo, '') AS OnePercentAccNo,
+                        t.DeptID,
+                        t.TotalAmt,
+                        t.SchAmt,
+                        t.LunchAmt,
+                        t.UnionAmt,
+                        t.BalanceAmt,
+                        t.ShortAmt,
+                        t.LongAmt,
+                        t.EOBIAmt,
+                        t.TaxAmt,
+                        t.OTAmt,
+                        t.DedOnePercentAmt,
+                        t.ZeroAbsentBonus,
+                        t.GPHrsAmt
+                    FROM (
+                        SELECT
+                            DeptID,
+                            SUM(ISNULL(Total,0) - ISNULL(OAmt,0) - ISNULL(ZeroAbsentBonus,0) - ISNULL(GPHrsAmt,0)) AS TotalAmt,
+                            SUM(ISNULL(Bonus,0)) AS SchAmt,
+                            SUM(ISNULL(Lunch,0)) AS LunchAmt,
+                            SUM(ISNULL(UnionFund,0)) AS UnionAmt,
+                            SUM(ISNULL(Balance,0)) AS BalanceAmt,
+                            SUM(ISNULL(ShortTerm,0)) AS ShortAmt,
+                            SUM(ISNULL(LongTerm,0)) AS LongAmt,
+                            SUM(ISNULL(EOBI,0)) AS EOBIAmt,
+                            SUM(ISNULL(Tax,0)) AS TaxAmt,
+                            SUM(ISNULL(OAmt,0)) AS OTAmt,
+                            SUM(ISNULL(Fine,0)) AS DedOnePercentAmt,
+                            SUM(ISNULL(ZeroAbsentBonus,0)) AS ZeroAbsentBonus,
+                            SUM(ISNULL(GPHrsAmt,0)) AS GPHrsAmt
+                        FROM VMonthlySalaries
+                        WHERE MONTH(DT) = @Month AND YEAR(DT) = @Year
+                        GROUP BY DeptID
+                    ) t
+                    INNER JOIN Departments d ON t.DeptID = d.DeptID
+                    WHERE ISNULL(d.AccruedAccNo, '') <> ''
+                      AND ISNULL(d.SalaryAccNo, '') <> ''
+                      AND ISNULL(d.SchAccNo, '') <> ''
+                      AND ISNULL(d.OnePercentAccNo, '') <> ''";
+
+                var summaries = (await db.QueryAsync<DepartmentSalaryVoucherSummaryDto>(
+                    deptSummarySql, new { Month = month, Year = year }, transaction: trans)).ToList();
+
+                DateTime voucherDate = dtMonthEnd;
+                if (voucherDate.DayOfWeek == DayOfWeek.Sunday)
+                {
+                    voucherDate = voucherDate.AddDays(-1);
+                }
+
+                foreach (var deptRow in summaries)
+                {
+                    if (deptRow.TotalAmt <= 0)
+                        continue;
+
+                    long nextSNo = await _vouchersDataAccess.GetNextSNo(voucherDate, "Vouchers", db, trans);
+                    string desc = $"Salary Of  [{deptRow.DeptID}] {deptRow.Name}";
+
+                    var voucher = new VoucherViewModel
+                    {
+                        VchrNo              = "JV-000", // InsertVoucherHead_SP extracts "JV" and generates sequential JV-yyMMdd-NNN under UPDLOCK
+                        DT                  = voucherDate,
+                        UserName            = userName,
+                        MachineName         = machineName,
+                        Notes               = desc,
+                        JVType              = 0,
+                        PostedThroughJVForm = false,
+                        LineItems           = new List<VoucherLineItemViewModel>()
+                    };
+
+                    void AddLine(string accNo, decimal debit, decimal credit)
+                    {
+                        if (debit == 0 && credit == 0) return;
+                        if (string.IsNullOrWhiteSpace(accNo)) return;
+                        voucher.LineItems.Add(new VoucherLineItemViewModel
+                        {
+                            SNo         = nextSNo++,
+                            VDate       = voucherDate,
+                            AccNo       = accNo,
+                            AccTitle    = string.Empty,
+                            Description = desc,
+                            Debit       = Math.Round(debit, 2),
+                            Credit      = Math.Round(credit, 2),
+                            Balance     = 0,
+                            CSNo        = 0
+                        });
+                    }
+
+                    if (deptRow.TaxAmt > 0) AddLine(deptRow.TaxAccNo, 0, deptRow.TaxAmt);
+                    if (deptRow.TotalAmt > 0) AddLine(deptRow.SalaryAccNo, deptRow.TotalAmt, 0);
+                    if (deptRow.OTAmt != 0) AddLine(deptRow.AccruedUnionAccNo, deptRow.OTAmt, 0);
+                    if (deptRow.ZeroAbsentBonus != 0) AddLine(deptRow.SchAccNo, deptRow.ZeroAbsentBonus, 0);
+                    if (deptRow.ShortAmt != 0) AddLine(empShortTermAccNo, 0, deptRow.ShortAmt);
+                    if (deptRow.LongAmt != 0) AddLine(empLongTermAccNo, 0, deptRow.LongAmt);
+                    if (deptRow.EOBIAmt != 0) AddLine(deptRow.AccruedEOBIAccNo, 0, deptRow.EOBIAmt);
+                    if (deptRow.DedOnePercentAmt < 0)
+                        AddLine(deptRow.OnePercentAccNo, 0, Math.Abs(deptRow.DedOnePercentAmt));
+                    else if (deptRow.DedOnePercentAmt > 0)
+                        AddLine(deptRow.OnePercentAccNo, deptRow.DedOnePercentAmt, 0);
+
+                    decimal totalDebits  = voucher.LineItems.Sum(x => x.Debit);
+                    decimal totalCredits = voucher.LineItems.Sum(x => x.Credit);
+                    decimal accruedPayableAmt = totalDebits - totalCredits;
+                    if (accruedPayableAmt > 0)
+                        AddLine(deptRow.AccruedAccNo, 0, accruedPayableAmt);
+                    else if (accruedPayableAmt < 0)
+                        AddLine(deptRow.AccruedAccNo, Math.Abs(accruedPayableAmt), 0);
+
+                    if (voucher.LineItems.Any())
+                    {
+                        await _vouchersDataAccess.ExecuteVoucherSave(voucher, db, trans);
+                    }
+                }
 
                 trans.Commit();
             }

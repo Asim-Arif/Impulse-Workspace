@@ -69,7 +69,7 @@
                                            Value="SelectedOrderItem"
                                            ValueChanged="OnOrderSelectedAsync"
                                            ValueExpression="@(() => SelectedOrderItem)"
-                                           Placeholder="Search Order #, Customer Name, or Code..."
+                                           Placeholder="Search Order # or Code..."
                                            EnableDropDown="true"
                                            MinimumLength="0"
                                            MaximumSuggestions="1000">
@@ -77,7 +77,7 @@
                                 @if (o != null)
                                 {
                                     <span class="fw-semibold text-truncate d-inline-block w-100" style="font-size:0.85rem;">
-                                        <strong>@o.OrderNo</strong> - @o.CustomerName (@o.TotalOrderQty.ToString("N0") pcs) @(o.IsPlanned ? "✓ Planned" : (o.IsPartiallyPlanned ? $"• Partial ({o.PlannedItems}/{o.TotalItems})" : "• Pending"))
+                                        <strong>@o.OrderNo</strong> (@o.TotalOrderQty.ToString("N0") pcs) @(o.IsPlanned ? "✓ Planned" : (o.IsPartiallyPlanned ? $"• Partial ({o.PlannedItems}/{o.TotalItems})" : "• Pending"))
                                     </span>
                                 }
                             </SelectedTemplate>
@@ -86,7 +86,7 @@
                                 {
                                     <div class="d-flex justify-content-between align-items-center" style="font-size:0.84rem;">
                                         <div>
-                                            <strong class="text-primary">@o.OrderNo</strong> — @o.CustomerName
+                                            <strong class="text-primary">@o.OrderNo</strong>
                                             <small class="text-muted ms-1">(@o.TotalOrderQty.ToString("N0") pcs)</small>
                                         </div>
                                         @if (o.IsPlanned)
@@ -128,7 +128,7 @@
                     {
                         <div class="col-lg-4 d-flex align-items-center justify-content-lg-end gap-1 flex-wrap">
                             <span class="badge bg-white text-dark border px-2 py-1 shadow-sm">
-                                <strong class="text-secondary">Customer:</strong> @OrderHeader.CustomerName (@OrderHeader.CustCode)
+                                <strong class="text-secondary">Customer:</strong> @OrderHeader.CustCode
                             </span>
                             <span class="badge bg-white text-dark border px-2 py-1 shadow-sm">
                                 <strong class="text-secondary">Delivery:</strong> @(OrderHeader.DeliveryDate?.ToString("dd-MMM-yyyy") ?? "N/A")

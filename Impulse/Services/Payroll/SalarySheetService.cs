@@ -63,10 +63,8 @@ namespace Impulse.Services.Payroll
             string userName    = _auditService.GetCurrentUserName();
             string machineName = _auditService.GetClientIpAddress();
 
+            // Finalizes MonthlySalaries, AmtCleared, Advances, and Department JVs in one atomic SQL transaction
             await _dataAccess.FinalizeSalarySheetAsync(year, month, isExternal, rows, userName, machineName);
-
-            // Post centralized Journal Vouchers for the finalized salary sheet
-            await AddSalaryVouchersAsync(year, month);
         }
 
         public async Task UpdateSalaryPaidStatusAsync(string empId, int year, int month, bool isPaid)

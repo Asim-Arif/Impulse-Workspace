@@ -176,7 +176,6 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
             string term = searchText.Trim();
             var filtered = baseList.Where(o =>
                 (!string.IsNullOrEmpty(o.OrderNo) && o.OrderNo.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
-                (!string.IsNullOrEmpty(o.CustomerName) && o.CustomerName.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
                 (!string.IsNullOrEmpty(o.CustCode) && o.CustCode.Contains(term, StringComparison.OrdinalIgnoreCase)));
 
             return Task.FromResult(filtered);

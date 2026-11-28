@@ -599,7 +599,7 @@ namespace DataAccessLibrary.DAC.Production
                     string insertAuthLogSql = @"INSERT INTO VendRcvAuthDetail (UserID, RcvID, DT) VALUES (@UserID, @RcvID, GETDATE())";
                     await db.ExecuteAsync(insertAuthLogSql, new { UserID = userId, RcvID = item.EntryID }, trans);
 
-                    // 6. Update Issued Quantity (Release Lot)
+                    // 6. Update Issued Quantity (Release Lot) & VendIssdDetail_ReturnDTs (mirrors legacy SP_UpdateIssuedNew)
                     if (item.Issue_RefID > 0)
                     {
                         string updateVidSql = @"UPDATE VendIssdDetail 
@@ -607,6 +607,55 @@ namespace DataAccessLibrary.DAC.Production
                                                 WHERE EntryID = @IssueRefID";
 
                         await db.ExecuteAsync(updateVidSql, new { RcvdQty = item.RcvdQty, IssueRefID = item.Issue_RefID }, trans);
+
+                        int qtyToAllocate = (int)Math.Round(item.RcvdQty, MidpointRounding.AwayFromZero);
+                        if (qtyToAllocate > 0)
+                        {
+                            var returnDtRows = (await db.QueryAsync<(int EntryID, int Remaining)>(@"
+                                SELECT EntryID, ISNULL(IssQty, 0) - ISNULL(RcvQty, 0) AS Remaining
+                                FROM VendIssdDetail_ReturnDTs
+                                WHERE VIS_RefID = @IssueRefID
+                                ORDER BY ReturnDT ASC, EntryID ASC",
+                                new { IssueRefID = item.Issue_RefID }, trans)).ToList();
+
+                            if (returnDtRows.Any())
+                            {
+                                int allocatedTotal = 0;
+                                int lastEntryId = returnDtRows.Last().EntryID;
+
+                                foreach (var rd in returnDtRows)
+                                {
+                                    int remainingToAllocate = qtyToAllocate - allocatedTotal;
+                                    if (remainingToAllocate <= 0) break;
+
+                                    int take = rd.Remaining > remainingToAllocate ? remainingToAllocate : Math.Max(0, rd.Remaining);
+                                    if (take > 0)
+                                    {
+                                        await db.ExecuteAsync(
+                                            "UPDATE VendIssdDetail_ReturnDTs SET RcvQty = ISNULL(RcvQty, 0) + @Qty WHERE EntryID = @EntryID",
+                                            new { Qty = take, EntryID = rd.EntryID }, trans);
+
+                                        await db.ExecuteAsync(
+                                            "INSERT INTO VendRcvdDetail_VID_RDTs (VID_RDTs_RefID, VRD_RefID, Qty) VALUES (@VID_RDTs_RefID, @VRD_RefID, @Qty)",
+                                            new { VID_RDTs_RefID = rd.EntryID, VRD_RefID = item.EntryID, Qty = take }, trans);
+
+                                        allocatedTotal += take;
+                                    }
+                                }
+
+                                int excess = qtyToAllocate - allocatedTotal;
+                                if (excess > 0)
+                                {
+                                    await db.ExecuteAsync(
+                                        "UPDATE VendIssdDetail_ReturnDTs SET RcvQty = ISNULL(RcvQty, 0) + @Qty WHERE EntryID = @EntryID",
+                                        new { Qty = excess, EntryID = lastEntryId }, trans);
+
+                                    await db.ExecuteAsync(
+                                        "INSERT INTO VendRcvdDetail_VID_RDTs (VID_RDTs_RefID, VRD_RefID, Qty) VALUES (@VID_RDTs_RefID, @VRD_RefID, @Qty)",
+                                        new { VID_RDTs_RefID = lastEntryId, VRD_RefID = item.EntryID, Qty = excess }, trans);
+                                }
+                            }
+                        }
                     }
                 }
 

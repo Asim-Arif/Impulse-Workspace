@@ -537,7 +537,7 @@ namespace Impulse.Services.Setup
             ["PayDeductionAdjust"] = new[] { "PrlAdjDeduction", "PrlPerformanceDeductionAmt" },
             ["PrlAdjDeduction"] = new[] { "PayDeductionAdjust" },
 
-            ["PayAdvanceRegister"] = new[] { "PrlShortTermLoanLedger", "PrlLongTermLoanLedger", "AdvancesLedger", "PrlLoanBalance", "PrlLoanBalanceDateRange", "PrlEmpLoanBalance" },
+            ["PayAdvanceRegister"] = new[] { "PrlShortTermLoanLedger", "PrlLongTermLoanLedger", "AdvancesLedger", "PrlLoanBalance", "PrlLoanBalanceDateRange", "PrlLoanBalanceTerminated", "PrlEmpLoanBalance" },
             ["PrlShortTermLoanLedger"] = new[] { "PayAdvanceRegister" },
             ["PrlLongTermLoanLedger"] = new[] { "PayAdvanceRegister" },
             ["AdvancesLedger"] = new[] { "PayAdvanceRegister", "PayAdvances" },

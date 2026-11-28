@@ -59,8 +59,8 @@
                     @if (!IsFinalized)
                     {
                         <button type="button" class="btn btn-success btn-sm px-3 shadow-sm"
-                                @onclick="FinalizeSalarySheetAsync" disabled="@(IsLoading || IsSaving || !SalaryRows.Any())">
-                            @if (IsSaving)
+                                @onclick="FinalizeSalarySheetAsync" disabled="@(IsLoading || IsSaving || IsFinalizing || IsTransferringNegative || !SalaryRows.Any())">
+                            @if (IsFinalizing)
                             {
                                 <span class="spinner-border spinner-border-sm me-1"></span><span>Finalizing...</span>
                             }
@@ -74,10 +74,16 @@
                     @if (!IsFinalized && HasNegativeSalaries)
                     {
                         <button type="button" class="btn btn-outline-danger btn-sm px-3 shadow-sm"
-                                @onclick="TransferNegativeSalariesAsync" disabled="@(IsLoading || IsSaving)"
+                                @onclick="TransferNegativeSalariesAsync" disabled="@(IsLoading || IsSaving || IsFinalizing || IsTransferringNegative)"
                                 title="Transfer Negative Salary to Short Term Advance">
-                            <i class="fas fa-exchange-alt me-1"></i>
-                            <span>Transfer Negative</span>
+                            @if (IsTransferringNegative)
+                            {
+                                <span class="spinner-border spinner-border-sm me-1"></span><span>Transferring...</span>
+                            }
+                            else
+                            {
+                                <i class="fas fa-exchange-alt me-1"></i><span>Transfer Negative</span>
+                            }
                         </button>
                     }
 
