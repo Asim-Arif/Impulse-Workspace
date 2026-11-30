@@ -78,26 +78,27 @@
                         <input class="form-check-input" type="checkbox" checked="@IsAllSelected" @onchange="ToggleSelectAll" />
                     </th>
                     <th style="width: 45px;">S. #</th>
-                    <th style="width: 95px;">Date</th>
-                    <th style="width: 105px;">Internal Ref #</th>
-                    <th style="width: 110px;">Item ID</th>
-                    <th style="width: 250px; min-width: 180px; max-width: 260px;">Description</th>
-                    <th class="text-center" style="width: 85px;">Issd Qty</th>
-                    <th class="text-end" style="width: 90px;">Price</th>
-                    <th class="text-end" style="width: 100px;">Value</th>
-                    <th class="text-end" style="width: 90px;">Repair</th>
-                    <th class="text-end" style="width: 105px;">Rcvd. Value</th>
-                    <th class="text-center" style="width: 85px;">Rcvd Qty</th>
-                    <th class="text-center" style="width: 100px;">Lot #</th>
-                    <th style="width: 110px;">Process</th>
-                    <th style="width: 90px;">Customer</th>
+                    <SortableTh State="SortState" Column="DT" Style="width: 95px;" OnSort="StateHasChanged">Date</SortableTh>
+                    <SortableTh State="SortState" Column="InternalRefNo" Style="width: 105px;" OnSort="StateHasChanged">Internal Ref #</SortableTh>
+                    <SortableTh State="SortState" Column="ItemCode" Style="width: 110px;" OnSort="StateHasChanged">Item ID</SortableTh>
+                    <SortableTh State="SortState" Column="ItemName" Style="width: 250px; min-width: 180px; max-width: 260px;" OnSort="StateHasChanged">Description</SortableTh>
+                    <SortableTh State="SortState" Column="IssQty" Class="text-center" Style="width: 85px;" OnSort="StateHasChanged">Issd Qty</SortableTh>
+                    <SortableTh State="SortState" Column="Rate" Class="text-end" Style="width: 90px;" OnSort="StateHasChanged">Price</SortableTh>
+                    <SortableTh State="SortState" Column="IssValue" Class="text-end" Style="width: 100px;" OnSort="StateHasChanged">Value</SortableTh>
+                    <SortableTh State="SortState" Column="RepairAmt" Class="text-end" Style="width: 90px;" OnSort="StateHasChanged">Repair</SortableTh>
+                    <SortableTh State="SortState" Column="RcvdValue" Class="text-end" Style="width: 105px;" OnSort="StateHasChanged">Rcvd. Value</SortableTh>
+                    <SortableTh State="SortState" Column="RcvdQty" Class="text-center" Style="width: 85px;" OnSort="StateHasChanged">Rcvd Qty</SortableTh>
+                    <SortableTh State="SortState" Column="LotNo" Class="text-center" Style="width: 100px;" OnSort="StateHasChanged">Lot #</SortableTh>
+                    <SortableTh State="SortState" Column="Process" Style="width: 110px;" OnSort="StateHasChanged">Process</SortableTh>
+                    <SortableTh State="SortState" Column="CustCode" Style="width: 90px;" OnSort="StateHasChanged">Customer</SortableTh>
+                    <SortableTh State="SortState" Column="Lot_Current_Process" Style="width: 130px;" OnSort="StateHasChanged">Current Process</SortableTh>
                 </tr>
             </thead>
             <tbody>
                 @if (IsLoading)
                 {
                     <tr>
-                        <td colspan="15" class="text-center py-4 text-muted">
+                        <td colspan="16" class="text-center py-4 text-muted">
                             <span class="spinner-border spinner-border-sm me-1" role="status"></span> Loading maker billing lots...
                         </td>
                     </tr>
@@ -105,7 +106,7 @@
                 else if (!FilteredLots.Any())
                 {
                     <tr>
-                        <td colspan="15" class="text-center py-4 text-muted">
+                        <td colspan="16" class="text-center py-4 text-muted">
                             <i class="fas fa-info-circle me-1"></i> No unbilled lots found for this maker in the selected date range.
                         </td>
                     </tr>
@@ -172,6 +173,16 @@
                             </td>
                             <td><span class="badge bg-info text-dark">@lot.Process</span></td>
                             <td class="fw-semibold">@lot.CustCode</td>
+                            <td>
+                                @if (!string.IsNullOrWhiteSpace(lot.Lot_Current_Process))
+                                {
+                                    <span class="badge bg-light text-dark border">@lot.Lot_Current_Process</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">-</span>
+                                }
+                            </td>
                         </ContextMenuTrigger>
                     }
                 }

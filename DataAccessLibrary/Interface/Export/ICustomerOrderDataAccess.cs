@@ -34,6 +34,7 @@ namespace DataAccessLibrary.Interface.Export
         Task<bool> SaveOrderAsync(CustomerOrderViewModel order, List<int> deletedItemIds);
         Task<string> GetNextInternalRefNoAsync(int companyId, DateTime? orderDate = null);
         Task<bool> IsAutoProformaEnabledAsync();
+        Task<bool> IsManualInternalRefEnabledAsync();
         Task<bool> IsOrderNoExistsAsync(string orderNo);
         Task<bool> IsOrderUsedInProformaAsync(string orderNo);
         Task<bool> DeleteCustomerOrderAsync(string orderNo);

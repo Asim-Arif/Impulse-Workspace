@@ -42,6 +42,7 @@ namespace DataAccessLibrary.Models.ViewModels.Production
         public string LotNo { get; set; } = string.Empty;
         public string Process { get; set; } = string.Empty;
         public string CustCode { get; set; } = string.Empty;
+        public string Lot_Current_Process { get; set; } = string.Empty;
         public bool Audited { get; set; }
         public string InternalRefNo { get; set; } = string.Empty;
         public bool IsSelected { get; set; }

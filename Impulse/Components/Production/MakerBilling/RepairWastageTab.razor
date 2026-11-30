@@ -42,15 +42,15 @@
                         <input class="form-check-input" type="checkbox" checked="@IsAllSelected" @onchange="ToggleSelectAll" />
                     </th>
                     <th style="width: 45px;">#</th>
-                    <th style="width: 110px;">Receipt ID</th>
-                    <th style="width: 110px;">Date</th>
-                    <th style="width: 120px;">Item Code</th>
-                    <th class="text-center" style="width: 90px;">Qty</th>
-                    <th class="text-end" style="width: 100px;">Rate</th>
-                    <th class="text-end" style="width: 120px;">Wastage Amt</th>
-                    <th class="text-center" style="width: 100px;">Lot #</th>
-                    <th>Process</th>
-                    <th>Wastage Type</th>
+                    <SortableTh State="SortState" Column="RecieptID" Style="width: 110px;" OnSort="StateHasChanged">Receipt ID</SortableTh>
+                    <SortableTh State="SortState" Column="DT" Style="width: 110px;" OnSort="StateHasChanged">Date</SortableTh>
+                    <SortableTh State="SortState" Column="ItemCode" Style="width: 120px;" OnSort="StateHasChanged">Item Code</SortableTh>
+                    <SortableTh State="SortState" Column="Qty" Class="text-center" Style="width: 90px;" OnSort="StateHasChanged">Qty</SortableTh>
+                    <SortableTh State="SortState" Column="Rate" Class="text-end" Style="width: 100px;" OnSort="StateHasChanged">Rate</SortableTh>
+                    <SortableTh State="SortState" Column="WastageAmt" Class="text-end" Style="width: 120px;" OnSort="StateHasChanged">Wastage Amt</SortableTh>
+                    <SortableTh State="SortState" Column="LotNo" Class="text-center" Style="width: 100px;" OnSort="StateHasChanged">Lot #</SortableTh>
+                    <SortableTh State="SortState" Column="Process" OnSort="StateHasChanged">Process</SortableTh>
+                    <SortableTh State="SortState" Column="WastageType" OnSort="StateHasChanged">Wastage Type</SortableTh>
                 </tr>
             </thead>
             <tbody>

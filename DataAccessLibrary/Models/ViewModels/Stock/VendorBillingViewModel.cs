@@ -83,10 +83,14 @@ namespace DataAccessLibrary.Models.ViewModels.Stock
         public float TotalQtySelected { get; set; }
         public float TotalValueSelected { get; set; }
         public decimal ShortTermDeduction { get; set; }
+        public decimal MaxShortTermDeduction { get; set; }
         public decimal LongTermDeduction { get; set; }
+        public decimal MaxLongTermDeduction { get; set; }
         public float MaterialDeduction { get; set; }
         public decimal ManualDeduction { get; set; }
-        public decimal AmountToPost => (decimal)TotalValueSelected - ShortTermDeduction - LongTermDeduction - (decimal)MaterialDeduction - ManualDeduction;
+        public decimal AmountToPost => Math.Round((decimal)TotalValueSelected, 0, MidpointRounding.AwayFromZero)
+            - Math.Round((decimal)MaterialDeduction, 0, MidpointRounding.AwayFromZero)
+            - Math.Round(ManualDeduction, 0, MidpointRounding.AwayFromZero);
     }
 
     // ---------------------------------------------------------------------------
@@ -95,12 +99,15 @@ namespace DataAccessLibrary.Models.ViewModels.Stock
     public class VendorBillingPostModel
     {
         public string VendorAccNo { get; set; }
+        public string VendorAccTitle { get; set; }
         public string DebitHeadAccNo { get; set; }
+        public string DebitHeadAccTitle { get; set; }
         public DateTime PostingDate { get; set; }
         public DateTime DateFrom { get; set; }
         public DateTime DateTo { get; set; }
         public int BillNo { get; set; }
         public string VchrNo { get; set; }
+        public decimal AmountToPost { get; set; }
         public decimal ManualDedAmt { get; set; }
         public decimal STDeduction { get; set; }
         public decimal LTDeduction { get; set; }

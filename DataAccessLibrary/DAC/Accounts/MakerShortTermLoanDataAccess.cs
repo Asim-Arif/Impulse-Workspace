@@ -1,11 +1,11 @@
 using Dapper;
 using DataAccessLibrary.Interface.Accounts;
 using DataAccessLibrary.Models.ViewModels.Accounts;
-using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.SqlClient;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -14,10 +14,12 @@ namespace DataAccessLibrary.DAC.Accounts
     public class MakerShortTermLoanDataAccess : IMakerShortTermLoanDataAccess
     {
         private readonly IConfiguration _config;
+        private readonly IVouchersDataAccess _vouchersDataAccess;
 
-        public MakerShortTermLoanDataAccess(IConfiguration config)
+        public MakerShortTermLoanDataAccess(IConfiguration config, IVouchersDataAccess vouchersDataAccess)
         {
             _config = config;
+            _vouchersDataAccess = vouchersDataAccess;
         }
 
         private string ConnectionString => _config.GetConnectionString("DefaultConnection");
@@ -42,7 +44,14 @@ namespace DataAccessLibrary.DAC.Accounts
             if (string.IsNullOrWhiteSpace(accNo)) return 0m;
 
             using IDbConnection db = new SqlConnection(ConnectionString);
-            string sql = @"SELECT ISNULL(SUM(Amount - AmountCleared), 0) FROM MakerAdvancesShort WHERE AccNo = @AccNo";
+            const string sql = @"
+                SELECT
+                    ISNULL((SELECT SUM(ISNULL(Amount, 0)) FROM MakerAdvancesShort WHERE AccNo = @AccNo), 0)
+                    - ISNULL((SELECT SUM(ISNULL(Amount, 0)) FROM MakerPostedBills_STDeductions WHERE AccNo = @AccNo), 0)
+                    - ISNULL((SELECT SUM(ISNULL(vsd.Amount, 0))
+                              FROM VenderPostedBills_STDeductions vsd
+                              INNER JOIN VenderPostedBills vpb ON vpb.EntryID = vsd.VPB_RefID
+                              WHERE vpb.AccNo = @AccNo), 0)";
 
             return await db.ExecuteScalarAsync<decimal>(sql, new { AccNo = accNo });
         }
@@ -79,11 +88,15 @@ namespace DataAccessLibrary.DAC.Accounts
 
             using IDbConnection db = new SqlConnection(ConnectionString);
 
-            string poValueSql = isVendor
-                ? @"SELECT ISNULL(SUM(Qty * Rate), 0) FROM VendOrderDetail WHERE OrderNo = @MasterPONo"
-                : @"SELECT ISNULL(SUM(vd.IssQty * vd.Rate), 0) FROM VendIssdDetail vd INNER JOIN VendIssued vi ON vi.EntryID = vd.RefID WHERE vi.MasterPONo = @MasterPONo";
-
-            decimal poValue = await db.ExecuteScalarAsync<decimal>(poValueSql, new { MasterPONo = masterPoNo });
+            decimal makerPoValue = await db.ExecuteScalarAsync<decimal>(
+                @"SELECT ISNULL(SUM(vd.IssQty * vd.Rate), 0) FROM VendIssdDetail vd INNER JOIN VendIssued vi ON vi.EntryID = vd.RefID WHERE vi.MasterPONo = @MasterPONo",
+                new { MasterPONo = masterPoNo });
+            decimal vendorPoValue = await db.ExecuteScalarAsync<decimal>(
+                @"SELECT ISNULL(SUM(Qty * Rate), 0) FROM VendOrderDetail WHERE OrderNo = @MasterPONo",
+                new { MasterPONo = masterPoNo });
+            decimal poValue = isVendor
+                ? (vendorPoValue > 0 ? vendorPoValue : makerPoValue)
+                : (makerPoValue > 0 ? makerPoValue : vendorPoValue);
 
             string ltSql = @"SELECT ISNULL(SUM(Amount), 0) FROM MakerAdvances WHERE MasterPONo = @MasterPONo";
             decimal ltTaken = await db.ExecuteScalarAsync<decimal>(ltSql, new { MasterPONo = masterPoNo });
@@ -101,21 +114,49 @@ namespace DataAccessLibrary.DAC.Accounts
         }
 
 
-        public async Task SaveMakerShortTermLoanAsync(MakerShortTermLoanDto dto, string vchrNo)
+        public async Task<string> SaveMakerShortTermLoanAsync(MakerShortTermLoanDto dto, VoucherViewModel? voucher)
         {
             using IDbConnection db = new SqlConnection(ConnectionString);
-            string sql = @"INSERT INTO MakerAdvancesShort(AccNo, DT, Description, Amount, AmountCleared, AccVoucherNo, MasterPONo)
-                           VALUES(@AccNo, @DT, @Description, @Amount, 0, @AccVoucherNo, @MasterPONo)";
-
-            await db.ExecuteAsync(sql, new
+            db.Open();
+            using var trans = db.BeginTransaction();
+            try
             {
-                AccNo = dto.AccNo,
-                DT = dto.IssueDate,
-                Description = dto.Description,
-                Amount = dto.Amount,
-                AccVoucherNo = vchrNo,
-                MasterPONo = dto.MasterPONo
-            });
+                string vchrNo = string.Empty;
+
+                if (voucher != null)
+                {
+                    long nextSNo = await _vouchersDataAccess.GetNextSNo(voucher.DT, "Vouchers", db, trans);
+                    foreach (var line in voucher.LineItems)
+                    {
+                        line.SNo = nextSNo++;
+                        line.VDate = voucher.DT;
+                        line.Balance = 0;
+                        line.CSNo = 0;
+                    }
+                    vchrNo = await _vouchersDataAccess.ExecuteVoucherSave(voucher, db, trans);
+                }
+
+                string sql = @"INSERT INTO MakerAdvancesShort(AccNo, DT, Description, Amount, AmountCleared, AccVoucherNo, MasterPONo)
+                               VALUES(@AccNo, @DT, @Description, @Amount, 0, @AccVoucherNo, @MasterPONo)";
+
+                await db.ExecuteAsync(sql, new
+                {
+                    AccNo = dto.AccNo,
+                    DT = dto.IssueDate,
+                    Description = dto.Description,
+                    Amount = dto.Amount,
+                    AccVoucherNo = vchrNo,
+                    MasterPONo = dto.MasterPONo
+                }, trans);
+
+                trans.Commit();
+                return vchrNo;
+            }
+            catch
+            {
+                trans.Rollback();
+                throw;
+            }
         }
     }
 }

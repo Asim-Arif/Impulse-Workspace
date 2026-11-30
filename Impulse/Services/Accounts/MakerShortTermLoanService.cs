@@ -55,7 +55,7 @@ namespace Impulse.Services.Accounts
             if (dto.Amount <= 0)
                 throw new InvalidOperationException("Loan amount must be greater than zero.");
 
-            string vchrNo = string.Empty;
+            VoucherViewModel? voucher = null;
 
             if (!dto.DontPostVoucher)
             {
@@ -65,7 +65,6 @@ namespace Impulse.Services.Accounts
                 string vchrType = dto.PaymentMode == MakerLoanPaymentMode.Cash ? "CPV"
                                 : dto.PaymentMode == MakerLoanPaymentMode.Bank ? "BPV" : "JV";
 
-                vchrNo = await _voucherService.GetNextVchrNo(dto.IssueDate, vchrType);
                 string makerDisplayName = !string.IsNullOrWhiteSpace(dto.MakerNo)
                     ? $"{dto.MakerNo} {dto.MakerName}"
                     : dto.MakerName;
@@ -80,10 +79,9 @@ namespace Impulse.Services.Accounts
                     description += $" — {dto.Description}";
                 }
 
-
-                var voucher = new VoucherViewModel
+                voucher = new VoucherViewModel
                 {
-                    VchrNo = vchrNo,
+                    VchrNo = $"{vchrType}-000", // InsertVoucherHead_SP extracts prefix and generates sequential VchrNo under UPDLOCK
                     DT = dto.IssueDate,
                     UserName = _auditService.GetCurrentUserName(),
                     MachineName = _auditService.GetClientIpAddress(),
@@ -120,7 +118,6 @@ namespace Impulse.Services.Accounts
                         ChqBookNo = dto.ChqBookNo,
                         chequeType = dto.ChequeType ?? "Open",
                         ChequeDate = dto.ChequeDate,
-
                         Amount = dto.Amount,
                         Description = description,
                         Payment = true,
@@ -128,12 +125,10 @@ namespace Impulse.Services.Accounts
                         Bounced = false
                     };
                 }
-
-                await _voucherService.SaveVoucherAsync(voucher);
             }
 
-            await _dataAccess.SaveMakerShortTermLoanAsync(dto, vchrNo);
-            return vchrNo;
+            // Atomic SQL transaction: saves voucher (if any) + MakerAdvancesShort using the locked VchrNo
+            return await _dataAccess.SaveMakerShortTermLoanAsync(dto, voucher);
         }
     }
 }

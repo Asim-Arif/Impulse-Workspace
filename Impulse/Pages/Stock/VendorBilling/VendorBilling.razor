@@ -1,4 +1,5 @@
 @page "/stock/vendor-billing"
+@attribute [Authorize]
 @using DataAccessLibrary.Models.ViewModels.Stock
 @using Impulse.Services.Stock
 @using Impulse.Services
@@ -41,6 +42,10 @@
                     Vendor Billing
                 </h5>
                 <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-warning text-dark" @onclick="PrintPendingBilling"
+                            disabled="@IsLoadingBilling" title="Print all pending vendor billing for the selected date range">
+                        <i class="fas fa-clock me-1"></i> Pending Billing
+                    </button>
                     <button type="button" class="btn btn-sm btn-outline-info" @onclick="PrintUnPosted"
                             disabled="@(!BillingRows.Any(r => r.IsChecked))" title="Print draft bill for selected rows">
                         <i class="fas fa-print me-1"></i> Print Un-Posted
@@ -204,21 +209,21 @@
                 </div>
                 <div class="summary-divider mx-1"></div>
                 <div class="summary-stat deduction">
-                    <div class="label">Short Term Ded.</div>
-                    <input type="number" step="1" min="0"
+                    <div class="label">Short Term Ded. @(Summary.MaxShortTermDeduction > 0 ? $"(Max {Summary.MaxShortTermDeduction:N0})" : "")</div>
+                    <input type="number" step="1" min="0" max="@Summary.MaxShortTermDeduction"
                            class="form-control form-control-sm text-end fw-bold text-danger mx-auto mt-1"
                            style="width: 110px; height: 28px !important;"
-                           @bind="Summary.ShortTermDeduction"
-                           @bind:event="oninput" />
+                           value="@Summary.ShortTermDeduction"
+                           @oninput="OnShortTermInput" />
                 </div>
                 <div class="summary-divider mx-1"></div>
                 <div class="summary-stat deduction">
-                    <div class="label">Long Term Ded.</div>
-                    <input type="number" step="1" min="0"
+                    <div class="label">Long Term Ded. @(Summary.MaxLongTermDeduction > 0 ? $"(Max {Summary.MaxLongTermDeduction:N0})" : "")</div>
+                    <input type="number" step="1" min="0" max="@Summary.MaxLongTermDeduction"
                            class="form-control form-control-sm text-end fw-bold text-danger mx-auto mt-1"
                            style="width: 110px; height: 28px !important;"
-                           @bind="Summary.LongTermDeduction"
-                           @bind:event="oninput" />
+                           value="@Summary.LongTermDeduction"
+                           @oninput="OnLongTermInput" />
                 </div>
                 <div class="summary-divider mx-1"></div>
                 <div class="summary-stat deduction">
@@ -232,7 +237,7 @@
                 </div>
                 <div class="summary-divider mx-1"></div>
                 <div class="summary-stat net">
-                    <div class="label">Net Amount to Post</div>
+                    <div class="label">Amount to Post (JV)</div>
                     <div class="value">@NetAmountToPost.ToString("N0")</div>
                 </div>
             </div>

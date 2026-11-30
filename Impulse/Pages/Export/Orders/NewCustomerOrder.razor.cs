@@ -47,6 +47,8 @@ namespace Impulse.Pages.Export.Orders
         public bool IsSaving { get; set; } = false;
         public bool IsUsedInProforma { get; set; } = false;
         public bool IsAutoProformaEnabled { get; set; } = false;
+        public bool IsManualInternalRefEnabled { get; set; } = false;
+        private bool _isInternalRefManuallyEdited = false;
         public int AttachmentCount { get; set; } = 0;
 
         // lookup lists
@@ -80,6 +82,7 @@ namespace Impulse.Pages.Export.Orders
         {
             await LoadLookups();
             IsAutoProformaEnabled = await CustomerOrderService.IsAutoProformaEnabledAsync();
+            IsManualInternalRefEnabled = await CustomerOrderService.IsManualInternalRefEnabledAsync();
 
             if (!string.IsNullOrEmpty(OrderNo))
             {
@@ -127,8 +130,17 @@ namespace Impulse.Pages.Export.Orders
             }
         }
 
+        public void OnInternalRefInput(ChangeEventArgs e)
+        {
+            if (!IsManualInternalRefEnabled) return;
+            Order.InternalRefNo = e.Value?.ToString() ?? string.Empty;
+            _isInternalRefManuallyEdited = true;
+        }
+
         private async Task RefreshInternalRef()
         {
+            if (_isInternalRefManuallyEdited) return;
+
             try
             {
                 int companyId = SelectedCompany?.EntryID ?? 1;
@@ -718,6 +730,7 @@ namespace Impulse.Pages.Export.Orders
                     DeletedItemIds.Clear();
                     SelectedCustomer = null;
                     IsUsedInProforma = false;
+                    _isInternalRefManuallyEdited = false;
                     await RefreshInternalRef();
                 }
             }

@@ -2,6 +2,7 @@ using BlazorContextMenu;
 using DataAccessLibrary.Models.ViewModels.Production;
 using Impulse.Services;
 using Impulse.Services.Production;
+using Impulse.Shared.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Web;
@@ -55,6 +56,13 @@ namespace Impulse.Pages.Production.MakerPOList
         public bool IsLoading { get; set; } = false;
         public HashSet<long> CheckedIds { get; set; } = new HashSet<long>();
         public MakerPOListItem? SelectedItem { get; set; } = null;
+        public TableSortState SortState { get; } = new();
+
+        public void OnSortChanged()
+        {
+            currentPage = 1;
+            StateHasChanged();
+        }
 
         // Paging Parameters
         private int currentPage = 1;
@@ -192,23 +200,27 @@ namespace Impulse.Pages.Production.MakerPOList
         {
             get
             {
-                if (string.IsNullOrWhiteSpace(ClientSearchTerm))
-                    return AllItems;
+                IEnumerable<MakerPOListItem> query = AllItems;
 
-                string term = ClientSearchTerm.Trim().ToLower();
-                return AllItems.Where(i =>
-                    (i.VendID1 != null && i.VendID1.ToLower().Contains(term)) ||
-                    (i.VenderName != null && i.VenderName.ToLower().Contains(term)) ||
-                    (i.RecieptID != null && i.RecieptID.ToLower().Contains(term)) ||
-                    (i.Description != null && i.Description.ToLower().Contains(term)) ||
-                    (i.Hub_Name != null && i.Hub_Name.ToLower().Contains(term)) ||
-                    (i.Supervisors != null && i.Supervisors.ToLower().Contains(term)) ||
-                    (i.FullArticle != null && i.FullArticle.ToLower().Contains(term)) ||
-                    (i.LotNo != null && i.LotNo.ToLower().Contains(term)) ||
-                    (i.MasterPONo != null && i.MasterPONo.ToLower().Contains(term)) ||
-                    (i.OrderNo != null && i.OrderNo.ToLower().Contains(term)) ||
-                    (i.InternalRefNo != null && i.InternalRefNo.ToLower().Contains(term))
-                ).ToList();
+                if (!string.IsNullOrWhiteSpace(ClientSearchTerm))
+                {
+                    string term = ClientSearchTerm.Trim().ToLower();
+                    query = query.Where(i =>
+                        (i.VendID1 != null && i.VendID1.ToLower().Contains(term)) ||
+                        (i.VenderName != null && i.VenderName.ToLower().Contains(term)) ||
+                        (i.RecieptID != null && i.RecieptID.ToLower().Contains(term)) ||
+                        (i.Description != null && i.Description.ToLower().Contains(term)) ||
+                        (i.Hub_Name != null && i.Hub_Name.ToLower().Contains(term)) ||
+                        (i.Supervisors != null && i.Supervisors.ToLower().Contains(term)) ||
+                        (i.FullArticle != null && i.FullArticle.ToLower().Contains(term)) ||
+                        (i.LotNo != null && i.LotNo.ToLower().Contains(term)) ||
+                        (i.MasterPONo != null && i.MasterPONo.ToLower().Contains(term)) ||
+                        (i.OrderNo != null && i.OrderNo.ToLower().Contains(term)) ||
+                        (i.InternalRefNo != null && i.InternalRefNo.ToLower().Contains(term))
+                    );
+                }
+
+                return query.ApplySort(SortState).ToList();
             }
         }
 

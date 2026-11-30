@@ -52,27 +52,61 @@ namespace DataAccessLibrary.DAC.Accounts
                 model.LTDeductionAmount = Convert.ToDecimal(ltData.ActualDeductionAmount ?? 0);
             }
 
-            string stSql = @"SELECT Amount, AmountCleared FROM VMakerAdvancesShortDeduction WHERE AccNo = @AccNo";
-            var stData = await db.QueryFirstOrDefaultAsync(stSql, new { AccNo = accNo });
-
-            if (stData != null)
-            {
-                decimal amount = Convert.ToDecimal(stData.Amount ?? 0);
-                decimal amountCleared = Convert.ToDecimal(stData.AmountCleared ?? 0);
-                model.STBalance = amount - amountCleared;
-            }
+            const string stSql = @"
+                SELECT
+                    ISNULL((SELECT SUM(ISNULL(Amount, 0)) FROM MakerAdvancesShort WHERE AccNo = @AccNo), 0)
+                    - ISNULL((SELECT SUM(ISNULL(Amount, 0)) FROM MakerPostedBills_STDeductions WHERE AccNo = @AccNo), 0)
+                    - ISNULL((SELECT SUM(ISNULL(vsd.Amount, 0))
+                              FROM VenderPostedBills_STDeductions vsd
+                              INNER JOIN VenderPostedBills vpb ON vpb.EntryID = vsd.VPB_RefID
+                              WHERE vpb.AccNo = @AccNo), 0)";
+            model.STBalance = await db.ExecuteScalarAsync<decimal>(stSql, new { AccNo = accNo });
 
             return model;
         }
 
         public async Task SaveClearanceAsync(MakerLoanClearanceDto dto, string userName, string machineName)
         {
+            if (dto.STToClear < 0 || dto.LTToClear < 0)
+                throw new InvalidOperationException("Clearance amounts cannot be negative.");
+            if (dto.STToClear <= 0 && dto.LTToClear <= 0)
+                throw new InvalidOperationException("Please enter a positive Short Term or Long Term clearance amount.");
+
             using IDbConnection db = new SqlConnection(ConnectionString);
             if (db.State == ConnectionState.Closed) db.Open();
             using var trans = db.BeginTransaction();
 
             try
             {
+                // Server-side balance re-check inside transaction to prevent concurrent over-clearance
+                if (dto.STToClear > 0)
+                {
+                    decimal liveStBalance = await db.ExecuteScalarAsync<decimal>(@"
+                        SELECT
+                            ISNULL((SELECT SUM(ISNULL(Amount, 0)) FROM MakerAdvancesShort WITH (UPDLOCK, HOLDLOCK) WHERE AccNo = @AccNo), 0)
+                            - ISNULL((SELECT SUM(ISNULL(Amount, 0)) FROM MakerPostedBills_STDeductions WITH (UPDLOCK, HOLDLOCK) WHERE AccNo = @AccNo), 0)
+                            - ISNULL((SELECT SUM(ISNULL(vsd.Amount, 0))
+                                      FROM VenderPostedBills_STDeductions vsd WITH (UPDLOCK, HOLDLOCK)
+                                      INNER JOIN VenderPostedBills vpb ON vpb.EntryID = vsd.VPB_RefID
+                                      WHERE vpb.AccNo = @AccNo), 0)",
+                        new { AccNo = dto.AccNo }, trans);
+
+                    if (dto.STToClear > liveStBalance)
+                        throw new InvalidOperationException($"Short Term clearance ({dto.STToClear:N0}) exceeds live balance ({liveStBalance:N0}). Please refresh.");
+                }
+
+                if (dto.LTToClear > 0)
+                {
+                    decimal liveLtBalance = await db.ExecuteScalarAsync<decimal>(@"
+                        SELECT
+                            ISNULL((SELECT SUM(ISNULL(Amount, 0)) FROM MakerAdvances WITH (UPDLOCK, HOLDLOCK) WHERE AccNo = @AccNo AND Type = 1), 0)
+                            - ISNULL((SELECT SUM(ISNULL(AmtClrd, 0)) FROM MakerAmtCleared WITH (UPDLOCK, HOLDLOCK) WHERE AccNo = @AccNo), 0)",
+                        new { AccNo = dto.AccNo }, trans);
+
+                    if (dto.LTToClear > liveLtBalance)
+                        throw new InvalidOperationException($"Long Term clearance ({dto.LTToClear:N0}) exceeds live balance ({liveLtBalance:N0}). Please refresh.");
+                }
+
                 long stEntryId = 0;
                 long ltEntryId = 0;
 
@@ -115,12 +149,17 @@ namespace DataAccessLibrary.DAC.Accounts
 
         public async Task UpdateLTDeductionAmountAsync(string accNo, decimal newDAmount)
         {
+            if (newDAmount < 0)
+                throw new InvalidOperationException("Long Term deduction amount cannot be negative.");
+
             using IDbConnection db = new SqlConnection(ConnectionString);
             string sql = @"UPDATE MakerAdvances 
                            SET DAmount = @DAmount 
-                           WHERE EntryID IN (SELECT MAX(EntryID) FROM MakerAdvances WHERE AccNo = @AccNo)";
+                           WHERE EntryID IN (SELECT MAX(EntryID) FROM MakerAdvances WHERE AccNo = @AccNo AND Type = 1)";
 
-            await db.ExecuteAsync(sql, new { AccNo = accNo, DAmount = newDAmount });
+            int rows = await db.ExecuteAsync(sql, new { AccNo = accNo, DAmount = newDAmount });
+            if (rows == 0)
+                throw new InvalidOperationException("No Long Term loan record found for this account to update deduction amount.");
         }
     }
 }

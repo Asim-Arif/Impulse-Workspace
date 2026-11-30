@@ -58,72 +58,77 @@ namespace Impulse.Services.Payroll
         /// </summary>
         public async Task<string> SaveAsync(AdvanceShortDto dto)
         {
-            // 1. Resolve short-term loan account
-            string empSTAccNo = await GetEmpShortTermAccNoAsync();
-            if (string.IsNullOrWhiteSpace(empSTAccNo))
-                throw new InvalidOperationException(
-                    "Employee Short-Term Loan Account (EmpShortTermAccNo) is not configured in General Data. " +
-                    "Please contact your system administrator.");
+            string postedVchrNo = string.Empty;
 
-            // 2. Build description and preview VchrNo
-            string theDesc = string.IsNullOrWhiteSpace(dto.Description)
-                ? $"Short Term Advance Paid — Amount: {dto.Amount:N2}"
-                : dto.Description;
-
-            string vchrNo = await GetPreviewVchrNoAsync(dto.IssueDate, dto.PaymentMode);
-
-            // 3. Build voucher
-            var voucher = new VoucherViewModel
+            if (!dto.DontPostVoucher)
             {
-                VchrNo      = vchrNo,
-                DT          = dto.IssueDate,
-                UserName    = _auditService.GetCurrentUserName(),
-                MachineName = _auditService.GetClientIpAddress(),
-                Notes       = theDesc,
-                LineItems   = new List<VoucherLineItemViewModel>
+                // 1. Resolve short-term loan account
+                string empSTAccNo = await GetEmpShortTermAccNoAsync();
+                if (string.IsNullOrWhiteSpace(empSTAccNo))
+                    throw new InvalidOperationException(
+                        "Employee Short-Term Loan Account (EmpShortTermAccNo) is not configured in General Data. " +
+                        "Please contact your system administrator.");
+
+                // 2. Build description and preview VchrNo
+                string theDesc = string.IsNullOrWhiteSpace(dto.Description)
+                    ? $"Short Term Advance Paid — Amount: {dto.Amount:N2}"
+                    : dto.Description;
+
+                string vchrNo = await GetPreviewVchrNoAsync(dto.IssueDate, dto.PaymentMode);
+
+                // 3. Build voucher
+                var voucher = new VoucherViewModel
                 {
-                    // Credit side: payment account (cash / other acc / bank)
-                    new VoucherLineItemViewModel
+                    VchrNo      = vchrNo,
+                    DT          = dto.IssueDate,
+                    UserName    = _auditService.GetCurrentUserName(),
+                    MachineName = _auditService.GetClientIpAddress(),
+                    Notes       = theDesc,
+                    LineItems   = new List<VoucherLineItemViewModel>
                     {
-                        AccNo       = dto.PaymentAccNo,
-                        Description = theDesc,
-                        Debit       = 0,
-                        Credit      = dto.Amount
-                    },
-                    // Debit side: employee short-term loan account
-                    new VoucherLineItemViewModel
-                    {
-                        AccNo       = empSTAccNo,
-                        Description = theDesc,
-                        Debit       = dto.Amount,
-                        Credit      = 0
+                        // Credit side: payment account (cash / other acc / bank)
+                        new VoucherLineItemViewModel
+                        {
+                            AccNo       = dto.PaymentAccNo,
+                            Description = theDesc,
+                            Debit       = 0,
+                            Credit      = dto.Amount
+                        },
+                        // Debit side: employee short-term loan account
+                        new VoucherLineItemViewModel
+                        {
+                            AccNo       = empSTAccNo,
+                            Description = theDesc,
+                            Debit       = dto.Amount,
+                            Credit      = 0
+                        }
                     }
-                }
-            };
-
-            // 4. For BPV: add cheque details so the centralized service creates the Cheque record
-            if (dto.PaymentMode == AdvanceShortPaymentMode.Bank)
-            {
-                voucher.ChequeDetails = new ChequeViewModel
-                {
-                    CDate       = dto.IssueDate,
-                    AccNo       = dto.PaymentAccNo,
-                    BankAccNo   = dto.PaymentAccNo,
-                    BankID      = dto.BankID,
-                    ChequeNo    = dto.ChequeNo,
-                    ChqBookNo   = dto.ChqBookNo,
-                    chequeType  = dto.ChequeType,
-                    ChequeDate  = dto.ChequeDate,
-                    Amount      = dto.Amount,
-                    Description = theDesc,
-                    Payment     = true,
-                    Posted      = false,
-                    Bounced     = false
                 };
-            }
 
-            // 5. Post voucher through centralized service
-            string postedVchrNo = await _voucherService.SaveVoucherAsync(voucher);
+                // 4. For BPV: add cheque details so the centralized service creates the Cheque record
+                if (dto.PaymentMode == AdvanceShortPaymentMode.Bank)
+                {
+                    voucher.ChequeDetails = new ChequeViewModel
+                    {
+                        CDate       = dto.IssueDate,
+                        AccNo       = dto.PaymentAccNo,
+                        BankAccNo   = dto.PaymentAccNo,
+                        BankID      = dto.BankID,
+                        ChequeNo    = dto.ChequeNo,
+                        ChqBookNo   = dto.ChqBookNo,
+                        chequeType  = dto.ChequeType,
+                        ChequeDate  = dto.ChequeDate,
+                        Amount      = dto.Amount,
+                        Description = theDesc,
+                        Payment     = true,
+                        Posted      = false,
+                        Bounced     = false
+                    };
+                }
+
+                // 5. Post voucher through centralized service
+                postedVchrNo = await _voucherService.SaveVoucherAsync(voucher);
+            }
 
             // 6. Record in Advances table (Type = 0)
             await _dataAccess.SaveAdvanceShortRecordAsync(dto, postedVchrNo);

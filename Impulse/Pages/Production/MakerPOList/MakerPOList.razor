@@ -237,18 +237,18 @@
                                 <input class="form-check-input" type="checkbox" checked="@(CheckedIds.Count > 0 && CheckedIds.Count == FilteredItems.Count)" @onchange="ToggleSelectAll" />
                             </th>
                             <th style="width: 40px;">#</th>
-                            <th>Maker</th>
-                            <th>Receipt ID</th>
-                            <th>Date</th>
-                            <th>Process</th>
-                            <th>Hub / Supervisor</th>
-                            <th>Article</th>
-                            <th class="text-end">Value</th>
-                            <th class="text-center">Auth</th>
-                            <th>Return Dates</th>
-                            <th>Lot No.</th>
-                            <th>Master PO</th>
-                            <th>Int. Ref</th>
+                            <SortableTh State="SortState" Column="DisplayMaker" OnSort="OnSortChanged">Maker</SortableTh>
+                            <SortableTh State="SortState" Column="RecieptID" OnSort="OnSortChanged">Receipt ID</SortableTh>
+                            <SortableTh State="SortState" Column="DT" OnSort="OnSortChanged">Date</SortableTh>
+                            <SortableTh State="SortState" Column="Description" OnSort="OnSortChanged">Process</SortableTh>
+                            <SortableTh State="SortState" Column="Hub_Name" OnSort="OnSortChanged">Hub / Supervisor</SortableTh>
+                            <SortableTh State="SortState" Column="FullArticle" OnSort="OnSortChanged">Article</SortableTh>
+                            <SortableTh State="SortState" Column="TotalValue" Class="text-end" OnSort="OnSortChanged">Value</SortableTh>
+                            <SortableTh State="SortState" Column="Authorized" Class="text-center" OnSort="OnSortChanged">Auth</SortableTh>
+                            <SortableTh State="SortState" Column="MakerPOReturnDTs" OnSort="OnSortChanged">Return Dates</SortableTh>
+                            <SortableTh State="SortState" Column="LotNo" OnSort="OnSortChanged">Lot No.</SortableTh>
+                            <SortableTh State="SortState" Column="MasterPONo" OnSort="OnSortChanged">Master PO</SortableTh>
+                            <SortableTh State="SortState" Column="InternalRefNo" OnSort="OnSortChanged">Int. Ref</SortableTh>
                         </tr>
                     </thead>
                     <tbody>

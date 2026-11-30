@@ -1,0 +1,35 @@
+<th class="@Class"
+    style="@($"cursor: pointer; user-select: none; white-space: nowrap; {Style}")"
+    @onclick="HandleClick"
+    title="Click to sort">
+    @ChildContent
+    @if (IsActive)
+    {
+        <i class="fas @(State.IsDescending ? "fa-sort-down" : "fa-sort-up") ms-1 text-primary" style="font-size: 0.78rem;"></i>
+    }
+    else
+    {
+        <i class="fas fa-sort ms-1 text-muted opacity-50" style="font-size: 0.72rem;"></i>
+    }
+</th>
+
+@code {
+    [Parameter, EditorRequired] public string Column { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public TableSortState State { get; set; } = default!;
+    [Parameter] public EventCallback OnSort { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? Style { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private bool IsActive =>
+        State != null && string.Equals(State.SortColumn, Column, StringComparison.OrdinalIgnoreCase);
+
+    private async Task HandleClick()
+    {
+        State.Toggle(Column);
+        if (OnSort.HasDelegate)
+        {
+            await OnSort.InvokeAsync();
+        }
+    }
+}

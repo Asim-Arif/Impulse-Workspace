@@ -57,6 +57,9 @@ namespace DataAccessLibrary.Models.ViewModels.Payroll
         // ── Contractor flag ──────────────────────────────────────────────────
         /// <summary>True when the form was opened in contractor mode.</summary>
         public bool IsContractor { get; set; } = false;
+
+        /// <summary>When true, records the advance in Advances without posting an accounting voucher.</summary>
+        public bool DontPostVoucher { get; set; } = false;
     }
 
     /// <summary>

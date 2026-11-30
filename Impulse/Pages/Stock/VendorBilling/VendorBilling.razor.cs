@@ -40,11 +40,10 @@ namespace Impulse.Pages.Stock.VendorBilling
         private bool IsLoadingMaterial { get; set; } = false;
         private bool IsPosting { get; set; } = false;
 
-        private decimal NetAmountToPost => (decimal)BillingRows.Where(r => r.IsChecked).Sum(r => r.Value)
-            - Summary.ShortTermDeduction
-            - Summary.LongTermDeduction
-            - (decimal)MaterialRows.Sum(r => r.Amount)
-            - ManualRows.Sum(r => r.Amount);
+        private decimal NetAmountToPost =>
+            Math.Round((decimal)BillingRows.Where(r => r.IsChecked).Sum(r => r.Value), 0, MidpointRounding.AwayFromZero)
+            - Math.Round((decimal)MaterialRows.Sum(r => r.Amount), 0, MidpointRounding.AwayFromZero)
+            - Math.Round(ManualRows.Sum(r => r.Amount), 0, MidpointRounding.AwayFromZero);
 
         // -----------------------------------------------------------------------
         // Lifecycle
@@ -147,8 +146,12 @@ namespace Impulse.Pages.Stock.VendorBilling
 
                 BillingRows = billingTask.Result.ToList();
                 MaterialRows = materialTask.Result.ToList();
-                Summary.ShortTermDeduction = shortTermTask.Result;
-                Summary.LongTermDeduction = longTermTask.Result;
+                decimal maxST = Math.Max(0m, Math.Round(shortTermTask.Result, 0, MidpointRounding.AwayFromZero));
+                decimal maxLT = Math.Max(0m, Math.Round(longTermTask.Result, 0, MidpointRounding.AwayFromZero));
+                Summary.MaxShortTermDeduction = maxST;
+                Summary.ShortTermDeduction = maxST;
+                Summary.MaxLongTermDeduction = maxLT;
+                Summary.LongTermDeduction = maxLT;
             }
             catch (Exception ex)
             {
@@ -202,6 +205,52 @@ namespace Impulse.Pages.Stock.VendorBilling
         private void OnManualDataChanged() => StateHasChanged();
 
         // -----------------------------------------------------------------------
+        // ST / LT Clamping Handlers
+        // -----------------------------------------------------------------------
+        private void OnShortTermInput(ChangeEventArgs e)
+        {
+            if (decimal.TryParse(e.Value?.ToString(), out decimal val))
+                Summary.ShortTermDeduction = Math.Clamp(val, 0m, Summary.MaxShortTermDeduction);
+            else
+                Summary.ShortTermDeduction = 0m;
+        }
+
+        private void OnLongTermInput(ChangeEventArgs e)
+        {
+            if (decimal.TryParse(e.Value?.ToString(), out decimal val))
+                Summary.LongTermDeduction = Math.Clamp(val, 0m, Summary.MaxLongTermDeduction);
+            else
+                Summary.LongTermDeduction = 0m;
+        }
+
+        // -----------------------------------------------------------------------
+        // Print Pending Billing (All Vendors for Selected Date Range)
+        // -----------------------------------------------------------------------
+        private async Task PrintPendingBilling()
+        {
+            try
+            {
+                var pendingIds = await VendorBillingService.GetPendingBillingEntryIdsAsync(Filter.DateFrom, Filter.DateTo);
+                if (!pendingIds.Any())
+                {
+                    NotificationService.ShowWarning("No Pending Billing", "No pending vendor billing entries found for the selected date range.");
+                    return;
+                }
+
+                string idList = string.Join(",", pendingIds);
+                await ReportNavigation.PrintReportAsync(new Services.ReportRequest
+                {
+                    ReportName = "Vendor_Billing_Pending.rpt",
+                    SelectionFormula = $"{{VVendRcvdDetailPO.EntryID}} in [{idList}]"
+                });
+            }
+            catch (Exception ex)
+            {
+                NotificationService.ShowError("Report Error", $"Failed to print pending billing: {ex.Message}");
+            }
+        }
+
+        // -----------------------------------------------------------------------
         // Print Un-Posted
         // -----------------------------------------------------------------------
         private async Task PrintUnPosted()
@@ -213,15 +262,22 @@ namespace Impulse.Pages.Stock.VendorBilling
                 return;
             }
             string idList = string.Join(",", selectedIds);
+            string userName = AuditService.GetCurrentUserName();
+            string machineName = AuditService.GetClientIpAddress();
             await ReportNavigation.PrintReportAsync(new Services.ReportRequest
             {
                 ReportName = "VenderUnPostedBill.rpt",
-                SelectionFormula = $"{{VVendRcvdDetailPO.EntryID}} in [{idList}]"
+                SelectionFormula = $"{{VVendRcvdDetailPO.EntryID}} in [{idList}]",
+                FormulaValues = new Dictionary<string, object>
+                {
+                    { "UserName", $"'{userName}'" },
+                    { "ComputerName", $"'{machineName}'" }
+                }
             });
         }
 
         // -----------------------------------------------------------------------
-        // Post Selected – Critical business flow
+        // Post Selected – Atomic JV + Bill Posting
         // -----------------------------------------------------------------------
         private async Task PostSelected()
         {
@@ -238,17 +294,25 @@ namespace Impulse.Pages.Stock.VendorBilling
                 return;
             }
 
-            Summary.ShortTermDeduction = Math.Max(0, Summary.ShortTermDeduction);
-            Summary.LongTermDeduction = Math.Max(0, Summary.LongTermDeduction);
+            if (Summary.ShortTermDeduction < 0 || Summary.ShortTermDeduction > Summary.MaxShortTermDeduction)
+            {
+                NotificationService.ShowWarning("Validation", $"Short Term Deduction must be between 0 and {Summary.MaxShortTermDeduction:N0}.");
+                return;
+            }
+            if (Summary.LongTermDeduction < 0 || Summary.LongTermDeduction > Summary.MaxLongTermDeduction)
+            {
+                NotificationService.ShowWarning("Validation", $"Long Term Deduction must be between 0 and {Summary.MaxLongTermDeduction:N0}.");
+                return;
+            }
 
-            decimal selectedValue = (decimal)checkedRows.Sum(r => r.Value);
-            decimal materialDed = (decimal)MaterialRows.Sum(r => r.Amount);
-            decimal manualDed = ManualRows.Sum(r => r.Amount);
-            decimal amountToPost = Math.Round(selectedValue) - manualDed - materialDed;
+            decimal selectedValue = Math.Round((decimal)checkedRows.Sum(r => r.Value), 0, MidpointRounding.AwayFromZero);
+            decimal materialDed = Math.Round((decimal)MaterialRows.Sum(r => r.Amount), 0, MidpointRounding.AwayFromZero);
+            decimal manualDed = Math.Round(ManualRows.Sum(r => r.Amount), 0, MidpointRounding.AwayFromZero);
+            decimal amountToPost = selectedValue - manualDed - materialDed;
 
             if (amountToPost <= 0)
             {
-                NotificationService.ShowError("Invalid Amount", $"Net amount to post ({amountToPost:N0}) must be greater than zero.");
+                NotificationService.ShowError("Invalid Amount", $"Amount to post ({amountToPost:N0}) must be greater than zero.");
                 return;
             }
 
@@ -260,54 +324,16 @@ namespace Impulse.Pages.Stock.VendorBilling
                 string userName = AuditService.GetCurrentUserName();
                 string machineName = AuditService.GetClientIpAddress();
 
-                // Step 1: Get next bill number
-                int billNo = await VendorBillingService.GetNextBillNoAsync(Filter.VendorAccNo);
-
-                // Step 2: Build description
-                string description = $"Computer Bill No. {Filter.VendorAccTitle} / {billNo} - {Filter.PostingDate.Year}";
-
-                // Step 3: Post Journal Voucher via centralised VoucherService
-                var voucher = new VoucherViewModel
-                {
-                    DT = Filter.PostingDate,
-                    Notes = description,
-                    JVType = 0,
-                    PostedThroughJVForm = false
-                };
-                // VchrNo carries the voucher type prefix ("JV"); InsertVoucherHead_SP
-                // re-generates the final sequence under lock and returns it.
-                voucher.VchrNo = await VoucherService.GetNextVchrNo(Filter.PostingDate, "JV");
-                // Debit: Debit Head account
-                voucher.LineItems.Add(new VoucherLineItemViewModel
-                {
-                    AccNo = Filter.DebitHeadAccNo,
-                    AccTitle = Filter.DebitHeadAccTitle,
-                    Description = description,
-                    Debit = amountToPost,
-                    Credit = 0
-                });
-                // Credit: Vendor account
-                voucher.LineItems.Add(new VoucherLineItemViewModel
-                {
-                    AccNo = Filter.VendorAccNo,
-                    AccTitle = Filter.VendorAccTitle,
-                    Description = description,
-                    Debit = 0,
-                    Credit = amountToPost
-                });
-
-                string vchrNo = await VoucherService.SaveVoucherAsync(voucher);
-
-                // Step 4: Save all bill detail records in one DB transaction
                 var postModel = new VendorBillingPostModel
                 {
                     VendorAccNo = Filter.VendorAccNo,
+                    VendorAccTitle = Filter.VendorAccTitle,
                     DebitHeadAccNo = Filter.DebitHeadAccNo,
+                    DebitHeadAccTitle = Filter.DebitHeadAccTitle,
                     PostingDate = Filter.PostingDate,
                     DateFrom = Filter.DateFrom,
                     DateTo = Filter.DateTo,
-                    BillNo = billNo,
-                    VchrNo = vchrNo,
+                    AmountToPost = amountToPost,
                     ManualDedAmt = manualDed,
                     STDeduction = Summary.ShortTermDeduction,
                     LTDeduction = Summary.LongTermDeduction,
@@ -319,20 +345,20 @@ namespace Impulse.Pages.Stock.VendorBilling
                     ManualDeductions = ManualRows.ToList()
                 };
 
-                await VendorBillingService.SavePostedBillAsync(postModel);
+                // Atomic SQL transaction: duplicate check + locked BillNo + JV save + VenderPostedBills*
+                var (billNo, vchrNo) = await VendorBillingService.SavePostedBillAsync(postModel);
 
-                // Step 5: Notify success + print
+                // Notify success + print
                 NotificationService.ShowSuccess("Posted Successfully",
                     $"Vendor Bill #{billNo} posted. Voucher: {vchrNo}");
 
-                // Step 6: Print the posted bill report
                 await ReportNavigation.PrintReportAsync(new Services.ReportRequest
                 {
                     ReportName = "VenderPostedBill.rpt",
                     SelectionFormula = $"{{VenderPostedBills.VchrNo}} = '{vchrNo}'"
                 });
 
-                // Step 7: Clear manual deductions + reload
+                // Clear manual deductions + reload
                 ManualRows.Clear();
                 await LoadDataAsync();
             }

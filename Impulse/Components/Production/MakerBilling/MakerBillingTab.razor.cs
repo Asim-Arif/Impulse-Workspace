@@ -1,6 +1,7 @@
 using BlazorContextMenu;
 using DataAccessLibrary.Models.ViewModels.Production;
 using Impulse.Services.Production;
+using Impulse.Shared.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
@@ -34,15 +35,18 @@ namespace Impulse.Components.Production.MakerBilling
         public decimal EditingRate { get; set; } = 0;
         public string HoveredImage { get; set; } = string.Empty;
         public MakerBillingLotItem? ContextRowItem { get; set; } = null;
+        public TableSortState SortState { get; } = new();
 
         // Computed Properties
-        public IEnumerable<MakerBillingLotItem> FilteredLots => string.IsNullOrWhiteSpace(SearchLotText)
+        public IEnumerable<MakerBillingLotItem> FilteredLots => (string.IsNullOrWhiteSpace(SearchLotText)
             ? Lots
             : Lots.Where(x => x.LotNo.Contains(SearchLotText, StringComparison.OrdinalIgnoreCase) ||
                               x.ItemCode.Contains(SearchLotText, StringComparison.OrdinalIgnoreCase) ||
                               x.ItemName.Contains(SearchLotText, StringComparison.OrdinalIgnoreCase) ||
                               x.InternalRefNo.Contains(SearchLotText, StringComparison.OrdinalIgnoreCase) ||
-                              x.CustCode.Contains(SearchLotText, StringComparison.OrdinalIgnoreCase));
+                              x.CustCode.Contains(SearchLotText, StringComparison.OrdinalIgnoreCase) ||
+                              x.Lot_Current_Process.Contains(SearchLotText, StringComparison.OrdinalIgnoreCase)))
+            .ApplySort(SortState);
 
         public List<MakerBillingLotItem> SelectedLots => Lots.Where(x => x.IsSelected).ToList();
 

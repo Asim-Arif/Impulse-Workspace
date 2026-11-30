@@ -156,6 +156,7 @@ namespace DataAccessLibrary.DAC.Production
                 string lotNo = dict.ContainsKey("LotNo") && dict["LotNo"] != null ? dict["LotNo"].ToString()! : string.Empty;
                 string process = dict.ContainsKey("Description") && dict["Description"] != null ? dict["Description"].ToString()! : string.Empty;
                 string custCode = dict.ContainsKey("CustCode") && dict["CustCode"] != null ? dict["CustCode"].ToString()! : string.Empty;
+                string lotCurrentProcess = dict.ContainsKey("Lot_Current_Process") && dict["Lot_Current_Process"] != null ? dict["Lot_Current_Process"].ToString()! : string.Empty;
                 bool audited = dict.ContainsKey("Audited") && dict["Audited"] != null && Convert.ToBoolean(dict["Audited"]);
 
                 string internalRefNo = dict.ContainsKey("InternalRefNo") && dict["InternalRefNo"] != null ? dict["InternalRefNo"].ToString()! : string.Empty;
@@ -187,6 +188,7 @@ namespace DataAccessLibrary.DAC.Production
                     LotNo = lotNo,
                     Process = process,
                     CustCode = custCode,
+                    Lot_Current_Process = lotCurrentProcess,
                     IsSelected = false
                 });
             }

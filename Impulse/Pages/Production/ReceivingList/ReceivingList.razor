@@ -242,22 +242,22 @@
                                 <input type="checkbox" class="form-check-input" checked="@IsAllSelected" @onchange="ToggleSelectAll" title="Select / Clear Current Page" />
                             </th>
                             <th style="width: 40px;">#</th>
-                            <th>Maker</th>
-                            <th>Receipt ID</th>
-                            <th>Date</th>
-                            <th>Process</th>
-                            <th>Hub / Supervisor</th>
-                            <th>Article</th>
-                            <th class="text-end">Rcvd Qty</th>
-                            <th class="text-end">Wastage</th>
-                            <th class="text-end">Re-Work</th>
-                            <th class="text-center" style="min-width: 140px;">Dispatch/Trf</th>
-                            <th class="text-center">Auth. Status</th>
-                            <th class="text-center">Status</th>
-                            <th>Lot No.</th>
-                            <th>Master PO</th>
-                            <th>Int. Ref</th>
-                            <th>Billed</th>
+                            <SortableTh Column="DisplayMaker" State="SortState" OnSort="OnSortChanged">Maker</SortableTh>
+                            <SortableTh Column="RecieptID" State="SortState" OnSort="OnSortChanged">Receipt ID</SortableTh>
+                            <SortableTh Column="DT" State="SortState" OnSort="OnSortChanged">Date</SortableTh>
+                            <SortableTh Column="Description" State="SortState" OnSort="OnSortChanged">Process</SortableTh>
+                            <SortableTh Column="Hub_Name" State="SortState" OnSort="OnSortChanged">Hub / Supervisor</SortableTh>
+                            <SortableTh Column="FullArticle" State="SortState" OnSort="OnSortChanged">Article</SortableTh>
+                            <SortableTh Column="RcvdQty" State="SortState" OnSort="OnSortChanged" Class="text-end">Rcvd Qty</SortableTh>
+                            <SortableTh Column="WastageTotal" State="SortState" OnSort="OnSortChanged" Class="text-end">Wastage</SortableTh>
+                            <SortableTh Column="ReWorkQty" State="SortState" OnSort="OnSortChanged" Class="text-end">Re-Work</SortableTh>
+                            <SortableTh Column="DispatchQty" State="SortState" OnSort="OnSortChanged" Class="text-center" Style="min-width: 140px;">Dispatch/Trf</SortableTh>
+                            <SortableTh Column="Status" State="SortState" OnSort="OnSortChanged" Class="text-center">Auth. Status</SortableTh>
+                            <SortableTh Column="LotStatus" State="SortState" OnSort="OnSortChanged" Class="text-center">Status</SortableTh>
+                            <SortableTh Column="LotNo" State="SortState" OnSort="OnSortChanged">Lot No.</SortableTh>
+                            <SortableTh Column="MasterPONo" State="SortState" OnSort="OnSortChanged">Master PO</SortableTh>
+                            <SortableTh Column="InternalRefNo" State="SortState" OnSort="OnSortChanged">Int. Ref</SortableTh>
+                            <SortableTh Column="IsBilled" State="SortState" OnSort="OnSortChanged">Billed</SortableTh>
                         </tr>
                     </thead>
                     <tbody>

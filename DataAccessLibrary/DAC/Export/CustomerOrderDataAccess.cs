@@ -61,6 +61,29 @@ namespace DataAccessLibrary.DAC.Export
             return bool.TryParse(_configuration["AppSettings:AutoGenerateProformaOnOrderSave"], out bool enabled) && enabled;
         }
 
+        public async Task<bool> IsManualInternalRefEnabledAsync()
+        {
+            try
+            {
+                using IDbConnection db = new SqlConnection(_connectionString);
+                const string gdSql = "SELECT TOP 1 DataValue FROM GeneralData WHERE DataName = 'AllowManualInternalRefNo'";
+                string? dbVal = await db.QueryFirstOrDefaultAsync<string?>(gdSql);
+                if (!string.IsNullOrWhiteSpace(dbVal))
+                {
+                    var trimmed = dbVal.Trim();
+                    return string.Equals(trimmed, "True", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(trimmed, "1", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(trimmed, "Yes", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch
+            {
+                // Default to false if GeneralData lookup fails
+            }
+
+            return false;
+        }
+
         public async Task<List<GenericDropDownModel>> GetCompaniesAsync()
         {
             using IDbConnection db = new SqlConnection(_connectionString);
@@ -209,6 +232,8 @@ namespace DataAccessLibrary.DAC.Export
             using var trans = db.BeginTransaction();
             try
             {
+                order.InternalRefNo = order.InternalRefNo?.Trim() ?? string.Empty;
+
                 bool autoProforma = await IsAutoProformaEnabledAsync(db, trans)
                     && !string.Equals(order.CustCode, "HICO", StringComparison.OrdinalIgnoreCase);
                 string strPInvoiceNo = !string.IsNullOrWhiteSpace(order.InternalRefNo)

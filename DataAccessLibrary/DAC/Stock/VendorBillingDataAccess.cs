@@ -1,5 +1,7 @@
 using Dapper;
+using DataAccessLibrary.Interface.Accounts;
 using DataAccessLibrary.Interface.Stock;
+using DataAccessLibrary.Models.ViewModels.Accounts;
 using DataAccessLibrary.Models.ViewModels.Stock;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -16,12 +18,17 @@ namespace DataAccessLibrary.DAC.Stock
     {
         private readonly string _connectionString;
         private readonly ILogger<VendorBillingDataAccess> _logger;
+        private readonly IVouchersDataAccess _vouchersDataAccess;
 
-        public VendorBillingDataAccess(IConfiguration configuration, ILogger<VendorBillingDataAccess> logger)
+        public VendorBillingDataAccess(
+            IConfiguration configuration,
+            ILogger<VendorBillingDataAccess> logger,
+            IVouchersDataAccess vouchersDataAccess)
         {
             _connectionString = configuration.GetConnectionString("DefaultConnection")
                              ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
             _logger = logger;
+            _vouchersDataAccess = vouchersDataAccess;
         }
 
         public async Task<IEnumerable<VendorLookupModel>> GetVendorsAsync()
@@ -53,7 +60,12 @@ namespace DataAccessLibrary.DAC.Stock
                   AND EntryID NOT IN (SELECT VRDPO_RefID FROM VendRcvdDetailPO_Hidden_Billing)
                 ORDER BY RcvDate, EntryID";
             return await db.QueryAsync<VendorBillingRowViewModel>(sql,
-                new { DateFrom = dateFrom, DateTo = dateTo, VendorAccNo = vendorAccNo });
+                new
+                {
+                    DateFrom = dateFrom.Date,
+                    DateTo = dateTo.Date.AddDays(1).AddSeconds(-1),
+                    VendorAccNo = vendorAccNo
+                });
         }
 
         public async Task<IEnumerable<MaterialDeductionRowViewModel>> GetMaterialIssuancesAsync(string vendorAccNo)
@@ -69,12 +81,19 @@ namespace DataAccessLibrary.DAC.Stock
 
         public async Task<decimal> GetShortTermDeductionAsync(string vendorAccNo)
         {
+            if (string.IsNullOrWhiteSpace(vendorAccNo)) return 0m;
+
             using IDbConnection db = new SqlConnection(_connectionString);
-            var result = await db.QueryFirstOrDefaultAsync<dynamic>(
-                "SELECT Amount, AmountCleared FROM VVenderAdvancesShortDeduction WHERE AccNo = @AccNo",
-                new { AccNo = vendorAccNo });
-            if (result == null) return 0;
-            return (decimal)(result.Amount ?? 0) - (decimal)(result.AmountCleared ?? 0);
+            const string sql = @"
+                SELECT
+                    ISNULL((SELECT SUM(ISNULL(Amount, 0)) FROM MakerAdvancesShort WHERE AccNo = @AccNo), 0)
+                    - ISNULL((SELECT SUM(ISNULL(Amount, 0)) FROM MakerPostedBills_STDeductions WHERE AccNo = @AccNo), 0)
+                    - ISNULL((SELECT SUM(ISNULL(vsd.Amount, 0))
+                              FROM VenderPostedBills_STDeductions vsd
+                              INNER JOIN VenderPostedBills vpb ON vpb.EntryID = vsd.VPB_RefID
+                              WHERE vpb.AccNo = @AccNo), 0)";
+            decimal balance = await db.ExecuteScalarAsync<decimal>(sql, new { AccNo = vendorAccNo });
+            return balance > 0 ? balance : 0m;
         }
 
         public async Task<decimal> GetLongTermDeductionAsync(string vendorAccNo)
@@ -112,13 +131,107 @@ namespace DataAccessLibrary.DAC.Stock
                 new { EntryID = entryId, UserName = userName, MachineName = machineName });
         }
 
-        public async Task SavePostedBillAsync(VendorBillingPostModel model)
+        public async Task<List<int>> GetPendingBillingEntryIdsAsync(DateTime dateFrom, DateTime dateTo)
         {
+            using IDbConnection db = new SqlConnection(_connectionString);
+            const string sql = @"
+                SELECT EntryID
+                FROM VVendRcvdDetailPO
+                WHERE RcvDate BETWEEN @DateFrom AND @DateTo
+                  AND EntryID NOT IN (SELECT VRDPO_RefID FROM VenderPostedBillsDetail)
+                ORDER BY AccTitle, RcvDate";
+
+            var ids = await db.QueryAsync<int>(sql, new
+            {
+                DateFrom = dateFrom.Date,
+                DateTo = dateTo.Date.AddDays(1).AddSeconds(-1)
+            });
+            return ids.ToList();
+        }
+
+        public async Task<(int BillNo, string VchrNo)> SavePostedBillAsync(VendorBillingPostModel model)
+        {
+            if (model.CheckedEntryIDs == null || !model.CheckedEntryIDs.Any())
+                throw new InvalidOperationException("No receiving entries selected to post.");
+
+            decimal roundedAmountToPost = Math.Round(model.AmountToPost, 0, MidpointRounding.AwayFromZero);
+            if (roundedAmountToPost <= 0)
+                throw new InvalidOperationException($"Invalid Amount to Post ({roundedAmountToPost:N0}). Must be greater than zero.");
+
+            int manualDedInt = Convert.ToInt32(Math.Round(model.ManualDedAmt, 0, MidpointRounding.AwayFromZero));
+            int stDedInt = Convert.ToInt32(Math.Round(model.STDeduction, 0, MidpointRounding.AwayFromZero));
+            int ltDedInt = Convert.ToInt32(Math.Round(model.LTDeduction, 0, MidpointRounding.AwayFromZero));
+            int materialDedInt = Convert.ToInt32(Math.Round(model.MaterialDedAmt, 0, MidpointRounding.AwayFromZero));
+
             using IDbConnection db = new SqlConnection(_connectionString);
             db.Open();
             using var transaction = db.BeginTransaction();
             try
             {
+                // 0a. Duplicate VRDPO_RefID guard under UPDLOCK, HOLDLOCK
+                var alreadyBilled = (await db.QueryAsync<int>(@"
+                    SELECT VRDPO_RefID
+                    FROM VenderPostedBillsDetail WITH (UPDLOCK, HOLDLOCK)
+                    WHERE VRDPO_RefID IN @EntryIDs",
+                    new { EntryIDs = model.CheckedEntryIDs }, transaction)).ToList();
+
+                if (alreadyBilled.Any())
+                {
+                    throw new InvalidOperationException(
+                        $"One or more selected receiving entries have already been billed (EntryIDs: {string.Join(", ", alreadyBilled)}). Please refresh.");
+                }
+
+                // 0b. Generate sequential BillNo under UPDLOCK, HOLDLOCK
+                int billNo = await db.ExecuteScalarAsync<int>(@"
+                    SELECT ISNULL(MAX(BillNo), 0) + 1
+                    FROM VenderPostedBills WITH (UPDLOCK, HOLDLOCK)
+                    WHERE BillNo IS NOT NULL AND AccNo = @AccNo",
+                    new { AccNo = model.VendorAccNo }, transaction);
+
+                // 0c. Post Journal Voucher inside the SAME atomic transaction
+                string description = $"Computer Bill No. {model.VendorAccTitle} / {billNo} - {model.PostingDate.Year}";
+                long nextSNo = await _vouchersDataAccess.GetNextSNo(model.PostingDate, "Vouchers", db, transaction);
+
+                var voucher = new VoucherViewModel
+                {
+                    VchrNo = "JV-000", // InsertVoucherHead_SP extracts "JV" and generates sequential JV-yyMMdd-NNN under UPDLOCK
+                    DT = model.PostingDate,
+                    UserName = model.UserName,
+                    MachineName = model.MachineName,
+                    Notes = description,
+                    JVType = 0,
+                    PostedThroughJVForm = false,
+                    LineItems = new List<VoucherLineItemViewModel>
+                    {
+                        new VoucherLineItemViewModel
+                        {
+                            SNo = nextSNo,
+                            VDate = model.PostingDate,
+                            AccNo = model.DebitHeadAccNo,
+                            AccTitle = model.DebitHeadAccTitle ?? string.Empty,
+                            Description = description,
+                            Debit = roundedAmountToPost,
+                            Credit = 0,
+                            Balance = 0,
+                            CSNo = 0
+                        },
+                        new VoucherLineItemViewModel
+                        {
+                            SNo = nextSNo + 1,
+                            VDate = model.PostingDate,
+                            AccNo = model.VendorAccNo,
+                            AccTitle = model.VendorAccTitle ?? string.Empty,
+                            Description = description,
+                            Debit = 0,
+                            Credit = roundedAmountToPost,
+                            Balance = 0,
+                            CSNo = 0
+                        }
+                    }
+                };
+
+                string vchrNo = await _vouchersDataAccess.ExecuteVoucherSave(voucher, db, transaction);
+
                 // 1. Insert header into VenderPostedBills
                 var insertBillSql = @"
                     INSERT INTO VenderPostedBills
@@ -135,12 +248,12 @@ namespace DataAccessLibrary.DAC.Stock
                     DT = DateTime.Today,
                     model.UserName,
                     model.MachineName,
-                    model.BillNo,
-                    ManualDedAmt = (int)model.ManualDedAmt,
-                    STDeduction = (int)model.STDeduction,
-                    LTDeduction = (int)model.LTDeduction,
-                    MaterialDedAmt = (int)model.MaterialDedAmt,
-                    model.VchrNo,
+                    BillNo = billNo,
+                    ManualDedAmt = manualDedInt,
+                    STDeduction = stDedInt,
+                    LTDeduction = ltDedInt,
+                    MaterialDedAmt = materialDedInt,
+                    VchrNo = vchrNo,
                     DTFrom = model.DateFrom,
                     DTTo = model.DateTo
                 }, transaction);
@@ -166,27 +279,28 @@ namespace DataAccessLibrary.DAC.Stock
                 {
                     await db.ExecuteAsync(
                         "INSERT INTO VenderPostedBills_ManualDeductions (Description, Amount, VPB_RefID) VALUES (@Desc, @Amount, @RefID)",
-                        new { Desc = ded.Description, Amount = (int)ded.Amount, RefID = billEntryId }, transaction);
+                        new { Desc = ded.Description, Amount = Convert.ToInt32(Math.Round(ded.Amount, 0, MidpointRounding.AwayFromZero)), RefID = billEntryId }, transaction);
                 }
 
                 // 5. If Long Term Deduction > 0, record maker amount cleared
-                if (model.LTDeduction > 0)
+                if (ltDedInt > 0)
                 {
                     await db.ExecuteAsync(
                         "INSERT INTO MakerAmtCleared (AccNo, DT, AmtClrd, VchrNo) VALUES (@AccNo, @DT, @Amt, @VchrNo)",
-                        new { AccNo = model.VendorAccNo, DT = model.PostingDate, Amt = (int)model.LTDeduction, VchrNo = model.VchrNo },
+                        new { AccNo = model.VendorAccNo, DT = model.PostingDate, Amt = ltDedInt, VchrNo = vchrNo },
                         transaction);
                 }
 
                 // 6. If Short Term Deduction > 0, record it
-                if (model.STDeduction > 0)
+                if (stDedInt > 0)
                 {
                     await db.ExecuteAsync(
                         "INSERT INTO VenderPostedBills_STDeductions (VPB_RefID, Amount) VALUES (@RefID, @Amount)",
-                        new { RefID = billEntryId, Amount = (int)model.STDeduction }, transaction);
+                        new { RefID = billEntryId, Amount = stDedInt }, transaction);
                 }
 
                 transaction.Commit();
+                return (billNo, vchrNo);
             }
             catch
             {

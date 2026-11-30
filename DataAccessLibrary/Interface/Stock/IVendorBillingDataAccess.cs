@@ -15,6 +15,7 @@ namespace DataAccessLibrary.Interface.Stock
         Task<int> GetNextBillNoAsync(string vendorAccNo);
         Task UpdateReceivingRateAsync(int entryId, float newRate);
         Task HideFromBillingAsync(int entryId, string userName, string machineName);
-        Task SavePostedBillAsync(VendorBillingPostModel model);
+        Task<List<int>> GetPendingBillingEntryIdsAsync(System.DateTime dateFrom, System.DateTime dateTo);
+        Task<(int BillNo, string VchrNo)> SavePostedBillAsync(VendorBillingPostModel model);
     }
 }

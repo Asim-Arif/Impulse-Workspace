@@ -45,7 +45,8 @@ namespace Impulse.Pages.Payroll.AdvanceShort
         private string   Description      { get; set; } = "Short Term";
 
         // ── Payment Mode ──────────────────────────────────────────────────────
-        private AdvanceShortPaymentMode PaymentMode { get; set; } = AdvanceShortPaymentMode.Cash;
+        private AdvanceShortPaymentMode PaymentMode     { get; set; } = AdvanceShortPaymentMode.Cash;
+        private bool                    DontPostVoucher { get; set; } = false;
 
         // ── Account Lookups ───────────────────────────────────────────────────
         private List<ChartOfAccountsModel> CashAccounts  { get; set; } = new();
@@ -71,21 +72,25 @@ namespace Impulse.Pages.Payroll.AdvanceShort
         private string EmpShortTermAccNo { get; set; } = string.Empty;
 
         // ── Computed Properties ───────────────────────────────────────────────
-        private string CurrentVchrType => PaymentMode switch
-        {
-            AdvanceShortPaymentMode.Cash         => "CPV",
-            AdvanceShortPaymentMode.OtherAccount => "JV",
-            AdvanceShortPaymentMode.Bank         => "BPV",
-            _                                    => "CPV"
-        };
+        private string CurrentVchrType => DontPostVoucher
+            ? "No Voucher"
+            : PaymentMode switch
+            {
+                AdvanceShortPaymentMode.Cash         => "CPV",
+                AdvanceShortPaymentMode.OtherAccount => "JV",
+                AdvanceShortPaymentMode.Bank         => "BPV",
+                _                                    => "CPV"
+            };
 
-        private string VchrBadgeClass => PaymentMode switch
-        {
-            AdvanceShortPaymentMode.Cash         => "badge bg-success",
-            AdvanceShortPaymentMode.OtherAccount => "badge bg-secondary",
-            AdvanceShortPaymentMode.Bank         => "badge bg-primary",
-            _                                    => "badge bg-success"
-        };
+        private string VchrBadgeClass => DontPostVoucher
+            ? "badge bg-secondary"
+            : PaymentMode switch
+            {
+                AdvanceShortPaymentMode.Cash         => "badge bg-success",
+                AdvanceShortPaymentMode.OtherAccount => "badge bg-secondary",
+                AdvanceShortPaymentMode.Bank         => "badge bg-primary",
+                _                                    => "badge bg-success"
+            };
 
         // ── Lifecycle ─────────────────────────────────────────────────────────
 
@@ -361,7 +366,7 @@ namespace Impulse.Pages.Payroll.AdvanceShort
                 _notificationService.ShowWarning("Validation", "Advance Amount must be greater than zero.");
                 return;
             }
-            if (string.IsNullOrWhiteSpace(EmpShortTermAccNo))
+            if (!DontPostVoucher && string.IsNullOrWhiteSpace(EmpShortTermAccNo))
             {
                 _notificationService.ShowError("Configuration Error",
                     "EmpShortTermAccNo is not configured in General Data. Cannot save.");
@@ -371,52 +376,55 @@ namespace Impulse.Pages.Payroll.AdvanceShort
             string paymentAccNo = string.Empty;
             int    bankId       = 0;
 
-            switch (PaymentMode)
+            if (!DontPostVoucher)
             {
-                case AdvanceShortPaymentMode.Cash:
-                    if (SelectedCashAccount == null)
-                    {
-                        _notificationService.ShowWarning("Validation", "Please select a Cash In Hand account.");
-                        return;
-                    }
-                    paymentAccNo = SelectedCashAccount.AccNo;
-                    break;
+                switch (PaymentMode)
+                {
+                    case AdvanceShortPaymentMode.Cash:
+                        if (SelectedCashAccount == null)
+                        {
+                            _notificationService.ShowWarning("Validation", "Please select a Cash In Hand account.");
+                            return;
+                        }
+                        paymentAccNo = SelectedCashAccount.AccNo;
+                        break;
 
-                case AdvanceShortPaymentMode.OtherAccount:
-                    if (SelectedOtherAccount == null)
-                    {
-                        _notificationService.ShowWarning("Validation", "Please select an Account.");
-                        return;
-                    }
-                    paymentAccNo = SelectedOtherAccount.AccNo;
-                    break;
+                    case AdvanceShortPaymentMode.OtherAccount:
+                        if (SelectedOtherAccount == null)
+                        {
+                            _notificationService.ShowWarning("Validation", "Please select an Account.");
+                            return;
+                        }
+                        paymentAccNo = SelectedOtherAccount.AccNo;
+                        break;
 
-                case AdvanceShortPaymentMode.Bank:
-                    if (SelectedBankAccount == null)
-                    {
-                        _notificationService.ShowWarning("Validation", "Please select a Bank Account.");
-                        return;
-                    }
-                    if (string.IsNullOrWhiteSpace(ChequeNo))
-                    {
-                        _notificationService.ShowWarning("Validation", "Please enter the Cheque Number.");
-                        return;
-                    }
-                    if (string.IsNullOrWhiteSpace(ChequeType))
-                    {
-                        _notificationService.ShowWarning("Validation", "Please select the Cheque Type.");
-                        return;
-                    }
-                    var chqVal = await _voucherService.ValidateChequeAsync(SelectedBankAccount.AccNo, ChequeNo);
-                    if (!chqVal.IsValid)
-                    {
-                        _notificationService.ShowWarning("Cheque Validation", chqVal.ErrorMessage ?? "Invalid Cheque Number.");
-                        return;
-                    }
-                    ChqBookNo    = chqVal.ChqBookNo;
-                    paymentAccNo = SelectedBankAccount.AccNo;
-                    bankId       = SelectedBankAccount.BankID;
-                    break;
+                    case AdvanceShortPaymentMode.Bank:
+                        if (SelectedBankAccount == null)
+                        {
+                            _notificationService.ShowWarning("Validation", "Please select a Bank Account.");
+                            return;
+                        }
+                        if (string.IsNullOrWhiteSpace(ChequeNo))
+                        {
+                            _notificationService.ShowWarning("Validation", "Please enter the Cheque Number.");
+                            return;
+                        }
+                        if (string.IsNullOrWhiteSpace(ChequeType))
+                        {
+                            _notificationService.ShowWarning("Validation", "Please select the Cheque Type.");
+                            return;
+                        }
+                        var chqVal = await _voucherService.ValidateChequeAsync(SelectedBankAccount.AccNo, ChequeNo);
+                        if (!chqVal.IsValid)
+                        {
+                            _notificationService.ShowWarning("Cheque Validation", chqVal.ErrorMessage ?? "Invalid Cheque Number.");
+                            return;
+                        }
+                        ChqBookNo    = chqVal.ChqBookNo;
+                        paymentAccNo = SelectedBankAccount.AccNo;
+                        bankId       = SelectedBankAccount.BankID;
+                        break;
+                }
             }
 
             // ── Build DTO ─────────────────────────────────────────────────────
@@ -430,6 +438,7 @@ namespace Impulse.Pages.Payroll.AdvanceShort
                 PaymentMode      = PaymentMode,
                 PaymentAccNo     = paymentAccNo,
                 IsContractor     = IsContractor,
+                DontPostVoucher  = DontPostVoucher,
                 BankID           = bankId,
                 ChequeNo         = ChequeNo,
                 ChqBookNo        = ChqBookNo,
@@ -443,12 +452,21 @@ namespace Impulse.Pages.Payroll.AdvanceShort
             {
                 string postedVchrNo = await _advanceShortService.SaveAsync(dto);
 
-                _notificationService.ShowSuccess(
-                    "Saved Successfully",
-                    $"Short Term Advance recorded. Voucher: {postedVchrNo}");
+                if (!string.IsNullOrWhiteSpace(postedVchrNo))
+                {
+                    _notificationService.ShowSuccess(
+                        "Saved Successfully",
+                        $"Short Term Advance recorded. Voucher: {postedVchrNo}");
 
-                // Print voucher
-                await _reportNavService.PrintVoucher(postedVchrNo);
+                    // Print voucher
+                    await _reportNavService.PrintVoucher(postedVchrNo);
+                }
+                else
+                {
+                    _notificationService.ShowSuccess(
+                        "Saved Successfully",
+                        "Short Term Advance recorded (no voucher posted).");
+                }
 
                 // Reset form
                 await ResetForm();
@@ -480,6 +498,7 @@ namespace Impulse.Pages.Payroll.AdvanceShort
             ChequeType           = "Open";
             ChequeDate           = DateTime.Today;
             PaymentMode          = AdvanceShortPaymentMode.Cash;
+            DontPostVoucher      = false;
             await RefreshVchrNoPreviewAsync();
         }
 

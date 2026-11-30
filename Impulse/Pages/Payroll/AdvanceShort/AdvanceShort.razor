@@ -168,7 +168,7 @@
                         }
                     </label>
                     <input type="text" class="form-control form-control-sm" readonly
-                           value="@PreviewVchrNo" style="height:35px; background:#f8f9fa; color:#6c757d;" />
+                           value="@(DontPostVoucher ? "No Voucher" : PreviewVchrNo)" style="height:35px; background:#f8f9fa; color:#6c757d;" />
                 </div>
             </div>
             <div class="row g-3 mb-3">
@@ -187,7 +187,19 @@
                 </div>
             </div>
 
+            @* ── Don't Post Voucher ──────────────────────────────── *@
+            <div class="form-check mb-3">
+                <input type="checkbox" class="form-check-input" id="dontPostVoucherCheckST"
+                       @bind="DontPostVoucher" />
+                <label class="form-check-label fw-bold text-danger" for="dontPostVoucherCheckST"
+                       style="font-size:0.85rem;">
+                    Don't Post Voucher (Record advance entry only)
+                </label>
+            </div>
+
             @* ── SECTION 3: Payment Mode ─────────────────────────── *@
+            @if (!DontPostVoucher)
+            {
             <div class="mb-3">
                 <label class="form-label fw-bold text-secondary mb-2" style="font-size:0.85rem;">Payment Mode</label>
                 <div class="payment-mode-group">
@@ -306,6 +318,7 @@
                     </div>
                 }
             </div>
+            }
 
         </div>
     </div>

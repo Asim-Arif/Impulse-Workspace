@@ -1,6 +1,7 @@
 using BlazorContextMenu;
 using DataAccessLibrary.Models.ViewModels.Production;
 using Impulse.Services.Production;
+using Impulse.Shared.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Radzen;
@@ -23,6 +24,8 @@ namespace Impulse.Components.Production.MakerBilling
         [Parameter] public EventCallback OnPrintReport { get; set; }
 
         public bool IsAllSelected { get; set; } = false;
+        public TableSortState SortState { get; } = new();
+        public IEnumerable<MakerMaterialDedItem> SortedItems => Items.ApplySort(SortState);
 
         protected override void OnParametersSet()
         {

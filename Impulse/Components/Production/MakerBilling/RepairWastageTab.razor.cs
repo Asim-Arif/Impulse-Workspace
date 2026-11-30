@@ -1,4 +1,5 @@
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Shared.Components;
 using Microsoft.AspNetCore.Components;
 using System;
 using System.Collections.Generic;
@@ -14,15 +15,17 @@ namespace Impulse.Components.Production.MakerBilling
         [Parameter] public EventCallback<decimal> OnRepairAmountChanged { get; set; }
 
         public string SearchLotText { get; set; } = string.Empty;
+        public TableSortState SortState { get; } = new();
 
-        public IEnumerable<MakerRepairItem> FilteredItems => string.IsNullOrWhiteSpace(SearchLotText)
+        public IEnumerable<MakerRepairItem> FilteredItems => (string.IsNullOrWhiteSpace(SearchLotText)
             ? Items
             : Items.Where(x =>
                 (x.LotNo?.Contains(SearchLotText.Trim(), StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (x.ItemCode?.Contains(SearchLotText.Trim(), StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (x.RecieptID?.Contains(SearchLotText.Trim(), StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (x.Process?.Contains(SearchLotText.Trim(), StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (x.WastageType?.Contains(SearchLotText.Trim(), StringComparison.OrdinalIgnoreCase) ?? false));
+                (x.WastageType?.Contains(SearchLotText.Trim(), StringComparison.OrdinalIgnoreCase) ?? false)))
+            .ApplySort(SortState);
 
         public bool IsAllSelected => FilteredItems.Any() && FilteredItems.All(x => x.IsSelected);
 

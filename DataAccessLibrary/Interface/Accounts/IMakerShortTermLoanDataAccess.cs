@@ -10,7 +10,7 @@ namespace DataAccessLibrary.Interface.Accounts
         Task<decimal> GetMakerShortTermBalanceAsync(string accNo);
         Task<List<MakerMasterPoModel>> GetMakerMasterPOsAsync(long vendId, string accNo);
         Task<MakerMasterPoModel> GetMasterPoDetailsAsync(string masterPoNo, bool isVendor);
-        Task SaveMakerShortTermLoanAsync(MakerShortTermLoanDto dto, string vchrNo);
+        Task<string> SaveMakerShortTermLoanAsync(MakerShortTermLoanDto dto, VoucherViewModel? voucher);
 
     }
 }

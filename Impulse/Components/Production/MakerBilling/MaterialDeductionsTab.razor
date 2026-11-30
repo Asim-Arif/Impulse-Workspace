@@ -31,13 +31,13 @@
                         <input class="form-check-input" type="checkbox" checked="@IsAllSelected" @onchange="ToggleSelectAll" />
                     </th>
                     <th style="width: 45px;">#</th>
-                    <th style="width: 100px;">Iss #</th>
-                    <th style="width: 110px;">Date</th>
-                    <th>Raw Material</th>
-                    <th style="width: 120px;">Item Code</th>
-                    <th class="text-end" style="width: 110px;">Rate</th>
-                    <th class="text-center" style="width: 90px;">Qty</th>
-                    <th class="text-end" style="width: 130px;">Amount</th>
+                    <SortableTh State="SortState" Column="IssNo" Style="width: 100px;" OnSort="StateHasChanged">Iss #</SortableTh>
+                    <SortableTh State="SortState" Column="DT" Style="width: 110px;" OnSort="StateHasChanged">Date</SortableTh>
+                    <SortableTh State="SortState" Column="RawMaterialDisplay" OnSort="StateHasChanged">Raw Material</SortableTh>
+                    <SortableTh State="SortState" Column="ItemCode" Style="width: 120px;" OnSort="StateHasChanged">Item Code</SortableTh>
+                    <SortableTh State="SortState" Column="Price" Class="text-end" Style="width: 110px;" OnSort="StateHasChanged">Rate</SortableTh>
+                    <SortableTh State="SortState" Column="Qty" Class="text-center" Style="width: 90px;" OnSort="StateHasChanged">Qty</SortableTh>
+                    <SortableTh State="SortState" Column="Amount" Class="text-end" Style="width: 130px;" OnSort="StateHasChanged">Amount</SortableTh>
                 </tr>
             </thead>
             <tbody>
@@ -60,7 +60,7 @@
                 else
                 {
                     int idx = 1;
-                    @foreach (var item in Items)
+                    @foreach (var item in SortedItems)
                     {
                         <ContextMenuTrigger MenuId="rmContextMenu" Data="@item" WrapperTag="tr" class="@(item.IsSelected ? "table-light" : "")">
                             <td class="text-center" @onclick:stopPropagation="true">

@@ -44,7 +44,10 @@ namespace Impulse.Services.Stock
         public Task HideFromBillingAsync(int entryId, string userName, string machineName) =>
             _dataAccess.HideFromBillingAsync(entryId, userName, machineName);
 
-        public Task SavePostedBillAsync(VendorBillingPostModel model) =>
+        public Task<List<int>> GetPendingBillingEntryIdsAsync(DateTime dateFrom, DateTime dateTo) =>
+            _dataAccess.GetPendingBillingEntryIdsAsync(dateFrom, dateTo);
+
+        public Task<(int BillNo, string VchrNo)> SavePostedBillAsync(VendorBillingPostModel model) =>
             _dataAccess.SavePostedBillAsync(model);
     }
 }
