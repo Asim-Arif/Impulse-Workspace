@@ -4,6 +4,7 @@
 @inject Impulse.Services.IntraOffice.IIntraOfficeService IntraOfficeService
 @inject AuthenticationStateProvider AuthStateProvider
 @inject Impulse.Services.Setup.IUserPermissionService PermissionService
+@inject Impulse.Services.Common.WidgetStateService WidgetState
 
 <PageTitle>Master Dashboard — Impulse ERP</PageTitle>
 
@@ -156,7 +157,7 @@
                 <a href="/office/meetings" class="btn btn-xs btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2">
                     <i class="fas fa-video text-danger"></i> Video Meetings
                 </a>
-                <button type="button" class="btn btn-xs btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2" @onclick="() => StickyNotesWidget.TriggerAddNote()">
+                <button type="button" class="btn btn-xs btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2" @onclick="() => WidgetState.TriggerAddStickyNote()">
                     <i class="fas fa-note-sticky text-warning"></i> Sticky Notes
                 </button>
             </div>

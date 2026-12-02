@@ -50,6 +50,30 @@ namespace Impulse.Components.Production.MakerBilling
 
         public List<MakerBillingLotItem> SelectedLots => Lots.Where(x => x.IsSelected).ToList();
 
+        private static string GetLotProcessKey(MakerBillingLotItem lot)
+        {
+            string lotNo = (lot.LotNo ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(lotNo) || lotNo == "0")
+                return string.Empty;
+            return $"{lotNo.ToUpperInvariant()}|{lot.ProcessID}";
+        }
+
+        public HashSet<string> DuplicateLotKeys => Lots
+            .Select(GetLotProcessKey)
+            .Where(k => !string.IsNullOrEmpty(k))
+            .GroupBy(k => k, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        public int DuplicateLotGroupCount => DuplicateLotKeys.Count;
+
+        public bool IsDuplicateLot(MakerBillingLotItem lot)
+        {
+            string key = GetLotProcessKey(lot);
+            return !string.IsNullOrEmpty(key) && DuplicateLotKeys.Contains(key);
+        }
+
         public void SelectAll()
         {
             foreach (var item in Lots) item.IsSelected = true;
@@ -313,7 +337,11 @@ namespace Impulse.Components.Production.MakerBilling
             {
                 classes.Add("table-row-active");
             }
-            if (lot.Audited)
+            if (IsDuplicateLot(lot))
+            {
+                classes.Add("table-danger");
+            }
+            else if (lot.Audited)
             {
                 classes.Add("table-primary text-primary");
             }

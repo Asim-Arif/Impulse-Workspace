@@ -5,6 +5,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject IJSRuntime JSRuntime
 @inject NavigationManager Navigation
+@inject Impulse.Services.Common.WidgetStateService WidgetState
 @implements IAsyncDisposable
 
 <div class="ai-chatbot-root" id="ai-chatbot-root">
@@ -721,9 +722,6 @@
 </style>
 
 @code {
-    public static event Action? OnToggleAiChatbot;
-    public static void TriggerToggle() => OnToggleAiChatbot?.Invoke();
-
     private bool isOpen = false;
     private bool isThinking = false;
     private bool isListeningVoice = false;
@@ -734,7 +732,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        OnToggleAiChatbot += HandleExternalToggle;
+        WidgetState.OnToggleAiChatbot += HandleExternalToggle;
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         var user = authState.User;
         if (user.Identity?.IsAuthenticated == true)
@@ -1019,7 +1017,7 @@
 
     public async ValueTask DisposeAsync()
     {
-        OnToggleAiChatbot -= HandleExternalToggle;
+        WidgetState.OnToggleAiChatbot -= HandleExternalToggle;
         dotNetRef?.Dispose();
         try
         {

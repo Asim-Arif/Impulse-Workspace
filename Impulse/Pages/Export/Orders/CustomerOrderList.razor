@@ -462,9 +462,12 @@
         <Item class="win11-menu-item" OnClick="@(() => PrintOrderWrangler(order.OrderNo, orderDetails: true))">
             <i class="fas fa-align-left fa-fw win11-icon"></i> Print Order (Details)
         </Item>
-        <Item class="win11-menu-item" OnClick="@(() => PrintCustomerPO(order.OrderNo))">
-            <i class="fas fa-file-invoice fa-fw win11-icon"></i> Print Customer Order
-        </Item>
+        @if (!IsProductionMode)
+        {
+            <Item class="win11-menu-item" OnClick="@(() => PrintCustomerPO(order.OrderNo))">
+                <i class="fas fa-file-invoice fa-fw win11-icon"></i> Print Customer Order
+            </Item>
+        }
         <Item class="win11-menu-item" OnClick="@(() => PrintOrderCheckSheet(order.OrderNo))">
             <i class="fas fa-clipboard-check fa-fw win11-icon"></i> Print Checksheet
         </Item>

@@ -178,7 +178,7 @@ namespace Impulse.Pages.FixedAssets
                 var request = new ReportRequest
                 {
                     ReportName = "FixedAssets_FuelSlip.rpt",
-                    SelectionFormula = $"{{FixedAssets_FuelSlips.EntryID}}={slip.EntryID}"
+                    SelectionFormula = $"{{FixedAssets_RepairLog.EntryID}}={slip.EntryID}"
                 };
 
                 await ReportNavigation.PrintReportAsync(request);

@@ -8,6 +8,7 @@
 @inject IJSRuntime JSRuntime
 @inject NavigationManager NavigationManager
 @inject StickyNoteNotificationService NotificationService
+@inject Impulse.Services.Common.WidgetStateService WidgetState
 
 @foreach (var note in notes)
 {
@@ -171,9 +172,6 @@
 </style>
 
 @code {
-    public static event Action? OnAddStickyNote;
-    public static void TriggerAddNote() => OnAddStickyNote?.Invoke();
-
     private List<StickyNote> notes = new();
     private DotNetObjectReference<StickyNotesWidget>? objRef;
     private string? UserId;
@@ -181,7 +179,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        OnAddStickyNote += HandleExternalAddNote;
+        WidgetState.OnAddStickyNote += HandleExternalAddNote;
 
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         var user = authState.User;
@@ -192,7 +190,7 @@
 
         if (string.IsNullOrEmpty(UserId))
         {
-            UserId = "Zeeshan";
+            return;
         }
 
         notes = await IntraOfficeService.GetStickyNotesAsync(UserId);
@@ -243,7 +241,7 @@
 
     public ValueTask DisposeAsync()
     {
-        OnAddStickyNote -= HandleExternalAddNote;
+        WidgetState.OnAddStickyNote -= HandleExternalAddNote;
         NotificationService.OnReminderReceived -= HandleReminder;
         objRef?.Dispose();
         return ValueTask.CompletedTask;

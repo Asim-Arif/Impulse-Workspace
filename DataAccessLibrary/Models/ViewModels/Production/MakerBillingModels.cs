@@ -40,6 +40,7 @@ namespace DataAccessLibrary.Models.ViewModels.Production
         public decimal BalValue { get; set; }
         public decimal PercentRcvd { get; set; }
         public string LotNo { get; set; } = string.Empty;
+        public int ProcessID { get; set; }
         public string Process { get; set; } = string.Empty;
         public string CustCode { get; set; } = string.Empty;
         public string Lot_Current_Process { get; set; } = string.Empty;
@@ -68,6 +69,7 @@ namespace DataAccessLibrary.Models.ViewModels.Production
         public decimal RepairAmt { get; set; }
         public decimal WastageAmt { get; set; }
         public string LotNo { get; set; } = string.Empty;
+        public int ProcessID { get; set; }
         public string Process { get; set; } = string.Empty;
         public string WastageType { get; set; } = string.Empty;
         public bool IsFromWastageToDeduct { get; set; } // false = VMakerRepair (MakerRepair), true = VMakerBilling_WastageToDeduct (MakerPostedBills_Wastage)

@@ -64,7 +64,6 @@
                                         <th>Contact Person</th>
                                         <th>Phone 1</th>
                                         <th>Phone 2</th>
-                                        <th class="text-end">Balance</th>
                                         <th>Description</th>
                                     </tr>
                                 </thead>
@@ -72,7 +71,7 @@
                                     @if (!filteredVendors.Any())
                                     {
                                         <tr>
-                                            <td colspan="7" class="text-center text-muted py-4">No vendors found matching your criteria.</td>
+                                            <td colspan="6" class="text-center text-muted py-4">No vendors found matching your criteria.</td>
                                         </tr>
                                     }
                                     else
@@ -99,24 +98,6 @@
                                                 <td>@vendor.ContactPerson</td>
                                                 <td>@vendor.Phone1</td>
                                                 <td>@vendor.Phone2</td>
-                                                <td class="text-end fw-bold">
-                                                    @{
-                                                        string formattedBalance = "-";
-                                                        if (vendor.CurrentBalance > 0)
-                                                        {
-                                                            formattedBalance = $"{vendor.CurrentBalance:N2} DR";
-                                                        }
-                                                        else if (vendor.CurrentBalance < 0)
-                                                        {
-                                                            formattedBalance = $"{Math.Abs(vendor.CurrentBalance):N2} CR";
-                                                        }
-                                                        else
-                                                        {
-                                                            formattedBalance = "0.00";
-                                                        }
-                                                    }
-                                                    @formattedBalance
-                                                </td>
                                                 <td>
                                                     <div class="text-truncate" style="max-width: 200px;" title="@vendor.VendorDescription">
                                                         @vendor.VendorDescription

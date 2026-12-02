@@ -38,15 +38,6 @@
         }
     }
 }
-else
-{
-    <span class="@($"nav-link nav-link-disabled text-muted {Class}")"
-          title="Access Restricted - Permission Required"
-          style="opacity: 0.45; cursor: not-allowed; display: flex; align-items: center; user-select: none;">
-        @ChildContent
-        <i class="fas fa-lock ms-auto text-secondary" style="font-size: 0.68rem; margin-left: auto;" title="Locked"></i>
-    </span>
-}
 
 @code {
     [Parameter]

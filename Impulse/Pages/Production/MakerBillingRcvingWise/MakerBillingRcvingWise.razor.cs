@@ -659,6 +659,30 @@ namespace Impulse.Pages.Production.MakerBillingRcvingWise
             });
         }
 
+        public bool ShowDuplicatePostModal { get; set; } = false;
+        public List<DuplicateLotWarningItem> SelectedDuplicateLots { get; set; } = new();
+
+        public class DuplicateLotWarningItem
+        {
+            public string LotNo { get; set; } = string.Empty;
+            public string Process { get; set; } = string.Empty;
+            public int Count { get; set; }
+            public decimal TotalRcvdValue { get; set; }
+        }
+
+        public void CancelDuplicatePostModal()
+        {
+            ShowDuplicatePostModal = false;
+            SelectedDuplicateLots.Clear();
+        }
+
+        public async Task ConfirmPostWithDuplicatesAsync()
+        {
+            ShowDuplicatePostModal = false;
+            var selectedLots = Lots.Where(x => x.IsSelected).ToList();
+            await ExecutePostMakerBillAsync(selectedLots);
+        }
+
         public async Task PostMakerBill()
         {
             if (!CanPostMakerBill)
@@ -722,6 +746,33 @@ namespace Impulse.Pages.Production.MakerBillingRcvingWise
                 return;
             }
 
+            // Duplicate (LotNo, ProcessID) guard on selected lots
+            var duplicates = selectedLots
+                .Where(x => !string.IsNullOrWhiteSpace(x.LotNo) && x.LotNo.Trim() != "0")
+                .GroupBy(x => new { LotNo = x.LotNo.Trim().ToUpperInvariant(), x.ProcessID })
+                .Where(g => g.Count() > 1)
+                .Select(g => new DuplicateLotWarningItem
+                {
+                    LotNo = g.First().LotNo.Trim(),
+                    Process = string.IsNullOrWhiteSpace(g.First().Process) ? $"Process #{g.Key.ProcessID}" : g.First().Process.Trim(),
+                    Count = g.Count(),
+                    TotalRcvdValue = g.Sum(x => x.RcvdValue)
+                })
+                .OrderBy(x => x.LotNo)
+                .ToList();
+
+            if (duplicates.Count > 0)
+            {
+                SelectedDuplicateLots = duplicates;
+                ShowDuplicatePostModal = true;
+                return;
+            }
+
+            await ExecutePostMakerBillAsync(selectedLots);
+        }
+
+        private async Task ExecutePostMakerBillAsync(List<MakerBillingLotItem> selectedLots)
+        {
             IsPosting = true;
             try
             {

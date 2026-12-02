@@ -32,7 +32,7 @@
                 }
             </NavLink>
         </div>
-        <div class="nav-item">
+        <div class="nav-item @(!PermissionService.HasModuleAccess("Setup") ? "d-none" : "")">
             <div class="nav-section-header @(!PermissionService.HasModuleAccess("Setup") ? "disabled-nav-header text-muted" : "")"
                  style="@(!PermissionService.HasModuleAccess("Setup") ? "opacity: 0.45; cursor: not-allowed;" : "")"
                  @onclick="NavigateSetups"
@@ -74,7 +74,7 @@
                 </div>
             }
         </div>
-        <div class="nav-item">
+        <div class="nav-item @(!PermissionService.HasModuleAccess("DashBoard") ? "d-none" : "")">
             <div class="nav-section-header @(!PermissionService.HasModuleAccess("DashBoard") ? "disabled-nav-header text-muted" : "")"
                  style="@(!PermissionService.HasModuleAccess("DashBoard") ? "opacity: 0.45; cursor: not-allowed;" : "")"
                  @onclick="NavigateDashboards"
@@ -116,7 +116,7 @@
                 </div>
             }
         </div>
-        <div class="nav-item">
+        <div class="nav-item @(!PermissionService.HasModuleAccess("IntraOffice") ? "d-none" : "")">
             <div class="nav-section-header @(!PermissionService.HasModuleAccess("IntraOffice") ? "disabled-nav-header text-muted" : "")"
                  style="@(!PermissionService.HasModuleAccess("IntraOffice") ? "opacity: 0.45; cursor: not-allowed;" : "")"
                  @onclick="NavigateIntraOffice"
@@ -194,7 +194,7 @@
                 </div>
             }
         </div>
-        <div class="nav-item">
+        <div class="nav-item @(!PermissionService.HasModuleAccess("Company") ? "d-none" : "")">
             <div class="nav-section-header @(!PermissionService.HasModuleAccess("Company") ? "disabled-nav-header text-muted" : "")"
                  style="@(!PermissionService.HasModuleAccess("Company") ? "opacity: 0.45; cursor: not-allowed;" : "")"
                  @onclick="NavigateCompany"
@@ -254,7 +254,7 @@
                 </div>
             }
         </div>
-        <div class="nav-item">
+        <div class="nav-item @(!PermissionService.HasModuleAccess("Accounts") ? "d-none" : "")">
             <div class="nav-section-header @(!PermissionService.HasModuleAccess("Accounts") ? "disabled-nav-header text-muted" : "")"
                  style="@(!PermissionService.HasModuleAccess("Accounts") ? "opacity: 0.45; cursor: not-allowed;" : "")"
                  @onclick="NavigateFinancial"
@@ -411,7 +411,7 @@
         @* BUDGETING MODULE (Add-on: hidden if client unlicensed) *@
         @if (PermissionService.IsModuleLicensed("Budgeting"))
         {
-            <div class="nav-item">
+            <div class="nav-item @(!PermissionService.HasModuleAccess("Budgeting") ? "d-none" : "")">
                 <div class="nav-section-header @(!PermissionService.HasModuleAccess("Budgeting") ? "disabled-nav-header text-muted" : "")"
                      style="@(!PermissionService.HasModuleAccess("Budgeting") ? "opacity: 0.45; cursor: not-allowed;" : "")"
                      @onclick="NavigateBudgeting"
@@ -458,7 +458,7 @@
         @* FIXED ASSETS MODULE (Add-on: hidden if client unlicensed) *@
         @if (PermissionService.IsModuleLicensed("FixedAssets"))
         {
-            <div class="nav-item">
+            <div class="nav-item @(!PermissionService.HasModuleAccess("FixedAssets") ? "d-none" : "")">
                 <div class="nav-section-header @(!PermissionService.HasModuleAccess("FixedAssets") ? "disabled-nav-header text-muted" : "")"
                      style="@(!PermissionService.HasModuleAccess("FixedAssets") ? "opacity: 0.45; cursor: not-allowed;" : "")"
                      @onclick="NavigateFixedAssets"
@@ -508,7 +508,7 @@
         @* GATE MANAGEMENT MODULE (Add-on: hidden if client unlicensed) *@
         @if (PermissionService.IsModuleLicensed("GateManagement"))
         {
-            <div class="nav-item">
+            <div class="nav-item @(!PermissionService.HasModuleAccess("GateManagement") ? "d-none" : "")">
                 <div class="nav-section-header @(!PermissionService.HasModuleAccess("GateManagement") ? "disabled-nav-header text-muted" : "")"
                      style="@(!PermissionService.HasModuleAccess("GateManagement") ? "opacity: 0.45; cursor: not-allowed;" : "")"
                      @onclick="NavigateGateManagement"
@@ -557,7 +557,7 @@
                 }
             </div>
         }
-<div class="nav-item">
+<div class="nav-item @(!PermissionService.HasModuleAccess("Export") ? "d-none" : "")">
             <div class="nav-section-header @(!PermissionService.HasModuleAccess("Export") ? "disabled-nav-header text-muted" : "")"
                  style="@(!PermissionService.HasModuleAccess("Export") ? "opacity: 0.45; cursor: not-allowed;" : "")"
                  @onclick="NavigateExport"
@@ -650,7 +650,7 @@
                 </div>
             }
         </div>
-        <div class="nav-item">
+        <div class="nav-item @(!PermissionService.HasModuleAccess("Payroll") ? "d-none" : "")">
             <div class="nav-section-header @(!PermissionService.HasModuleAccess("Payroll") ? "disabled-nav-header text-muted" : "")"
                  style="@(!PermissionService.HasModuleAccess("Payroll") ? "opacity: 0.45; cursor: not-allowed;" : "")"
                  @onclick="NavigatePayroll"
@@ -785,7 +785,7 @@
                 </div>
             }
         </div>
-        <div class="nav-item">
+        <div class="nav-item @(!PermissionService.HasModuleAccess("Stock") ? "d-none" : "")">
             <div class="nav-section-header @(!PermissionService.HasModuleAccess("Stock") ? "disabled-nav-header text-muted" : "")"
                  style="@(!PermissionService.HasModuleAccess("Stock") ? "opacity: 0.45; cursor: not-allowed;" : "")"
                  @onclick="NavigateStock"
@@ -899,7 +899,7 @@
                 </div>
             }
         </div>
-        <div class="nav-item">
+        <div class="nav-item @(!PermissionService.HasModuleAccess("Production") ? "d-none" : "")">
             <div class="nav-section-header @(!PermissionService.HasModuleAccess("Production") ? "disabled-nav-header text-muted" : "")"
                  style="@(!PermissionService.HasModuleAccess("Production") ? "opacity: 0.45; cursor: not-allowed;" : "")"
                  @onclick="NavigateProduction"
@@ -1034,7 +1034,7 @@
         @* QUALITY MANAGEMENT MODULE (Add-on: hidden if client unlicensed) *@
         @if (PermissionService.IsModuleLicensed("QMS"))
         {
-            <div class="nav-item">
+            <div class="nav-item @(!PermissionService.HasModuleAccess("QMS") ? "d-none" : "")">
                 <div class="nav-section-header @(!PermissionService.HasModuleAccess("QMS") ? "disabled-nav-header text-muted" : "")"
                      style="@(!PermissionService.HasModuleAccess("QMS") ? "opacity: 0.45; cursor: not-allowed;" : "")"
                      @onclick="NavigateQMS"

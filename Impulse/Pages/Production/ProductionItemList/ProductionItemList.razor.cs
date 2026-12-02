@@ -125,6 +125,7 @@ namespace Impulse.Pages.Production.ProductionItemList
                     (!string.IsNullOrEmpty(i.ItemCode) && i.ItemCode.Contains(QuickSearch, StringComparison.OrdinalIgnoreCase)) ||
                     (!string.IsNullOrEmpty(i.ItemName) && i.ItemName.Contains(QuickSearch, StringComparison.OrdinalIgnoreCase)) ||
                     (!string.IsNullOrEmpty(i.OrderNo) && i.OrderNo.Contains(QuickSearch, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(i.InternalRefNo) && i.InternalRefNo.Contains(QuickSearch, StringComparison.OrdinalIgnoreCase)) ||
                     (!string.IsNullOrEmpty(i.Description) && i.Description.Contains(QuickSearch, StringComparison.OrdinalIgnoreCase)) ||
                     (!string.IsNullOrEmpty(i.Hub_Name) && i.Hub_Name.Contains(QuickSearch, StringComparison.OrdinalIgnoreCase))).ToList();
 

@@ -13,6 +13,7 @@ namespace DataAccessLibrary.Models.ViewModels.Production
         public string Description { get; set; } = string.Empty;   // Current process name
         public int LastProcessDays { get; set; }
         public string OrderNo { get; set; } = string.Empty;
+        public string InternalRefNo { get; set; } = string.Empty;
         public string Remarks { get; set; } = string.Empty;
         public string? POIRemarks { get; set; }
         public int TLRunning { get; set; }
@@ -35,6 +36,7 @@ namespace DataAccessLibrary.Models.ViewModels.Production
 
         // ── Computed display helpers ──────────────────────────────────
         public string DisplayRemarks => !string.IsNullOrEmpty(POIRemarks) ? POIRemarks : Remarks;
+        public string DisplayInternalRefNo => !string.IsNullOrWhiteSpace(InternalRefNo) ? InternalRefNo : OrderNo;
         public string ShippingStatus => string.IsNullOrEmpty(UnShipped_OrderNo) ? "Shipped" : "Un-Shipped";
         public double? DisplayPrice => CustCode?.ToUpperInvariant() == "STOCK" ? PriceForCost : Price;
         public int SemiQty => R1 + R2;

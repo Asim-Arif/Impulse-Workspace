@@ -448,6 +448,61 @@
     </Item>
 </ContextMenu>
 
+@if (ShowDuplicatePostModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0, 0, 0, 0.5); z-index: 1060;">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 12px;">
+                <div class="modal-header bg-danger text-white py-2" style="border-radius: 12px 12px 0 0;">
+                    <h6 class="modal-title fw-bold mb-0">
+                        <i class="fas fa-exclamation-triangle me-2"></i>Duplicate Lot(s) Selected for Billing
+                    </h6>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CancelDuplicatePostModal"></button>
+                </div>
+                <div class="modal-body py-3" style="font-size: 0.88rem;">
+                    <p class="mb-2 text-dark">
+                        The following <strong>Lot + Process</strong> combination(s) are selected <strong>more than once</strong>. Posting this bill may result in double payment to the maker:
+                    </p>
+                    <div class="table-responsive border rounded mb-2" style="max-height: 220px;">
+                        <table class="table table-sm table-striped align-middle mb-0" style="font-size: 0.84rem;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-2">Lot #</th>
+                                    <th>Process</th>
+                                    <th class="text-center">Rows</th>
+                                    <th class="text-end pe-2">Total Value</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var dup in SelectedDuplicateLots)
+                                {
+                                    <tr>
+                                        <td class="ps-2 fw-bold text-danger">@dup.LotNo</td>
+                                        <td>@dup.Process</td>
+                                        <td class="text-center"><span class="badge bg-danger">@dup.Count</span></td>
+                                        <td class="text-end pe-2 fw-semibold">@dup.TotalRcvdValue.ToString("N2")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <small class="text-secondary">
+                        Click <strong>Cancel &amp; Review</strong> to uncheck or hide the duplicate row, or <strong>Post Anyway</strong> if this is intentional.
+                    </small>
+                </div>
+                <div class="modal-footer py-2 bg-light" style="border-radius: 0 0 12px 12px;">
+                    <button type="button" class="btn btn-sm btn-secondary px-3" @onclick="CancelDuplicatePostModal">
+                        <i class="fas fa-times me-1"></i> Cancel &amp; Review
+                    </button>
+                    <button type="button" class="btn btn-sm btn-danger px-3" @onclick="ConfirmPostWithDuplicatesAsync" disabled="@IsPosting">
+                        <i class="fas fa-check me-1"></i> Yes, Post Anyway
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 <style>
     .win11-context-menu-container, .blazor-context-menu {
         max-height: 40vh !important;

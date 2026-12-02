@@ -16,17 +16,6 @@
         </div>
     }
 }
-else
-{
-    <div class="@($"{Class} dash-card-disabled")"
-         title="Access Restricted - Permission Required"
-         style="opacity: 0.45; cursor: not-allowed; pointer-events: none; position: relative;">
-        @ChildContent
-        <span style="position: absolute; top: 10px; right: 12px; font-size: 0.75rem; color: #6c757d;" title="Locked">
-            <i class="fas fa-lock"></i>
-        </span>
-    </div>
-}
 
 @code {
     [Parameter]

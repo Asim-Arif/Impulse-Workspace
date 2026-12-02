@@ -8,52 +8,79 @@
             <div class="modal-content border-0 shadow-lg" style="border-radius: 12px; font-family: 'Calibri', 'Segoe UI', sans-serif;">
                 <div class="modal-header border-bottom py-2 px-3 bg-light" style="border-radius: 12px 12px 0 0;">
                     <h6 class="modal-title fw-bold mb-0 text-dark">
-                        <i class="fas fa-project-diagram text-primary me-2"></i>Select Customer &amp; Orders — Planning Report
+                        <i class="fas fa-project-diagram text-primary me-2"></i>Select Customers &amp; Orders — Planning Report
                     </h6>
                     <button type="button" class="btn-close shadow-none" aria-label="Close" @onclick="Cancel"></button>
                 </div>
 
                 <div class="modal-body p-3">
-                    <div class="row g-2 mb-3 filter-row-stack">
-                        <div class="col-md-7">
-                            <label class="form-label small fw-bold mb-1">Customer <span class="text-danger">*</span></label>
+                    <!-- Customer Multi-Select Picker -->
+                    <div class="row g-2 mb-2 align-items-end filter-row-stack">
+                        <div class="col-md-9">
+                            <label class="form-label small fw-bold mb-1">
+                                Add Customer(s) <span class="text-danger">*</span>
+                                <span class="text-muted fw-normal">(Select one or more customers to load their unshipped orders)</span>
+                            </label>
                             <BlazoredTypeahead TItem="CustomerLookupModel"
                                                TValue="CustomerLookupModel"
                                                SearchMethod="SearchCustomers"
-                                               Value="SelectedCustomer"
-                                               ValueChanged="OnCustomerChanged"
-                                               ValueExpression="@(() => SelectedCustomer)"
+                                               Value="CustomerPickerValue"
+                                               ValueChanged="OnCustomerPickedAsync"
+                                               ValueExpression="@(() => CustomerPickerValue)"
                                                EnableDropDown="true"
                                                ShowDropDownOnFocus="true"
                                                MaximumSuggestions="1000"
-                                               Placeholder="Search customer...">
+                                               Placeholder="Search and select customer to add...">
                                 <SelectedTemplate Context="c">
                                     @(c != null ? $"{c.CustCode} — {c.Name}" : "")
                                 </SelectedTemplate>
                                 <ResultTemplate Context="c">
-                                    <span class="fw-semibold">@c.CustCode</span> — @c.Name
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span><span class="fw-semibold">@c.CustCode</span> — @c.Name</span>
+                                        @if (IsCustomerSelected(c.CustCode))
+                                        {
+                                            <span class="badge bg-success-subtle text-success" style="font-size: 0.7rem;">Added</span>
+                                        }
+                                    </div>
                                 </ResultTemplate>
                             </BlazoredTypeahead>
                         </div>
 
-                        <div class="col-md-5">
-                            <label class="form-label small fw-bold mb-1">Country <span class="text-danger">*</span></label>
-                            <select class="form-select form-select-sm" value="@SelectedCountry" @onchange="OnCountryChanged" disabled="@(!Countries.Any() || IsLoadingOrders)">
-                                @if (!Countries.Any())
-                                {
-                                    <option value="">-- Select Customer First --</option>
-                                }
-                                else
-                                {
-                                    @foreach (var country in Countries)
-                                    {
-                                        <option value="@country">@country</option>
-                                    }
-                                }
-                            </select>
+                        <div class="col-md-3 d-grid">
+                            <button type="button" class="btn btn-sm btn-outline-danger" style="height: 35px;"
+                                    @onclick="ClearCustomers"
+                                    disabled="@(!SelectedCustomers.Any() || IsLoadingOrders)">
+                                <i class="fas fa-times-circle me-1"></i> Clear Customers
+                            </button>
                         </div>
                     </div>
 
+                    <!-- Selected Customer Chips -->
+                    @if (SelectedCustomers.Any())
+                    {
+                        <div class="d-flex flex-wrap gap-1 mb-3 p-2 bg-light rounded-3 border">
+                            @foreach (var cust in SelectedCustomers)
+                            {
+                                var currentCust = cust;
+                                <span class="badge bg-white text-dark border shadow-xs d-inline-flex align-items-center gap-1 px-2 py-1" style="font-size: 0.8rem;">
+                                    <i class="fas fa-building text-primary" style="font-size: 0.72rem;"></i>
+                                    <span class="fw-semibold">@currentCust.CustCode</span>
+                                    @if (!string.IsNullOrWhiteSpace(currentCust.Name) && currentCust.Name != currentCust.CustCode)
+                                    {
+                                        <span class="text-secondary">— @currentCust.Name</span>
+                                    }
+                                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-danger lh-1"
+                                            @onclick="() => RemoveCustomer(currentCust.CustCode)"
+                                            disabled="@IsLoadingOrders"
+                                            title="Remove customer">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                </span>
+                            }
+                        </div>
+                    }
+
+                    <!-- Toolbar -->
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                         <div class="d-flex align-items-center gap-2">
                             <button type="button" class="btn btn-sm btn-outline-primary" @onclick="SelectAll" disabled="@(!FilteredOrders.Any() || IsLoadingOrders)">
@@ -66,11 +93,12 @@
                                 Selected: @SelectedOrderNos.Count / @Orders.Count
                             </span>
                         </div>
-                        <div style="width: 220px;">
-                            <input type="text" class="form-control form-control-sm" placeholder="Filter Order # or Int. Ref..." @bind="OrderSearchText" @bind:event="oninput" />
+                        <div style="width: 240px;">
+                            <input type="text" class="form-control form-control-sm" placeholder="Filter Customer, Order # or Ref..." @bind="OrderSearchText" @bind:event="oninput" />
                         </div>
                     </div>
 
+                    <!-- Orders Table -->
                     <div class="border rounded-3 table-container-stack" style="max-height: 320px; overflow-y: auto;">
                         <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.86rem;">
                             <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
@@ -80,6 +108,7 @@
                                                checked="@(FilteredOrders.Any() && FilteredOrders.All(o => SelectedOrderNos.Contains(o.OrderNo)))"
                                                @onchange="ToggleSelectAllFiltered" />
                                     </th>
+                                    <th style="width: 130px;">Customer</th>
                                     <th>Order No</th>
                                     <th>Internal Ref No.</th>
                                 </tr>
@@ -88,7 +117,7 @@
                                 @if (IsLoadingOrders)
                                 {
                                     <tr>
-                                        <td colspan="3" class="text-center py-4 text-muted">
+                                        <td colspan="4" class="text-center py-4 text-muted">
                                             <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
                                             Loading unshipped orders...
                                         </td>
@@ -97,9 +126,9 @@
                                 else if (!FilteredOrders.Any())
                                 {
                                     <tr>
-                                        <td colspan="3" class="text-center py-4 text-muted">
+                                        <td colspan="4" class="text-center py-4 text-muted">
                                             <i class="fas fa-info-circle me-1"></i>
-                                            @(SelectedCustomer == null ? "Select a customer to view unshipped orders." : "No unshipped orders found for this customer and country.")
+                                            @(!SelectedCustomers.Any() ? "Select one or more customers to view their unshipped orders." : "No unshipped orders found for the selected customer(s).")
                                         </td>
                                     </tr>
                                 }
@@ -114,6 +143,9 @@
                                                 <input type="checkbox" class="form-check-input"
                                                        checked="@isChecked"
                                                        @onchange="@((e) => ToggleOrder(current.OrderNo, e.Value is bool b && b))" />
+                                            </td>
+                                            <td>
+                                                <span class="badge bg-secondary-subtle text-dark border">@current.CustCode</span>
                                             </td>
                                             <td class="fw-semibold text-primary">@current.OrderNo</td>
                                             <td class="text-muted">@(string.IsNullOrWhiteSpace(current.InternalRefNo) ? "-" : current.InternalRefNo)</td>

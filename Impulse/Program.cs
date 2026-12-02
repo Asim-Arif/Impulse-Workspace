@@ -419,6 +419,7 @@ builder.Services.AddScoped<Impulse.Services.FixedAssets.IFixedAssetMaintenanceSe
 // Company Security Settings Registrations
 builder.Services.AddScoped<DataAccessLibrary.Interface.Company.ISecuritySettingsDataAccess, DataAccessLibrary.DAC.Company.SecuritySettingsDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Company.ISecuritySettingsService, Impulse.Services.Company.SecuritySettingsService>();
+builder.Services.AddScoped<Impulse.Services.Common.WidgetStateService>();
 
 // Gate Management Module Registrations
 builder.Services.AddScoped<DataAccessLibrary.Interface.Gate.IGateInDataAccess, DataAccessLibrary.DAC.Gate.GateInDataAccess>();

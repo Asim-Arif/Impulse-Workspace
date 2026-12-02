@@ -154,6 +154,7 @@ namespace DataAccessLibrary.DAC.Production
                 decimal unAuthValue = dict.ContainsKey("RcvdValueUnAuth") && dict["RcvdValueUnAuth"] != null ? Convert.ToDecimal(dict["RcvdValueUnAuth"]) : 0;
                 decimal percentRcvd = dict.ContainsKey("PercentRcvd") && dict["PercentRcvd"] != null ? Convert.ToDecimal(dict["PercentRcvd"]) : 100;
                 string lotNo = dict.ContainsKey("LotNo") && dict["LotNo"] != null ? dict["LotNo"].ToString()! : string.Empty;
+                int processId = dict.ContainsKey("ProcessID") && dict["ProcessID"] != null ? Convert.ToInt32(dict["ProcessID"]) : 0;
                 string process = dict.ContainsKey("Description") && dict["Description"] != null ? dict["Description"].ToString()! : string.Empty;
                 string custCode = dict.ContainsKey("CustCode") && dict["CustCode"] != null ? dict["CustCode"].ToString()! : string.Empty;
                 string lotCurrentProcess = dict.ContainsKey("Lot_Current_Process") && dict["Lot_Current_Process"] != null ? dict["Lot_Current_Process"].ToString()! : string.Empty;
@@ -186,6 +187,7 @@ namespace DataAccessLibrary.DAC.Production
                     PercentRcvd = percentRcvd,
                     Audited = audited,
                     LotNo = lotNo,
+                    ProcessID = processId,
                     Process = process,
                     CustCode = custCode,
                     Lot_Current_Process = lotCurrentProcess,

@@ -55,13 +55,46 @@ namespace DataAccessLibrary.DAC.Production
             p.Add("ShowNotYetStarted", f.ShowNotYetStarted);
             p.Add("Hub", string.IsNullOrEmpty(f.Hub) || f.Hub == "0" ? null : f.Hub);
 
-            var results = await db.QueryAsync<ProductionItemListItem>(
+            var results = (await db.QueryAsync<ProductionItemListItem>(
                 "SP_GetProductionItemList",
                 p,
                 commandType: CommandType.StoredProcedure,
-                commandTimeout: 120);
+                commandTimeout: 120)).ToList();
 
-            return results.ToList();
+            var distinctOrders = results
+                .Select(x => x.OrderNo)
+                .Where(o => !string.IsNullOrWhiteSpace(o))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (distinctOrders.Count > 0)
+            {
+                var refMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                const int chunkSize = 500;
+                for (int offset = 0; offset < distinctOrders.Count; offset += chunkSize)
+                {
+                    var chunk = distinctOrders.Skip(offset).Take(chunkSize).ToList();
+                    var pairs = await db.QueryAsync<(string OrderNo, string InternalRefNo)>(
+                        "SELECT OrderNo, ISNULL(InternalRefNo, '') AS InternalRefNo FROM FCustomerOrders WHERE OrderNo IN @OrderNos",
+                        new { OrderNos = chunk });
+
+                    foreach (var pair in pairs)
+                    {
+                        if (!string.IsNullOrWhiteSpace(pair.OrderNo))
+                            refMap[pair.OrderNo] = pair.InternalRefNo ?? string.Empty;
+                    }
+                }
+
+                foreach (var item in results)
+                {
+                    if (!string.IsNullOrWhiteSpace(item.OrderNo) && refMap.TryGetValue(item.OrderNo, out var refNo))
+                    {
+                        item.InternalRefNo = refNo;
+                    }
+                }
+            }
+
+            return results;
         }
 
         // ─────────────────────────────────────────────────────────────────────

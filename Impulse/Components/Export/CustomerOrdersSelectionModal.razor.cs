@@ -14,36 +14,47 @@ namespace Impulse.Components.Export
         [Inject] private ICustomerOrderService CustomerOrderService { get; set; } = null!;
         [Inject] private INotificationService NotificationService { get; set; } = null!;
 
+        private sealed class SelectableCustomerOrder
+        {
+            public string CustCode { get; set; } = string.Empty;
+            public string Country { get; set; } = string.Empty;
+            public string OrderNo { get; set; } = string.Empty;
+            public string InternalRefNo { get; set; } = string.Empty;
+        }
+
         private bool IsVisible { get; set; }
         private bool IsLoadingOrders { get; set; }
         private string OrderSearchText { get; set; } = string.Empty;
 
         private List<CustomerLookupModel> Customers { get; set; } = new();
-        private CustomerLookupModel? SelectedCustomer { get; set; }
+        private CustomerLookupModel? CustomerPickerValue { get; set; }
+        private List<CustomerLookupModel> SelectedCustomers { get; set; } = new();
 
-        private List<string> Countries { get; set; } = new();
-        private string SelectedCountry { get; set; } = string.Empty;
-
-        private List<UnshippedOrderOptionModel> Orders { get; set; } = new();
+        private List<SelectableCustomerOrder> Orders { get; set; } = new();
         private HashSet<string> SelectedOrderNos { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
         private TaskCompletionSource<string?>? _tcs;
 
-        private IEnumerable<UnshippedOrderOptionModel> FilteredOrders =>
+        private IEnumerable<SelectableCustomerOrder> FilteredOrders =>
             string.IsNullOrWhiteSpace(OrderSearchText)
                 ? Orders
                 : Orders.Where(o =>
+                    o.CustCode.Contains(OrderSearchText, StringComparison.OrdinalIgnoreCase) ||
                     o.OrderNo.Contains(OrderSearchText, StringComparison.OrdinalIgnoreCase) ||
                     o.InternalRefNo.Contains(OrderSearchText, StringComparison.OrdinalIgnoreCase));
+
+        private bool IsCustomerSelected(string? custCode) =>
+            !string.IsNullOrWhiteSpace(custCode) &&
+            SelectedCustomers.Any(c => c.CustCode.Equals(custCode, StringComparison.OrdinalIgnoreCase));
 
         public async Task<string?> ShowAsync(CustomerLookupModel? preselectedCustomer = null, string? preselectedCountry = null)
         {
             IsVisible = true;
             OrderSearchText = string.Empty;
+            CustomerPickerValue = null;
+            SelectedCustomers.Clear();
             SelectedOrderNos.Clear();
             Orders.Clear();
-            Countries.Clear();
-            SelectedCountry = string.Empty;
             _tcs = new TaskCompletionSource<string?>();
 
             if (!Customers.Any())
@@ -53,13 +64,9 @@ namespace Impulse.Components.Export
 
             if (preselectedCustomer != null && !string.IsNullOrWhiteSpace(preselectedCustomer.CustCode) && preselectedCustomer.CustCode != "0")
             {
-                SelectedCustomer = Customers.FirstOrDefault(c => c.CustCode.Equals(preselectedCustomer.CustCode, StringComparison.OrdinalIgnoreCase))
+                var match = Customers.FirstOrDefault(c => c.CustCode.Equals(preselectedCustomer.CustCode, StringComparison.OrdinalIgnoreCase))
                     ?? preselectedCustomer;
-                await LoadCountriesAndOrdersAsync(preselectedCountry);
-            }
-            else
-            {
-                SelectedCustomer = null;
+                await AddCustomerAndLoadOrdersAsync(match, preselectedCountry);
             }
 
             StateHasChanged();
@@ -77,64 +84,88 @@ namespace Impulse.Components.Export
                     c.Name.Contains(searchText, StringComparison.OrdinalIgnoreCase)).ToList());
         }
 
-        private async Task OnCustomerChanged(CustomerLookupModel? customer)
+        private async Task OnCustomerPickedAsync(CustomerLookupModel? customer)
         {
-            SelectedCustomer = customer;
-            await LoadCountriesAndOrdersAsync(null);
-        }
-
-        private async Task LoadCountriesAndOrdersAsync(string? preferredCountry)
-        {
-            Countries.Clear();
-            SelectedCountry = string.Empty;
-            Orders.Clear();
-            SelectedOrderNos.Clear();
-
-            if (SelectedCustomer == null || string.IsNullOrWhiteSpace(SelectedCustomer.CustCode))
+            CustomerPickerValue = null;
+            if (customer == null || string.IsNullOrWhiteSpace(customer.CustCode) || customer.CustCode == "0")
                 return;
 
-            Countries = await CustomerOrderService.GetCountriesForCustomerAsync(SelectedCustomer.CustCode);
-            if (Countries.Any())
-            {
-                SelectedCountry = !string.IsNullOrWhiteSpace(preferredCountry) &&
-                                  preferredCountry != "<All Countries>" &&
-                                  Countries.Contains(preferredCountry, StringComparer.OrdinalIgnoreCase)
-                    ? Countries.First(c => c.Equals(preferredCountry, StringComparison.OrdinalIgnoreCase))
-                    : Countries.First();
-
-                await LoadOrdersAsync();
-            }
+            await AddCustomerAndLoadOrdersAsync(customer, preferredCountry: null);
         }
 
-        private async Task OnCountryChanged(ChangeEventArgs e)
+        private async Task AddCustomerAndLoadOrdersAsync(CustomerLookupModel customer, string? preferredCountry)
         {
-            SelectedCountry = e.Value?.ToString() ?? string.Empty;
-            await LoadOrdersAsync();
-        }
-
-        private async Task LoadOrdersAsync()
-        {
-            Orders.Clear();
-            SelectedOrderNos.Clear();
-
-            if (SelectedCustomer == null || string.IsNullOrWhiteSpace(SelectedCustomer.CustCode) || string.IsNullOrWhiteSpace(SelectedCountry))
+            if (IsCustomerSelected(customer.CustCode))
                 return;
 
+            SelectedCustomers.Add(customer);
             IsLoadingOrders = true;
             StateHasChanged();
+
             try
             {
-                Orders = await CustomerOrderService.GetUnshippedOrdersForCustomerAsync(SelectedCustomer.CustCode, SelectedCountry);
+                var countries = await CustomerOrderService.GetCountriesForCustomerAsync(customer.CustCode);
+                IEnumerable<string> targetCountries = countries;
+
+                if (!string.IsNullOrWhiteSpace(preferredCountry) &&
+                    preferredCountry != "<All Countries>" &&
+                    countries.Contains(preferredCountry, StringComparer.OrdinalIgnoreCase))
+                {
+                    targetCountries = countries.Where(c => c.Equals(preferredCountry, StringComparison.OrdinalIgnoreCase));
+                }
+
+                var existingOrderNos = Orders.Select(o => o.OrderNo).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var country in targetCountries)
+                {
+                    var custOrders = await CustomerOrderService.GetUnshippedOrdersForCustomerAsync(customer.CustCode, country);
+                    foreach (var ord in custOrders)
+                    {
+                        if (!string.IsNullOrWhiteSpace(ord.OrderNo) && existingOrderNos.Add(ord.OrderNo))
+                        {
+                            Orders.Add(new SelectableCustomerOrder
+                            {
+                                CustCode = customer.CustCode,
+                                Country = country,
+                                OrderNo = ord.OrderNo,
+                                InternalRefNo = ord.InternalRefNo ?? string.Empty
+                            });
+                        }
+                    }
+                }
             }
             catch (Exception ex)
             {
-                NotificationService.ShowError("Error", $"Failed to load unshipped orders: {ex.Message}");
+                NotificationService.ShowError("Error", $"Failed to load unshipped orders for {customer.CustCode}: {ex.Message}");
             }
             finally
             {
                 IsLoadingOrders = false;
                 StateHasChanged();
             }
+        }
+
+        private void RemoveCustomer(string custCode)
+        {
+            SelectedCustomers.RemoveAll(c => c.CustCode.Equals(custCode, StringComparison.OrdinalIgnoreCase));
+            var removedOrderNos = Orders
+                .Where(o => o.CustCode.Equals(custCode, StringComparison.OrdinalIgnoreCase))
+                .Select(o => o.OrderNo)
+                .ToList();
+
+            Orders.RemoveAll(o => o.CustCode.Equals(custCode, StringComparison.OrdinalIgnoreCase));
+            foreach (var ordNo in removedOrderNos)
+            {
+                SelectedOrderNos.Remove(ordNo);
+            }
+        }
+
+        private void ClearCustomers()
+        {
+            SelectedCustomers.Clear();
+            Orders.Clear();
+            SelectedOrderNos.Clear();
+            CustomerPickerValue = null;
         }
 
         private void ToggleOrder(string orderNo, bool isChecked)
@@ -172,15 +203,9 @@ namespace Impulse.Components.Export
 
         private void Confirm()
         {
-            if (SelectedCustomer == null || string.IsNullOrWhiteSpace(SelectedCustomer.CustCode))
+            if (!SelectedCustomers.Any())
             {
-                NotificationService.ShowWarning("Customer Required", "Please select a customer.");
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(SelectedCountry))
-            {
-                NotificationService.ShowWarning("Country Required", "Please select a country.");
+                NotificationService.ShowWarning("Customer Required", "Please select at least one customer.");
                 return;
             }
 
