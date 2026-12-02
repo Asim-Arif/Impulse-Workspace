@@ -145,9 +145,27 @@ namespace Impulse.Pages.Export.AdvancePayments
             }
         }
 
-        private void OnOrderNoChanged()
+        private async Task OnOrderNoChanged()
         {
-            // Optional: additional logic if order selection changes
+            if (string.IsNullOrWhiteSpace(Payment.OrderNo))
+            {
+                return;
+            }
+
+            try
+            {
+                decimal orderAmt = await AdvancePaymentService.GetOrderAmountAsync(Payment.OrderNo);
+                Payment.Amount = Math.Round(orderAmt, 2, MidpointRounding.AwayFromZero);
+            }
+            catch (Exception ex)
+            {
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Error,
+                    Summary = "Error",
+                    Detail = $"Failed to fetch order amount: {ex.Message}"
+                });
+            }
         }
 
         private async Task SaveAndClose()

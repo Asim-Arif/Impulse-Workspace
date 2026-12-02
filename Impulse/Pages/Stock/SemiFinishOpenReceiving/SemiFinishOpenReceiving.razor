@@ -284,7 +284,7 @@
                 </div>
                 <div class="modal-body py-3">
                     <p class="text-secondary mb-2" style="font-size: 0.85rem;">Please enter security password:</p>
-                    <input type="password" class="form-control form-control-sm" @bind="enteredPassword" placeholder="Password..." @onkeyup="@(async (e) => { if (e.Key == "Enter") await VerifyPasswordAndExecute(); })" autofocus />
+                    <input type="text" class="form-control form-control-sm" style="-webkit-text-security: disc;" @bind="enteredPassword" placeholder="Password..." autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" @onkeyup="@(async (e) => { if (e.Key == "Enter") await VerifyPasswordAndExecute(); })" autofocus />
                     @if (!string.IsNullOrEmpty(passwordError))
                     {
                         <div class="text-danger mt-1" style="font-size: 0.75rem;">@passwordError</div>

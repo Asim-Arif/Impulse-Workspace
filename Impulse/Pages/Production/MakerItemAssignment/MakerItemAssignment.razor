@@ -160,10 +160,10 @@
                                                        Disabled="SelectedMaker == null"
                                                        MaximumSuggestions="1000">
                                         <SelectedTemplate Context="c">
-                                            @c.DisplayText
+                                            @c.CustCode
                                         </SelectedTemplate>
                                         <ResultTemplate Context="c">
-                                            @c.DisplayText
+                                            @c.CustCode
                                         </ResultTemplate>
                                     </BlazoredTypeahead>
                                 </div>
@@ -533,7 +533,7 @@
                         <div><strong>Process:</strong> @SelectedProcess.Description</div>
                         @if (IsCustomerWiseRatesEnabled)
                         {
-                            <div><strong>Customer:</strong> @(SelectedCustomer?.DisplayText ?? "Not Selected")</div>
+                            <div><strong>Customer:</strong> @(SelectedCustomer?.CustCode ?? "Not Selected")</div>
                         }
                         <div><strong>Default Rate:</strong> <span class="text-success fw-bold">1.00</span></div>
                     </div>

@@ -108,16 +108,19 @@
                     <h6 class="mb-0">Security Authorization</h6>
                 </div>
                 <div class="modal-body">
-                    <input type="text" style="display:none;" tabindex="-1" />
-                    <input type="password" style="display:none;" tabindex="-1" />
-
                     <label class="small fw-bold">Enter Password</label>
-                    <input type="password"
+                    <input type="text"
                            class="form-control mt-1"
+                           style="-webkit-text-security: disc;"
                            @bind="UserInput"
                            @bind:event="oninput"
                            @onkeyup="HandleKeyUp"
-                           autocomplete="new-password" />
+                           autocomplete="off"
+                           autocorrect="off"
+                           autocapitalize="off"
+                           spellcheck="false"
+                           data-lpignore="true"
+                           data-1p-ignore="true" />
                 </div>
                 <div class="modal-footer py-1">
                     <button class="btn btn-sm btn-primary" @onclick="Submit">OK</button>
@@ -913,9 +916,7 @@
     }
     private async Task Submit()
     {
-        var correctPass = await DB.getDatabasePasswordAsync(CurrentSetting);
-
-        if (!string.IsNullOrEmpty(UserInput) && !string.IsNullOrEmpty(correctPass) && UserInput == correctPass)
+        if (await DB.VerifySecurityPasswordAsync(CurrentSetting, UserInput))
         {
             IsShowingPrompt = false;
             _tcs.SetResult(true);

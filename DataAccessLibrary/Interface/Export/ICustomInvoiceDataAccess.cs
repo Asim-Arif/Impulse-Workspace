@@ -36,7 +36,7 @@ namespace DataAccessLibrary.Interface.Export
         Task<List<AdvancePaymentModel>> GetAdvancePaymentsAsync(string custCode);
 
         // Custom Invoice # generation
-        Task<string> GetNextCustomInvoiceNumberAsync(string strCompany);
+        Task<string> GetNextCustomInvoiceNumberAsync(string strCompany, System.DateTime? invoiceDate = null);
 
         // Load / save
         Task<CustomInvoiceViewModel?> GetCustomInvoiceAsync(string customInvoiceNo);

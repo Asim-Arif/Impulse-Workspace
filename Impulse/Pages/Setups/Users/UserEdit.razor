@@ -62,6 +62,9 @@
                 <div class="d-flex align-items-center gap-2">
                     @if (!IsNewUser)
                     {
+                        <button class="btn btn-sm btn-outline-secondary shadow-sm" @onclick="PrintUserRightsAsync" title="Print User Rights Report">
+                            <i class="fas fa-print text-primary me-1"></i> Print Rights
+                        </button>
                         <button class="btn btn-sm btn-outline-info shadow-sm" @onclick="OpenCopyModal" title="Clone this user profile to create a new user">
                             <i class="fas fa-copy me-1"></i> Copy User
                         </button>
@@ -170,7 +173,18 @@
                                         <label class="form-label small fw-bold text-secondary mb-1">
                                             Password @(IsNewUser ? "*" : "(Leave blank to keep unchanged)")
                                         </label>
-                                        <input type="password" class="form-control form-control-sm" @bind="User.Password" placeholder="@(IsNewUser ? "Enter initial password" : "••••••••")" />
+                                        <div class="input-group input-group-sm">
+                                            <input type="@(ShowPassword ? "text" : "password")"
+                                                   class="form-control form-control-sm"
+                                                   autocomplete="off"
+                                                   @bind="User.Password"
+                                                   placeholder="@(IsNewUser ? "Enter initial password" : "••••••••")" />
+                                            <button type="button" class="btn btn-outline-secondary"
+                                                    @onclick="() => ShowPassword = !ShowPassword"
+                                                    title="@(ShowPassword ? "Hide Password" : "Show Password")">
+                                                <i class="fas @(ShowPassword ? "fa-eye-slash" : "fa-eye")"></i>
+                                            </button>
+                                        </div>
                                     </div>
 
                                     <div class="col-md-6">
@@ -296,6 +310,90 @@
                                                     </span>
                                                     <span class="role-name fw-semibold">@role.User_Role</span>
                                                 </div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Allowed IP Addresses / Computers Section -->
+                        <div class="col-12">
+                            <div class="card border border-light-subtle shadow-none bg-light-subtle p-3 rounded-3">
+                                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                    <div>
+                                        <h6 class="fw-bold text-primary mb-0">
+                                            <i class="fas fa-network-wired me-1"></i> Allowed IP Addresses / Computers
+                                        </h6>
+                                        <small class="text-secondary">
+                                            Add one or more IP addresses (e.g., <code>192.168.10.25</code>) to restrict this user to login only from those IPs. If no IP address is added, the user can login from any system.
+                                        </small>
+                                    </div>
+                                    @if (EnforcedIpCount > 0)
+                                    {
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                                            <i class="fas fa-lock me-1"></i>Restricted to @EnforcedIpCount IP(s)
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                            <i class="fas fa-globe me-1"></i>Unrestricted (Any IP)
+                                        </span>
+                                    }
+                                </div>
+
+                                <div class="row g-2 align-items-center mb-3">
+                                    <div class="col-md-5 col-lg-4">
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text bg-white text-secondary">
+                                                <i class="fas fa-laptop-house"></i>
+                                            </span>
+                                            <input type="text"
+                                                   class="form-control form-control-sm"
+                                                   placeholder="Enter IP address (e.g. 192.168.10.45)..."
+                                                   @bind="NewAllowedComputerInput"
+                                                   @bind:event="oninput"
+                                                   @onkeydown="HandleAllowedComputerKeyDown" />
+                                            <button type="button" class="btn btn-primary btn-sm"
+                                                    @onclick="AddAllowedComputerAsync"
+                                                    disabled="@(string.IsNullOrWhiteSpace(NewAllowedComputerInput) || IsUpdatingAllowedComputers)">
+                                                <i class="fas fa-plus me-1"></i> Add
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                @if (AllowedComputers.Count == 0)
+                                {
+                                    <div class="p-3 text-muted small text-center bg-white rounded-3 border">
+                                        No IP addresses or computers linked. This user can currently log in from any system.
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="d-flex flex-wrap gap-2">
+                                        @foreach (var entry in AllowedComputers)
+                                        {
+                                            bool isIp = IsIpAddress(entry.MachineName);
+                                            <div class="d-inline-flex align-items-center gap-2 px-2 py-1 rounded-pill border bg-white shadow-xs" style="font-size: 0.82rem;">
+                                                <i class="fas @(isIp ? "fa-network-wired text-primary" : "fa-desktop text-secondary")"></i>
+                                                <span class="fw-semibold text-dark">@entry.MachineName</span>
+                                                @if (isIp)
+                                                {
+                                                    <span class="badge bg-primary-subtle text-primary" style="font-size: 0.68rem;">IP</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-light text-muted border" style="font-size: 0.68rem;">PC Name</span>
+                                                }
+                                                <button type="button"
+                                                        class="btn btn-link btn-sm p-0 text-danger lh-1"
+                                                        @onclick="() => RemoveAllowedComputerAsync(entry)"
+                                                        disabled="@IsUpdatingAllowedComputers"
+                                                        title="Remove">
+                                                    <i class="fas fa-times-circle"></i>
+                                                </button>
                                             </div>
                                         }
                                     </div>

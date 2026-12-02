@@ -111,6 +111,8 @@ builder.Services.AddServerSideBlazor(options =>
 {
     options.MaximumReceiveMessageSize = 500 * 1024 * 1024; // 500 MB to prevent voice note disconnects
 });
+builder.Services.AddSingleton<IActiveCircuitTracker, ActiveCircuitTracker>();
+builder.Services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler, TrackingCircuitHandler>();
 builder.Services.AddSignalR(options =>
 {
     options.MaximumReceiveMessageSize = 500 * 1024 * 1024; // 500 MB
@@ -411,6 +413,12 @@ builder.Services.AddScoped<DataAccessLibrary.Interface.Budgeting.IBudgetDashboar
 builder.Services.AddScoped<DataAccessLibrary.Interface.FixedAssets.IFixedAssetProfileDataAccess, DataAccessLibrary.DAC.FixedAssets.FixedAssetProfileDataAccess>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.FixedAssets.IFixedAssetRegisterDataAccess, DataAccessLibrary.DAC.FixedAssets.FixedAssetRegisterDataAccess>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.FixedAssets.IFixedAssetDashboardDataAccess, DataAccessLibrary.DAC.FixedAssets.FixedAssetDashboardDataAccess>();
+builder.Services.AddScoped<DataAccessLibrary.Interface.FixedAssets.IFixedAssetMaintenanceDataAccess, DataAccessLibrary.DAC.FixedAssets.FixedAssetMaintenanceDataAccess>();
+builder.Services.AddScoped<Impulse.Services.FixedAssets.IFixedAssetMaintenanceService, Impulse.Services.FixedAssets.FixedAssetMaintenanceService>();
+
+// Company Security Settings Registrations
+builder.Services.AddScoped<DataAccessLibrary.Interface.Company.ISecuritySettingsDataAccess, DataAccessLibrary.DAC.Company.SecuritySettingsDataAccess>();
+builder.Services.AddScoped<Impulse.Services.Company.ISecuritySettingsService, Impulse.Services.Company.SecuritySettingsService>();
 
 // Gate Management Module Registrations
 builder.Services.AddScoped<DataAccessLibrary.Interface.Gate.IGateInDataAccess, DataAccessLibrary.DAC.Gate.GateInDataAccess>();

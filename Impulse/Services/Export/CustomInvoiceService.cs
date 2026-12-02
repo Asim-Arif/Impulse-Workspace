@@ -42,7 +42,7 @@ namespace Impulse.Services.Export
         public Task<(int CityID, string CountryName)> GetPortCityAndCountryAsync(int portId) => _dataAccess.GetPortCityAndCountryAsync(portId);
         public Task<List<AdvancePaymentModel>> GetAdvancePaymentsAsync(string custCode) => _dataAccess.GetAdvancePaymentsAsync(custCode);
 
-        public Task<string> GetNextCustomInvoiceNumberAsync(string strCompany) => _dataAccess.GetNextCustomInvoiceNumberAsync(strCompany);
+        public Task<string> GetNextCustomInvoiceNumberAsync(string strCompany, System.DateTime? invoiceDate = null) => _dataAccess.GetNextCustomInvoiceNumberAsync(strCompany, invoiceDate);
 
         public Task<CustomInvoiceViewModel?> GetCustomInvoiceAsync(string customInvoiceNo) => _dataAccess.GetCustomInvoiceAsync(customInvoiceNo);
         public Task<bool> SaveCustomInvoiceAsync(CustomInvoiceViewModel dto) => _dataAccess.SaveCustomInvoiceAsync(dto);

@@ -18,6 +18,7 @@ namespace Impulse.Services.Export
         
         Task<List<AdvancePaymentBankModel>> GetBanksAsync();
         Task<List<string>> GetOrdersAsync(string custCode, string country);
+        Task<decimal> GetOrderAmountAsync(string orderNo);
         Task<(string Currency, string Address)> GetCustomerDetailsAsync(string custCode, string country);
     }
 
@@ -76,6 +77,11 @@ namespace Impulse.Services.Export
         public async Task<List<string>> GetOrdersAsync(string custCode, string country)
         {
             return await _dataAccess.GetOrdersAsync(custCode, country);
+        }
+
+        public async Task<decimal> GetOrderAmountAsync(string orderNo)
+        {
+            return await _dataAccess.GetOrderAmountAsync(orderNo);
         }
 
         public async Task<(string Currency, string Address)> GetCustomerDetailsAsync(string custCode, string country)

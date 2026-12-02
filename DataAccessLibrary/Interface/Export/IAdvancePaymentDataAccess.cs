@@ -17,6 +17,7 @@ namespace DataAccessLibrary.Interface.Export
         
         Task<List<AdvancePaymentBankModel>> GetBanksAsync();
         Task<List<string>> GetOrdersAsync(string custCode, string country);
+        Task<decimal> GetOrderAmountAsync(string orderNo);
         Task<(string Currency, string Address)> GetCustomerDetailsAsync(string custCode, string country);
     }
 }

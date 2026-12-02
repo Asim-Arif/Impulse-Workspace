@@ -175,6 +175,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
 
             string term = searchText.Trim();
             var filtered = baseList.Where(o =>
+                (!string.IsNullOrEmpty(o.InternalRefNo) && o.InternalRefNo.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
                 (!string.IsNullOrEmpty(o.OrderNo) && o.OrderNo.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
                 (!string.IsNullOrEmpty(o.CustCode) && o.CustCode.Contains(term, StringComparison.OrdinalIgnoreCase)));
 
@@ -713,7 +714,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                     {
                         Severity = NotificationSeverity.Success,
                         Summary = "PPC Plan Saved & Dispatched",
-                        Detail = $"Plan for Order #{OrderHeader.OrderNo} saved successfully. Tasks dispatched to Stock, Purchaser, and Hub Supervisors.",
+                        Detail = $"Plan for Order {OrderHeader.DisplayOrderNo} saved successfully. Tasks dispatched to Stock, Purchaser, and Hub Supervisors.",
                         Duration = 5000
                     });
 

@@ -1,18 +1,27 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
+using Impulse.Services;
 using Impulse.Services.IntraOffice;
+using Impulse.Shared.Components;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Configuration;
+using System.Data.SqlClient;
 
 namespace Impulse.Pages.IntraOffice.Admin
 {
-    public partial class HealthStatus : ComponentBase
+    public partial class HealthStatus : ComponentBase, IDisposable
     {
         [Inject] private IIntraOfficeService IntraOfficeService { get; set; } = null!;
+        [Inject] private IActiveCircuitTracker CircuitTracker { get; set; } = null!;
+        [Inject] private IConfiguration Configuration { get; set; } = null!;
 
         protected bool IsRefreshing { get; set; } = false;
         protected bool IsDbHealthy { get; set; } = true;
+        protected string DatabaseName { get; set; } = "SQL Server";
         protected long DbLatencyMs { get; set; } = 0;
         protected bool IsWhatsAppRunning { get; set; } = false;
         protected string WhatsAppStatusText { get; set; } = "Checking...";
@@ -20,9 +29,88 @@ namespace Impulse.Pages.IntraOffice.Admin
         protected string UptimeString { get; set; } = string.Empty;
         protected DateTime LastChecked { get; set; } = DateTime.UtcNow;
 
+        // Live Connected Users (Blazor Server Circuits)
+        protected IReadOnlyList<ActiveCircuitInfo> ActiveCircuits { get; set; } = Array.Empty<ActiveCircuitInfo>();
+        protected int OnlineUserCount { get; set; } = 0;
+        protected int OnlineTabCount { get; set; } = 0;
+        protected int ReconnectingTabCount => ActiveCircuits.Count(c => !c.IsConnected);
+        protected bool ShowReconnecting { get; set; } = false;
+        protected string UserSearchText { get; set; } = string.Empty;
+        protected TableSortState SortState { get; } = new();
+
+        protected IEnumerable<ActiveCircuitInfo> FilteredCircuits => ActiveCircuits
+            .Where(c => ShowReconnecting || c.IsConnected)
+            .Where(c => string.IsNullOrWhiteSpace(UserSearchText) ||
+                c.UserName.Contains(UserSearchText.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                c.CurrentPage.Contains(UserSearchText.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                c.IpAddress.Contains(UserSearchText.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                c.Browser.Contains(UserSearchText.Trim(), StringComparison.OrdinalIgnoreCase))
+            .ApplySort(SortState);
+
         protected override async Task OnInitializedAsync()
         {
+            ResolveDatabaseName();
+            CircuitTracker.OnChanged += HandleCircuitsChanged;
+            RefreshLiveUsers();
             await RefreshHealthStatusAsync();
+        }
+
+        private void ResolveDatabaseName()
+        {
+            try
+            {
+                var connStr = Configuration.GetConnectionString("DefaultConnection");
+                if (!string.IsNullOrWhiteSpace(connStr))
+                {
+                    var builder = new SqlConnectionStringBuilder(connStr);
+                    if (!string.IsNullOrWhiteSpace(builder.InitialCatalog))
+                    {
+                        DatabaseName = builder.InitialCatalog;
+                    }
+                }
+            }
+            catch
+            {
+                DatabaseName = "Database";
+            }
+        }
+
+        private void HandleCircuitsChanged()
+        {
+            _ = InvokeAsync(() =>
+            {
+                RefreshLiveUsers();
+                StateHasChanged();
+            });
+        }
+
+        protected void RefreshLiveUsers()
+        {
+            ActiveCircuits = CircuitTracker.GetActiveCircuits();
+            OnlineUserCount = CircuitTracker.ConnectedUserCount;
+            OnlineTabCount = CircuitTracker.ConnectedTabCount;
+        }
+
+        protected static string FormatRelativeTime(DateTime dt)
+        {
+            var span = DateTime.Now - dt;
+            if (span.TotalSeconds < 15) return "Just now";
+            if (span.TotalMinutes < 1) return $"{(int)span.TotalSeconds}s ago";
+            if (span.TotalHours < 1) return $"{(int)span.TotalMinutes}m ago";
+            return $"{(int)span.TotalHours}h {span.Minutes}m ago";
+        }
+
+        protected static string FormatDuration(DateTime connectedAt)
+        {
+            var span = DateTime.Now - connectedAt;
+            if (span.TotalMinutes < 1) return "< 1m";
+            if (span.TotalHours < 1) return $"{(int)span.TotalMinutes}m";
+            return $"{(int)span.TotalHours}h {span.Minutes}m";
+        }
+
+        public void Dispose()
+        {
+            CircuitTracker.OnChanged -= HandleCircuitsChanged;
         }
 
         protected async Task RefreshHealthStatusAsync()
@@ -31,6 +119,7 @@ namespace Impulse.Pages.IntraOffice.Admin
             try
             {
                 LastChecked = DateTime.UtcNow;
+                RefreshLiveUsers();
 
                 // Check DB
                 var sw = Stopwatch.StartNew();

@@ -31,6 +31,12 @@ namespace Impulse.Pages.Setups.Users
         [Inject]
         protected DataAccessLibrary.Interface.Setup.IUserRoleDataAccess UserRoleDataAccess { get; set; } = default!;
 
+        [Inject]
+        protected DataAccessLibrary.Interface.Setup.IUserDataAccess UserDataAccess { get; set; } = default!;
+
+        [Inject]
+        protected Impulse.Services.IReportNavigationService ReportNavigationService { get; set; } = default!;
+
         [Parameter]
         public int? UserId { get; set; }
 
@@ -42,7 +48,14 @@ namespace Impulse.Pages.Setups.Users
         protected bool IsLoadingUser { get; set; } = true;
         protected int ActiveTab { get; set; } = 0;
         protected bool IsSaving { get; set; } = false;
+        protected bool ShowPassword { get; set; } = false;
         protected EmployeeListItemModel? SelectedEmployee { get; set; }
+
+        // Allowed Computers / IPs State
+        protected List<UserAllowedComputerModel> AllowedComputers { get; set; } = new();
+        protected string NewAllowedComputerInput { get; set; } = string.Empty;
+        protected bool IsUpdatingAllowedComputers { get; set; } = false;
+        protected int EnforcedIpCount => AllowedComputers.Count(c => IsIpAddress(c.MachineName));
         private List<EmployeeListItemModel> _allEmployees = new();
 
         // Operational Roles State
@@ -113,6 +126,7 @@ namespace Impulse.Pages.Setups.Users
                         User = existingUser;
                         var userRoles = await UserRoleDataAccess.GetRolesByUserIdAsync(UserId.Value);
                         SelectedRoles = new HashSet<string>(userRoles, StringComparer.OrdinalIgnoreCase);
+                        AllowedComputers = await UserDataAccess.GetAllowedComputersAsync(UserId.Value);
                     }
                     else
                     {
@@ -376,6 +390,11 @@ namespace Impulse.Pages.Setups.Users
                         await UserRoleDataAccess.SaveUserRolesAsync(newId, SelectedRoles);
                         await UserService.SaveUserCustomersAsync(newId, AvailableCustomers.Where(c => c.IsAssigned).Select(c => c.CustCode));
                         await UserService.SaveUserStoresAsync(newId, AvailableStores.Where(s => s.IsAssigned).Select(s => s.StoreId));
+                        foreach (var ac in AllowedComputers)
+                        {
+                            if (!string.IsNullOrWhiteSpace(ac.MachineName))
+                                await UserDataAccess.AddAllowedComputerAsync(newId, ac.MachineName);
+                        }
 
                         NotificationService.Notify(new NotificationMessage
                         {
@@ -589,6 +608,147 @@ namespace Impulse.Pages.Setups.Users
             finally
             {
                 IsCopying = false;
+            }
+        }
+
+        protected static bool IsIpAddress(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+
+            string ip = value.Trim();
+            if (ip.StartsWith("::ffff:", StringComparison.OrdinalIgnoreCase))
+                ip = ip.Substring(7);
+
+            return System.Net.IPAddress.TryParse(ip, out _);
+        }
+
+        protected async Task HandleAllowedComputerKeyDown(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+        {
+            if (e.Key == "Enter")
+            {
+                await AddAllowedComputerAsync();
+            }
+        }
+
+        protected async Task AddAllowedComputerAsync()
+        {
+            string value = (NewAllowedComputerInput ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(value))
+                return;
+
+            if (AllowedComputers.Any(x => string.Equals(x.MachineName?.Trim(), value, StringComparison.OrdinalIgnoreCase)))
+            {
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Warning,
+                    Summary = "Duplicate",
+                    Detail = $"'{value}' is already in this user's allowed list.",
+                    Duration = 3000
+                });
+                return;
+            }
+
+            IsUpdatingAllowedComputers = true;
+            try
+            {
+                if (!IsNewUser && User.UserID > 0)
+                {
+                    int entryId = await UserDataAccess.AddAllowedComputerAsync(User.UserID, value);
+                    AllowedComputers.Add(new UserAllowedComputerModel
+                    {
+                        EntryID = entryId,
+                        UserID = User.UserID,
+                        MachineName = value
+                    });
+                }
+                else
+                {
+                    AllowedComputers.Add(new UserAllowedComputerModel
+                    {
+                        EntryID = 0,
+                        UserID = 0,
+                        MachineName = value
+                    });
+                }
+
+                NewAllowedComputerInput = string.Empty;
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Success,
+                    Summary = "Added",
+                    Detail = $"Added '{value}' to allowed list.",
+                    Duration = 2500
+                });
+            }
+            catch (Exception ex)
+            {
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Error,
+                    Summary = "Error",
+                    Detail = ex.Message,
+                    Duration = 4000
+                });
+            }
+            finally
+            {
+                IsUpdatingAllowedComputers = false;
+            }
+        }
+
+        protected async Task RemoveAllowedComputerAsync(UserAllowedComputerModel entry)
+        {
+            IsUpdatingAllowedComputers = true;
+            try
+            {
+                if (entry.EntryID > 0)
+                {
+                    await UserDataAccess.RemoveAllowedComputerAsync(entry.EntryID);
+                }
+                AllowedComputers.Remove(entry);
+            }
+            catch (Exception ex)
+            {
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Error,
+                    Summary = "Error",
+                    Detail = ex.Message,
+                    Duration = 4000
+                });
+            }
+            finally
+            {
+                IsUpdatingAllowedComputers = false;
+            }
+        }
+
+        protected async Task PrintUserRightsAsync()
+        {
+            if (string.IsNullOrWhiteSpace(User.UserName))
+                return;
+
+            try
+            {
+                string safeUser = User.UserName.Trim().Replace("'", "''");
+                var req = new Impulse.Services.ReportRequest
+                {
+                    ReportName = "UsersMenuOptions.rpt",
+                    SelectionFormula = $"{{Users.UserName}}='{safeUser}'"
+                };
+
+                await ReportNavigationService.PrintReportAsync(req);
+            }
+            catch (Exception ex)
+            {
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Error,
+                    Summary = "Print Error",
+                    Detail = $"Failed to generate User Rights Report: {ex.Message}",
+                    Duration = 4000
+                });
             }
         }
     }

@@ -135,6 +135,8 @@ namespace Impulse.Components.Export.NewCustomInvoiceTabs
                 OrderNo = SelectedProformaData.OrderNo,
                 ItemCode = SelectedProformaData.ItemCode,
                 Description = SelectedProformaData.Description,
+                Price = SelectedProformaData.Price,
+                CustomPrice = SelectedProformaData.CustomPrice,
                 LotNo = InputLotNo,
                 CartonFrom = InputCartonFrom,
                 CartonTo = InputCartonTo,
@@ -244,11 +246,14 @@ namespace Impulse.Components.Export.NewCustomInvoiceTabs
                         OrderNo = p.OrderNo,
                         ItemCode = p.ItemCode,
                         Description = p.Description,
+                        Price = p.Price,
+                        CustomPrice = p.CustomPrice,
                         Qty = (int)qtyToUse,
                         LotNo = carton.LotNo,
                         CartonFrom = (int)carton.CartonNo,
                         CartonTo = (int)carton.CartonNo,
-                        CartonQty = (int)carton.CartonNo // From legacy code logic
+                        CartonQty = (int)carton.CartonNo, // From legacy code logic
+                        DP_RefID = SelectedDispatchListId
                     };
                     
                     itemsToAdd.Add(newItem);

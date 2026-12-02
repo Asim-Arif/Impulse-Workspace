@@ -21,5 +21,8 @@ namespace DataAccessLibrary.Interface.Setup
         Task<List<UserStorePermissionModel>> GetStoresWithUserAssignmentAsync(int userId);
         Task<bool> SaveUserCustomersAsync(int userId, IEnumerable<string> custCodes);
         Task<bool> SaveUserStoresAsync(int userId, IEnumerable<int> storeIds);
+        Task<List<UserAllowedComputerModel>> GetAllowedComputersAsync(int userId);
+        Task<int> AddAllowedComputerAsync(int userId, string machineName);
+        Task<bool> RemoveAllowedComputerAsync(int entryId);
     }
 }

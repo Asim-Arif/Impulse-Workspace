@@ -268,6 +268,18 @@ namespace DataAccessLibrary.DAC.Export
             return list.AsList();
         }
 
+        public async Task<decimal> GetOrderAmountAsync(string orderNo)
+        {
+            if (string.IsNullOrWhiteSpace(orderNo)) return 0m;
+
+            using IDbConnection db = new SqlConnection(_connectionString);
+            const string sql = @"
+                SELECT TOP 1 ISNULL(CAST(OrderAmt AS DECIMAL(18, 2)), 0)
+                FROM VFOrderList
+                WHERE OrderNo = @OrderNo";
+            return await db.QueryFirstOrDefaultAsync<decimal>(sql, new { OrderNo = orderNo });
+        }
+
         public async Task<(string Currency, string Address)> GetCustomerDetailsAsync(string custCode, string country)
         {
             using IDbConnection db = new SqlConnection(_connectionString);

@@ -39,6 +39,33 @@ namespace Impulse.Services
 
             return rawPassword;
         }
+        public async Task<bool> VerifySecurityPasswordAsync(string strDataSetting, string enteredPassword)
+        {
+            if (string.IsNullOrEmpty(enteredPassword))
+                return false;
+
+            var (rawPassword, _) = await _dbHelper.getSecuritySettingAsync(strDataSetting);
+            if (string.IsNullOrEmpty(rawPassword))
+                return false;
+
+            // 1. Check direct (unencrypted) match
+            if (string.Equals(enteredPassword, rawPassword, StringComparison.Ordinal))
+                return true;
+
+            // 2. Check RC4-decrypted match (legacy VB6 encrypted values)
+            try
+            {
+                string decrypted = encryption.CryptRC4(rawPassword, "AwmWrangler");
+                if (!string.IsNullOrEmpty(decrypted) && string.Equals(enteredPassword, decrypted, StringComparison.Ordinal))
+                    return true;
+            }
+            catch
+            {
+                // Ignore RC4 decryption errors on non-RC4 values
+            }
+
+            return false;
+        }
         public int ExecuteDirectInsertUpdate(string strQuery)
         { 
             return _dbHelper.ExecuteDirectInsertUpdate(strQuery);

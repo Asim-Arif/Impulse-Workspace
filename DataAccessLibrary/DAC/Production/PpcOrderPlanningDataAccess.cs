@@ -80,9 +80,27 @@ namespace DataAccessLibrary.DAC.Production
             {
                 using var db = CreateConnection();
                 await EnsureExceptionSchemaAsync(db);
+
+                // Optional per-client start date cutoff configured via GeneralData ('PPC_OrderPlanning_StartDate')
+                DateTime? startDate = null;
+                try
+                {
+                    string? rawDate = await db.QueryFirstOrDefaultAsync<string>(
+                        "SELECT TOP 1 DataValue FROM dbo.GeneralData WHERE DataName = 'PPC_OrderPlanning_StartDate'");
+                    if (!string.IsNullOrWhiteSpace(rawDate) && DateTime.TryParse(rawDate.Trim(), out var parsedDate))
+                    {
+                        startDate = parsedDate.Date;
+                    }
+                }
+                catch
+                {
+                    // Non-critical: fall back to showing all authorized orders
+                }
+
                 const string sql = @"
                     SELECT 
                         o.OrderNo,
+                        ISNULL(o.InternalRefNo, '') AS InternalRefNo,
                         o.DT AS OrderDate,
                         o.DeliveryDT AS DeliveryDate,
                         ISNULL(o.CustCode, '') AS CustCode,
@@ -118,10 +136,11 @@ namespace DataAccessLibrary.DAC.Production
                         FROM FOrderItems oi
                         WHERE oi.OrderNo = o.OrderNo
                     ) oi_counts
-                    WHERE o.Authorized = 1 OR EXISTS (SELECT 1 FROM FOrderItems foi WHERE foi.OrderNo = o.OrderNo AND ISNULL(foi.Authorized, 0) = 1)
+                    WHERE (o.Authorized = 1 OR EXISTS (SELECT 1 FROM FOrderItems foi WHERE foi.OrderNo = o.OrderNo AND ISNULL(foi.Authorized, 0) = 1))
+                      AND (@StartDate IS NULL OR o.DT >= @StartDate)
                     ORDER BY o.DT DESC, o.OrderNo DESC";
 
-                var list = await db.QueryAsync<PpcOrderSummaryListItem>(sql);
+                var list = await db.QueryAsync<PpcOrderSummaryListItem>(sql, new { StartDate = startDate });
                 return list.ToList();
             }
             catch (Exception ex)
@@ -143,6 +162,7 @@ namespace DataAccessLibrary.DAC.Production
                 const string headerSql = @"
                     SELECT 
                         o.OrderNo,
+                        ISNULL(o.InternalRefNo, '') AS InternalRefNo,
                         o.DT AS OrderDate,
                         o.DeliveryDT AS DeliveryDate,
                         ISNULL(o.CustCode, '') AS CustCode,

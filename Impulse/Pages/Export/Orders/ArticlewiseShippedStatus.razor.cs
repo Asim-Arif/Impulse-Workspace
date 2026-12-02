@@ -236,8 +236,7 @@ namespace Impulse.Pages.Export.Orders
                 return;
             }
 
-            string expectedPassword = await DbHelper.getDatabasePasswordAsync("EditPrice"); // Reusing standard setting
-            if (enteredPassword != expectedPassword)
+            if (!await DbHelper.VerifySecurityPasswordAsync("EditPrice", enteredPassword)) // Reusing standard setting
             {
                 passwordError = "Invalid password.";
                 return;

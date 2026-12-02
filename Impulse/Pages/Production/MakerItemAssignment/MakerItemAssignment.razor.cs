@@ -357,8 +357,7 @@ namespace Impulse.Pages.Production.MakerItemAssignment
                 return Task.FromResult<IEnumerable<CustomerLookupModel>>(Customers);
 
             return Task.FromResult<IEnumerable<CustomerLookupModel>>(
-                Customers.Where(c => (!string.IsNullOrEmpty(c.CustCode) && c.CustCode.Contains(searchText, StringComparison.OrdinalIgnoreCase))
-                                  || (!string.IsNullOrEmpty(c.Name) && c.Name.Contains(searchText, StringComparison.OrdinalIgnoreCase))));
+                Customers.Where(c => !string.IsNullOrEmpty(c.CustCode) && c.CustCode.Contains(searchText, StringComparison.OrdinalIgnoreCase)));
         }
 
         public Task<IEnumerable<MakerLookupModel>> SearchMakers(string searchText)

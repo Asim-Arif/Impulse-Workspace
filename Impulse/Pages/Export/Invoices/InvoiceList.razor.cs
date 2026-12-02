@@ -159,8 +159,7 @@ namespace Impulse.Pages.Export.Invoices
         {
             try
             {
-                string correctPassword = await DbHelper.getDatabasePasswordAsync(passwordSettingName);
-                if (enteredPassword == correctPassword)
+                if (await DbHelper.VerifySecurityPasswordAsync(passwordSettingName, enteredPassword))
                 {
                     showPasswordModal = false;
                     if (postPasswordAction != null)
@@ -224,7 +223,7 @@ namespace Impulse.Pages.Export.Invoices
             bool confirm = await JS.InvokeAsync<bool>("confirm", $"Are you sure you want to delete invoice {contextMenuRowItem.CustomInvoice}?");
             if (!confirm) return;
 
-            _ = CheckPasswordThenExecute("DeleteExportEntries", async () =>
+            _ = CheckPasswordThenExecute("DeleteInvoice", async () =>
             {
                 try
                 {

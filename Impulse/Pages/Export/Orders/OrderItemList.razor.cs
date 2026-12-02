@@ -266,8 +266,7 @@ namespace Impulse.Pages.Export.Orders
         {
             try
             {
-                string correctPassword = await DbHelper.getDatabasePasswordAsync("EditDeliveryDT");
-                if (enteredPassword == correctPassword)
+                if (await DbHelper.VerifySecurityPasswordAsync("EditDeliveryDT", enteredPassword))
                 {
                     showPasswordModal = false;
                     if (postPasswordAction != null)

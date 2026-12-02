@@ -1,0 +1,262 @@
+@page "/fixedassets/fuel-slips/new"
+@attribute [Authorize]
+@using DataAccessLibrary.Models.ViewModels.FixedAssets
+@using Blazored.Typeahead
+
+<PageTitle>New Fuel Slip - Fixed Assets</PageTitle>
+
+<div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
+    <div class="card border-0 shadow-sm" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+        <div class="card-body pt-3">
+
+            <!-- Header -->
+            <div class="d-flex flex-wrap justify-content-between align-items-end pb-2 mb-3 border-bottom gap-2">
+                <div>
+                    <h5 class="mb-0 fw-bold text-dark-emphasis">
+                        <i class="fas fa-gas-pump text-primary me-2"></i>Add New Fuel Slip
+                    </h5>
+                    <small class="text-secondary">Record fuel issuance, meter reading, and responsible employee</small>
+                </div>
+                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="Cancel">
+                    <i class="fas fa-arrow-left me-1"></i> Back
+                </button>
+            </div>
+
+            @if (isLoadingLookups)
+            {
+                <div class="d-flex align-items-center justify-content-center py-5">
+                    <div class="spinner-border text-primary me-2" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <span class="text-secondary fw-semibold">Loading assets and employees...</span>
+                </div>
+            }
+            else
+            {
+                <div class="row g-3">
+                    <!-- Entry Form -->
+                    <div class="col-lg-6">
+                        <div class="card border border-light-subtle rounded-3 p-3 bg-white shadow-xs">
+                            <div class="row g-3">
+                                <!-- Asset -->
+                                <div class="col-12 asset-dropdown-layer">
+                                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">
+                                        Asset <span class="text-danger">*</span>
+                                    </label>
+                                    <BlazoredTypeahead SearchMethod="SearchAssets"
+                                                       EnableDropDown="true"
+                                                       Data="assets"
+                                                       TValue="FixedAssetMaintenanceAssetItem"
+                                                       TItem="FixedAssetMaintenanceAssetItem"
+                                                       Value="selectedAsset"
+                                                       ValueChanged="OnAssetSelected"
+                                                       ValueExpression="@(() => selectedAsset)"
+                                                       Placeholder="Select Asset..."
+                                                       MaximumSuggestions="1000">
+                                        <SelectedTemplate Context="asset">
+                                            @asset?.DisplayText
+                                        </SelectedTemplate>
+                                        <ResultTemplate Context="asset">
+                                            @asset.DisplayText
+                                        </ResultTemplate>
+                                    </BlazoredTypeahead>
+                                </div>
+
+                                <!-- Date & Meter Reading -->
+                                <div class="col-md-6">
+                                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">
+                                        Date <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="date" class="form-control form-control-sm" @bind="model.DT" />
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">
+                                        Meter Reading
+                                    </label>
+                                    <input type="number" class="form-control form-control-sm" min="0" @bind="model.MeterReading" />
+                                </div>
+
+                                <!-- Fuel Type & Quantity -->
+                                <div class="col-md-6">
+                                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">
+                                        Fuel Type <span class="text-danger">*</span>
+                                    </label>
+                                    <select class="form-select form-select-sm" @bind="model.Fuel">
+                                        @foreach (var fuelType in fuelTypes)
+                                        {
+                                            <option value="@fuelType">@fuelType</option>
+                                        }
+                                    </select>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">
+                                        Quantity <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="number" step="0.01" min="0" class="form-control form-control-sm" @bind="model.Qty" />
+                                </div>
+
+                                <!-- Employee -->
+                                <div class="col-12 employee-dropdown-layer">
+                                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">
+                                        Employee <span class="text-danger">*</span>
+                                    </label>
+                                    <BlazoredTypeahead SearchMethod="SearchEmployees"
+                                                       EnableDropDown="true"
+                                                       Data="employees"
+                                                       TValue="FixedAssetEmployeeLookupItem"
+                                                       TItem="FixedAssetEmployeeLookupItem"
+                                                       Value="selectedEmployee"
+                                                       ValueChanged="OnEmployeeSelected"
+                                                       ValueExpression="@(() => selectedEmployee)"
+                                                       Placeholder="Select Employee..."
+                                                       MaximumSuggestions="1000">
+                                        <SelectedTemplate Context="emp">
+                                            @if (emp != null && !string.IsNullOrWhiteSpace(emp.EmpID) && emp.EmpID != "0")
+                                            {
+                                                <text>[@emp.EmpID] </text>
+                                            }
+                                            @emp?.Name
+                                        </SelectedTemplate>
+                                        <ResultTemplate Context="emp">
+                                            @if (!string.IsNullOrWhiteSpace(emp.EmpID) && emp.EmpID != "0")
+                                            {
+                                                <text>[@emp.EmpID] </text>
+                                            }
+                                            @emp.Name
+                                            @if (!string.IsNullOrWhiteSpace(emp.Designation))
+                                            {
+                                                <span class="text-secondary ms-1" style="font-size: 0.78rem;">— @emp.Designation</span>
+                                            }
+                                        </ResultTemplate>
+                                    </BlazoredTypeahead>
+                                </div>
+
+                                <!-- Remarks -->
+                                <div class="col-12">
+                                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">
+                                        Remarks
+                                    </label>
+                                    <textarea class="form-control form-control-sm" rows="3" maxlength="1000"
+                                              placeholder="Optional remarks..."
+                                              @bind="model.Remarks"></textarea>
+                                </div>
+                            </div>
+
+                            <!-- Action Buttons -->
+                            <div class="d-flex flex-wrap justify-content-end gap-2 mt-4 pt-3 border-top">
+                                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="Cancel" disabled="@isSaving">
+                                    <i class="fas fa-times me-1"></i> Cancel
+                                </button>
+                                <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => SaveAsync(closeAfterSave: false)" disabled="@isSaving">
+                                    <i class="fas fa-plus-circle me-1"></i> @(isSaving ? "Saving..." : "Save & New")
+                                </button>
+                                <button type="button" class="btn btn-primary btn-sm" @onclick="() => SaveAsync(closeAfterSave: true)" disabled="@isSaving">
+                                    <i class="fas fa-check me-1"></i> @(isSaving ? "Saving..." : "Save & Close")
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Short History Panel (Last 10 Slips for Selected Asset) -->
+                    <div class="col-lg-6">
+                        <div class="card border border-light-subtle rounded-3 overflow-hidden bg-white shadow-xs table-container-layer">
+                            <div class="d-flex justify-content-between align-items-center px-3 py-2 bg-light border-bottom">
+                                <span class="fw-bold text-dark-emphasis" style="font-size: 0.88rem;">
+                                    <i class="fas fa-history text-primary me-2"></i>Short History (Last 10 Slips)
+                                </span>
+                                @if (selectedAsset != null)
+                                {
+                                    <span class="badge bg-primary-subtle text-primary rounded-pill">@selectedAsset.AssetID</span>
+                                }
+                            </div>
+
+                            @if (isLoadingHistory)
+                            {
+                                <div class="d-flex align-items-center justify-content-center py-4">
+                                    <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                                    <span class="text-secondary" style="font-size: 0.85rem;">Loading history...</span>
+                                </div>
+                            }
+                            else if (selectedAsset == null)
+                            {
+                                <div class="text-center text-secondary py-5" style="font-size: 0.86rem;">
+                                    <i class="fas fa-car-side fa-lg mb-2 d-block opacity-50"></i>
+                                    Select an asset to view its recent fuel slip history.
+                                </div>
+                            }
+                            else if (shortHistory.Count == 0)
+                            {
+                                <div class="text-center text-secondary py-5" style="font-size: 0.86rem;">
+                                    <i class="fas fa-info-circle me-1"></i> No previous fuel slips recorded for this asset.
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+                                    <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.84rem;">
+                                        <thead class="table-light text-secondary sticky-top" style="font-size: 0.76rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                            <tr>
+                                                <th class="ps-3">Date</th>
+                                                <th class="text-end">Meter Reading</th>
+                                                <th>Fuel</th>
+                                                <th class="text-end">Qty</th>
+                                                <th class="pe-3">Emp ID</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var h in shortHistory)
+                                            {
+                                                <tr>
+                                                    <td class="ps-3">@h.DT?.ToString("dd-MMM-yyyy")</td>
+                                                    <td class="text-end">@h.MeterReading.ToString("N0")</td>
+                                                    <td>@h.Fuel</td>
+                                                    <td class="text-end fw-semibold">@h.Qty.ToString("N2")</td>
+                                                    <td class="pe-3">@h.EmpID</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<style>
+    .asset-dropdown-layer {
+        position: relative !important;
+        z-index: 9999 !important;
+    }
+
+    .employee-dropdown-layer {
+        position: relative !important;
+        z-index: 9998 !important;
+    }
+
+    .table-container-layer {
+        position: relative !important;
+        z-index: 1 !important;
+    }
+
+    ::deep .blazored-typeahead {
+        height: 35px !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
+        font-size: 0.85rem;
+    }
+
+    ::deep .blazored-typeahead__controls {
+        height: 33px !important;
+    }
+
+    ::deep .blazored-typeahead__input {
+        padding: 0.25rem 0.5rem !important;
+        font-size: 0.85rem !important;
+    }
+</style>

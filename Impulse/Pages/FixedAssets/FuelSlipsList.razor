@@ -1,0 +1,240 @@
+@page "/fixedassets/fuel-slips"
+@attribute [Authorize]
+@using DataAccessLibrary.Models.ViewModels.FixedAssets
+@using Blazored.Typeahead
+@using BlazorContextMenu
+
+<PageTitle>Fuel Slips - Fixed Assets</PageTitle>
+
+<div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
+    <div class="card border-0 shadow-sm" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+        <div class="card-body pt-3">
+
+            <!-- Header -->
+            <div class="d-flex flex-wrap justify-content-between align-items-end pb-2 mb-3 border-bottom gap-2">
+                <div>
+                    <h5 class="mb-0 fw-bold text-dark-emphasis">
+                        <i class="fas fa-gas-pump text-primary me-2"></i>Fixed Assets — Fuel Slips
+                    </h5>
+                    <small class="text-secondary">Track fuel consumption, meter readings, and issued slips per asset</small>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-primary btn-sm" @onclick="NavigateToNewSlip">
+                        <i class="fas fa-plus-circle me-1"></i> New Fuel Slip
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="LoadSlipsAsync" disabled="@isLoading" title="Refresh">
+                        <i class="fas fa-sync-alt @(isLoading ? "fa-spin" : "")"></i>
+                    </button>
+                    <button type="button" class="btn btn-outline-primary btn-sm" @onclick="OpenOptionsMenu" title="Options">
+                        <i class="fas fa-ellipsis-v me-1"></i> Options
+                    </button>
+                </div>
+            </div>
+
+            <!-- Filter Bar (elevated z-index for BlazoredTypeahead) -->
+            <div class="row g-2 mb-3 align-items-end filter-dropdown-row">
+                <div class="col-md-3">
+                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.8rem;">Asset</label>
+                    <BlazoredTypeahead SearchMethod="SearchAssets"
+                                       EnableDropDown="true"
+                                       Data="assets"
+                                       TValue="FixedAssetMaintenanceAssetItem"
+                                       TItem="FixedAssetMaintenanceAssetItem"
+                                       Value="selectedAsset"
+                                       ValueChanged="OnAssetFilterChanged"
+                                       ValueExpression="@(() => selectedAsset)"
+                                       Placeholder="<All Assets>"
+                                       MaximumSuggestions="1000">
+                        <SelectedTemplate Context="asset">
+                            @asset?.DisplayText
+                        </SelectedTemplate>
+                        <ResultTemplate Context="asset">
+                            @asset.DisplayText
+                        </ResultTemplate>
+                    </BlazoredTypeahead>
+                </div>
+
+                <div class="col-md-2">
+                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.8rem;">Date Range</label>
+                    <select class="form-select form-select-sm" style="height: 35px;" value="@selectedPreset" @onchange="OnPresetChanged">
+                        <option value="today">Today</option>
+                        <option value="15">Last 15 Days</option>
+                        <option value="30">Last 30 Days</option>
+                        <option value="60">Last 60 Days</option>
+                        <option value="90">Last 90 Days</option>
+                        <option value="180">Last 180 Days</option>
+                        <option value="custom">Custom Range</option>
+                    </select>
+                </div>
+
+                <div class="col-md-2">
+                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.8rem;">From</label>
+                    <input type="date" class="form-control form-control-sm" style="height: 35px;"
+                           value="@dtFrom.ToString("yyyy-MM-dd")"
+                           @onchange="OnFromDateChanged" />
+                </div>
+
+                <div class="col-md-2">
+                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.8rem;">To</label>
+                    <input type="date" class="form-control form-control-sm" style="height: 35px;"
+                           value="@dtTo.ToString("yyyy-MM-dd")"
+                           @onchange="OnToDateChanged" />
+                </div>
+
+                <div class="col-md-2">
+                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.8rem;">
+                        <i class="fas fa-search me-1"></i>Quick Search
+                    </label>
+                    <input type="text" class="form-control form-control-sm" style="height: 35px;"
+                           placeholder="Asset, fuel, employee, remarks..."
+                           @bind="searchText" @bind:event="oninput" />
+                </div>
+
+                <div class="col-md-1 d-grid">
+                    <button type="button" class="btn btn-primary btn-sm" style="height: 35px;" @onclick="LoadSlipsAsync" disabled="@isLoading">
+                        <i class="fas fa-filter me-1"></i> Go
+                    </button>
+                </div>
+            </div>
+
+            <!-- Table Section -->
+            <div class="table-container-layer">
+                @if (isLoading)
+                {
+                    <div class="d-flex align-items-center justify-content-center py-5">
+                        <div class="spinner-border text-primary me-2" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <span class="text-secondary fw-semibold">Loading fuel slips...</span>
+                    </div>
+                }
+                else
+                {
+                    var rows = FilteredSlips.ToList();
+                    <div class="card border border-light-subtle rounded-3 overflow-hidden shadow-xs">
+                        <div class="table-responsive" style="max-height: 62vh; overflow-y: auto;">
+                            <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                                <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                    <tr>
+                                        <th class="ps-3" style="width: 60px;">S.#</th>
+                                        <SortableTh State="sortState" Column="@nameof(FixedAssetFuelSlipListItem.Description)" OnSort="StateHasChanged">Asset</SortableTh>
+                                        <SortableTh State="sortState" Column="@nameof(FixedAssetFuelSlipListItem.DT)" OnSort="StateHasChanged" Style="width: 115px;">Date</SortableTh>
+                                        <SortableTh State="sortState" Column="@nameof(FixedAssetFuelSlipListItem.Fuel)" OnSort="StateHasChanged" Style="width: 110px;">Fuel</SortableTh>
+                                        <SortableTh State="sortState" Column="@nameof(FixedAssetFuelSlipListItem.MeterReading)" OnSort="StateHasChanged" Class="text-end" Style="width: 110px;">Reading</SortableTh>
+                                        <SortableTh State="sortState" Column="@nameof(FixedAssetFuelSlipListItem.Qty)" OnSort="StateHasChanged" Class="text-end" Style="width: 90px;">Qty</SortableTh>
+                                        <SortableTh State="sortState" Column="@nameof(FixedAssetFuelSlipListItem.Name)" OnSort="StateHasChanged">Employee</SortableTh>
+                                        <SortableTh State="sortState" Column="@nameof(FixedAssetFuelSlipListItem.Remarks)" OnSort="StateHasChanged">Remarks</SortableTh>
+                                        <th class="text-center" style="width: 85px;">Print</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @if (rows.Count == 0)
+                                    {
+                                        <tr>
+                                            <td colspan="9" class="text-center text-secondary py-4">
+                                                <i class="fas fa-info-circle me-1"></i> No fuel slips found for the selected criteria.
+                                            </td>
+                                        </tr>
+                                    }
+                                    else
+                                    {
+                                        int sno = 0;
+                                        @foreach (var item in rows)
+                                        {
+                                            sno++;
+                                            bool isSelected = selectedSlip?.EntryID == item.EntryID;
+                                            <ContextMenuTrigger MenuId="rowContextMenu" Data="@item" WrapperTag="tr"
+                                                                class="@(isSelected ? "table-primary" : "")"
+                                                                style="cursor: pointer;"
+                                                                @onclick="() => selectedSlip = item">
+                                                <td class="ps-3 text-secondary">@sno</td>
+                                                <td class="fw-semibold">@item.AssetDisplay</td>
+                                                <td>@item.DT?.ToString("dd-MMM-yyyy")</td>
+                                                <td>
+                                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">@item.Fuel</span>
+                                                </td>
+                                                <td class="text-end">@item.MeterReading.ToString("N0")</td>
+                                                <td class="text-end fw-semibold">@item.Qty.ToString("N2")</td>
+                                                <td>@item.EmployeeDisplay</td>
+                                                <td class="text-secondary">@item.Remarks</td>
+                                                <td class="text-center" @onclick:stopPropagation="true">
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2"
+                                                            @onclick="() => PrintSlipAsync(item)" title="Print Fuel Slip">
+                                                        <i class="fas fa-print text-primary"></i>
+                                                    </button>
+                                                </td>
+                                            </ContextMenuTrigger>
+                                        }
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center px-3 py-2 bg-light border-top" style="font-size: 0.82rem;">
+                            <span class="text-secondary">
+                                Showing <strong>@rows.Count</strong> slip(s)
+                            </span>
+                            <span class="fw-semibold text-dark">
+                                Total Qty: <span class="text-primary">@rows.Sum(x => x.Qty).ToString("N2")</span>
+                            </span>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Top Options Context Menu -->
+<ContextMenu Id="optionsBarMenu" UseDefaultEventHandlers="true" Template="Win11Style">
+    <div class="win11-section-header">Fuel Slips Options</div>
+    <Item class="win11-menu-item" OnClick="NavigateToNewSlip">
+        <i class="fas fa-plus-circle fa-fw win11-icon text-primary"></i> Add New Slip
+    </Item>
+    <Item class="win11-menu-item" OnClick="LoadSlipsAsync">
+        <i class="fas fa-sync-alt fa-fw win11-icon"></i> Refresh List
+    </Item>
+</ContextMenu>
+
+<!-- Row Right-Click Context Menu -->
+<ContextMenu Id="rowContextMenu" UseDefaultEventHandlers="true" Template="Win11Style">
+    @if (context.Data is FixedAssetFuelSlipListItem slip)
+    {
+        <div class="win11-section-header">Slip #@slip.EntryID — @slip.AssetID</div>
+        <Item class="win11-menu-item" OnClick="@(() => PrintSlipAsync(slip))">
+            <i class="fas fa-print fa-fw win11-icon text-primary"></i> Print Slip
+        </Item>
+    }
+</ContextMenu>
+
+<style>
+    .filter-dropdown-row {
+        position: relative !important;
+        z-index: 9999 !important;
+    }
+
+    .table-container-layer {
+        position: relative !important;
+        z-index: 1 !important;
+    }
+
+    ::deep .blazored-typeahead {
+        height: 35px !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
+        font-size: 0.85rem;
+    }
+
+    ::deep .blazored-typeahead__controls {
+        height: 33px !important;
+    }
+
+    ::deep .blazored-typeahead__input {
+        padding: 0.25rem 0.5rem !important;
+        font-size: 0.85rem !important;
+    }
+
+    ::deep .blazor-context-menu {
+        max-height: 40vh;
+        overflow-y: auto;
+    }
+</style>

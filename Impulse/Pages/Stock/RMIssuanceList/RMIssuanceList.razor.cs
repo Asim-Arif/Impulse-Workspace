@@ -39,14 +39,13 @@ namespace Impulse.Pages.Stock.RMIssuanceList
         {
             try
             {
-                string correctPassword = await DbHelper.getDatabasePasswordAsync(passwordSettingName);
-                if (string.IsNullOrEmpty(correctPassword) && passwordSettingName == "Delete_RM_Issuance")
+                bool isValid = await DbHelper.VerifySecurityPasswordAsync(passwordSettingName, enteredPassword);
+                if (!isValid && passwordSettingName == "Delete_RM_Issuance")
                 {
-                    var altPassword = await DbHelper.getDatabasePasswordAsync("DeleteRMIssuance");
-                    if (!string.IsNullOrEmpty(altPassword)) correctPassword = altPassword;
+                    isValid = await DbHelper.VerifySecurityPasswordAsync("DeleteRMIssuance", enteredPassword);
                 }
 
-                if (enteredPassword == (correctPassword ?? string.Empty))
+                if (isValid)
                 {
                     showPasswordModal = false;
                     if (postPasswordAction != null)

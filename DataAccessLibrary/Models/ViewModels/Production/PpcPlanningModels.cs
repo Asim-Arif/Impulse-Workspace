@@ -7,6 +7,8 @@ namespace DataAccessLibrary.Models.ViewModels.Production
     public class PpcOrderSummaryListItem
     {
         public string OrderNo { get; set; } = string.Empty;
+        public string InternalRefNo { get; set; } = string.Empty;
+        public string DisplayOrderNo => !string.IsNullOrWhiteSpace(InternalRefNo) ? InternalRefNo : OrderNo;
         public DateTime OrderDate { get; set; }
         public DateTime? DeliveryDate { get; set; }
         public string CustCode { get; set; } = string.Empty;
@@ -24,6 +26,8 @@ namespace DataAccessLibrary.Models.ViewModels.Production
     public class PpcOrderHeaderDto
     {
         public string OrderNo { get; set; } = string.Empty;
+        public string InternalRefNo { get; set; } = string.Empty;
+        public string DisplayOrderNo => !string.IsNullOrWhiteSpace(InternalRefNo) ? InternalRefNo : OrderNo;
         public DateTime OrderDate { get; set; }
         public DateTime? DeliveryDate { get; set; }
         public string CustCode { get; set; } = string.Empty;

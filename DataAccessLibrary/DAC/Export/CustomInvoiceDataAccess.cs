@@ -205,6 +205,7 @@ namespace DataAccessLibrary.DAC.Export
                     ItemID AS ItemCode,
                     ItemName AS Description,
                     Price,
+                    CustomPrice,
                     InvQty AS Qty
                 FROM VFProformas
                 WHERE PInvoice = @PInvoice AND InvQty > 0
@@ -250,7 +251,7 @@ namespace DataAccessLibrary.DAC.Export
             using IDbConnection db = new SqlConnection(_connectionString);
             const string sql = @"
                 SELECT EntryID AS OrderItemID, OrderNo, PInvoice AS ProformaInvoice, ItemID AS ItemCode, 
-                       ItemName AS Description, Qty, InvQty AS Qty, Price, CustomPrice 
+                       ItemName AS Description, InvQty AS Qty, Price, CustomPrice 
                 FROM VFProformas 
                 WHERE OrderNo = @OrderNo AND ItemID = @ItemCode AND InvQty > 0";
             var result = await db.QueryAsync<CustomPListModel>(sql, new { OrderNo = orderNo, ItemCode = itemCode });
@@ -284,20 +285,30 @@ namespace DataAccessLibrary.DAC.Export
         // INVOICE # GENERATION
         // ──────────────────────────────────────────────────────────────────────
 
-        public async Task<string> GetNextCustomInvoiceNumberAsync(string strCompany)
+        public async Task<string> GetNextCustomInvoiceNumberAsync(string strCompany, DateTime? invoiceDate = null)
         {
             using IDbConnection db = new SqlConnection(_connectionString);
-            string prefix = "E-";
-            if (strCompany == "Tecno")
-                prefix = "";
 
+            // Legacy VB6 GetInvoiceNo logic for company = "IAA" (also Dr-Frgz, Kami, Towne):
+            // SELECT MAX(CAST(RIGHT(CustomInvoice, 5) AS INT))
+            // FROM CustomInvoice
+            // WHERE LEFT(CustomInvoice, 4) = 'INV-' AND CHARINDEX('-', CustomInvoice, 5) = 0
+            // If 0 -> 12087, else max + 1; formatted as "INV-00000".
             const string sql = @"
-                SELECT ISNULL(MAX(CAST(SUBSTRING(CustomInvoice,5,LEN(CustomInvoice)-4) AS INT)), 0) + 1 
-                FROM CustomInvoice 
-                WHERE LEFT(CustomInvoice,2)='E-' AND LEN(CustomInvoice)>=7 AND LEN(REPLACE(CustomInvoice,'-',''))=(LEN(CustomInvoice)-1)";
-            
-            long nextNo = await db.QueryFirstOrDefaultAsync<long>(sql);
-            return $"{prefix}{nextNo}"; // Wait, if prefix is E-, should it be E-123 ? legacy said: E-123? We just return prefix + nextNo. Wait, the legacy format was E-123.
+                SELECT ISNULL(MAX(
+                    CASE
+                        WHEN LEN(CustomInvoice) >= 5 AND RIGHT(CustomInvoice, 5) NOT LIKE '%[^0-9]%'
+                        THEN CAST(RIGHT(CustomInvoice, 5) AS INT)
+                        ELSE 0
+                    END
+                ), 0)
+                FROM CustomInvoice
+                WHERE LEFT(CustomInvoice, 4) = 'INV-'
+                  AND CHARINDEX('-', CustomInvoice, 5) = 0";
+
+            int maxNo = await db.QueryFirstOrDefaultAsync<int>(sql);
+            int nextNo = maxNo == 0 ? 12087 : maxNo + 1;
+            return $"INV-{nextNo:00000}";
         }
 
         // ──────────────────────────────────────────────────────────────────────

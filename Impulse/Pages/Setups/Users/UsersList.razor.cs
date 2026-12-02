@@ -57,6 +57,39 @@ namespace Impulse.Pages.Setups.Users
         protected UserModel? ResettingUser { get; set; }
         protected string NewPasswordInput { get; set; } = string.Empty;
 
+        // Password Visibility States
+        protected bool ShowAllPasswords { get; set; } = false;
+        protected HashSet<int> RevealedPasswordUserIds { get; set; } = new();
+
+        protected void ToggleShowAllPasswords()
+        {
+            ShowAllPasswords = !ShowAllPasswords;
+            if (!ShowAllPasswords)
+            {
+                RevealedPasswordUserIds.Clear();
+            }
+        }
+
+        protected void ToggleRevealPassword(int userId)
+        {
+            if (ShowAllPasswords)
+            {
+                ShowAllPasswords = false;
+                RevealedPasswordUserIds.Clear();
+                foreach (var u in AllUsers)
+                {
+                    if (u.UserID != userId)
+                        RevealedPasswordUserIds.Add(u.UserID);
+                }
+                return;
+            }
+
+            if (!RevealedPasswordUserIds.Add(userId))
+            {
+                RevealedPasswordUserIds.Remove(userId);
+            }
+        }
+
         protected override async Task OnInitializedAsync()
         {
             await LoadUsersAsync();
@@ -469,6 +502,37 @@ namespace Impulse.Pages.Setups.Users
                     Severity = NotificationSeverity.Error,
                     Summary = "Error",
                     Detail = $"Failed to generate report: {ex.Message}",
+                    Duration = 4000
+                });
+            }
+        }
+
+        protected async Task PrintUserRightsReportAsync(UserModel? user)
+        {
+            try
+            {
+                string selectionFormula = string.Empty;
+                if (user != null && !string.IsNullOrWhiteSpace(user.UserName))
+                {
+                    string safeUser = user.UserName.Trim().Replace("'", "''");
+                    selectionFormula = $"{{Users.UserName}}='{safeUser}'";
+                }
+
+                var req = new ReportRequest
+                {
+                    ReportName = "UsersMenuOptions.rpt",
+                    SelectionFormula = selectionFormula
+                };
+
+                await ReportNavigationService.PrintReportAsync(req);
+            }
+            catch (Exception ex)
+            {
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Error,
+                    Summary = "Print Error",
+                    Detail = $"Failed to generate User Rights Report: {ex.Message}",
                     Duration = 4000
                 });
             }

@@ -132,18 +132,39 @@ namespace Impulse.Areas.Identity.Pages.Account
                     currentusername = dbUser?.UserName ?? currentusername;
 
                     var fullUser = await _userData.GetUserByUserNameAsync(currentusername);
-                    if (fullUser != null && _ipSecurity.IsIpRestrictionEnabled)
+                    if (fullUser != null)
                     {
-                        var clientIp = _ipSecurity.GetClientIp(HttpContext);
+                        var clientIp = NormalizeIpAddress(_ipSecurity.GetClientIp(HttpContext));
                         DetectedClientIp = clientIp;
-                        bool isAllowed = await _ipSecurity.CanUserAccessRemotelyAsync(fullUser, clientIp);
-                        if (!isAllowed)
+
+                        // Per-user IP restriction from dbo.Users_AllowedComputers:
+                        // If one or more IP addresses are configured for this user, restrict login to those IPs only.
+                        // Non-IP legacy computer names are ignored so existing users can log in until an IP is added.
+                        var allowedComputers = await _userData.GetAllowedComputersAsync(fullUser.UserID);
+                        var allowedIps = allowedComputers
+                            .Select(x => NormalizeIpAddress(x.MachineName))
+                            .Where(ip => !string.IsNullOrWhiteSpace(ip) && System.Net.IPAddress.TryParse(ip, out _))
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .ToList();
+
+                        if (allowedIps.Count > 0 && !allowedIps.Contains(clientIp, StringComparer.OrdinalIgnoreCase))
                         {
-                            IsRemoteRestricted = true;
-                            RestrictedUserId = fullUser.UserID;
-                            RestrictedUserName = currentusername;
-                            ModelState.AddModelError(string.Empty, $"Remote access is restricted from your current connection ({clientIp}). Please submit a temporary access request below.");
+                            _logger.LogWarning("Blocked login for user {UserName} from unauthorized IP {ClientIp}.", currentusername, clientIp);
+                            ModelState.AddModelError(string.Empty, $"Login is not allowed from your IP address ({clientIp}). This account is restricted to authorized IP(s) only. Please contact the administrator.");
                             return Page();
+                        }
+
+                        if (_ipSecurity.IsIpRestrictionEnabled)
+                        {
+                            bool isAllowed = await _ipSecurity.CanUserAccessRemotelyAsync(fullUser, clientIp);
+                            if (!isAllowed)
+                            {
+                                IsRemoteRestricted = true;
+                                RestrictedUserId = fullUser.UserID;
+                                RestrictedUserName = currentusername;
+                                ModelState.AddModelError(string.Empty, $"Remote access is restricted from your current connection ({clientIp}). Please submit a temporary access request below.");
+                                return Page();
+                            }
                         }
                     }
 
@@ -262,6 +283,19 @@ namespace Impulse.Areas.Identity.Pages.Account
             }
 
             return Page();
+        }
+
+        private static string NormalizeIpAddress(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return string.Empty;
+
+            string ip = raw.Trim();
+            if (ip.StartsWith("::ffff:", StringComparison.OrdinalIgnoreCase))
+                ip = ip.Substring(7);
+            if (ip == "::1")
+                ip = "127.0.0.1";
+            return ip;
         }
     }
 

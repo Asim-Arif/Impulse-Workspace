@@ -1,0 +1,155 @@
+@page "/fixedassets/repair-logs/new"
+@attribute [Authorize]
+@using DataAccessLibrary.Models.ViewModels.FixedAssets
+@using Blazored.Typeahead
+
+<PageTitle>New Repair Log Entry - Fixed Assets</PageTitle>
+
+<div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
+    <div class="card border-0 shadow-sm" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+        <div class="card-body pt-3">
+
+            <!-- Header -->
+            <div class="d-flex flex-wrap justify-content-between align-items-end pb-2 mb-3 border-bottom gap-2">
+                <div>
+                    <h5 class="mb-0 fw-bold text-dark-emphasis">
+                        <i class="fas fa-tools text-primary me-2"></i>Add New Repair Log Entry
+                    </h5>
+                    <small class="text-secondary">Record asset repair details, cost, bill reference, and next scheduled check</small>
+                </div>
+                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="Cancel">
+                    <i class="fas fa-arrow-left me-1"></i> Back
+                </button>
+            </div>
+
+            @if (isLoadingLookups)
+            {
+                <div class="d-flex align-items-center justify-content-center py-5">
+                    <div class="spinner-border text-primary me-2" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <span class="text-secondary fw-semibold">Loading assets...</span>
+                </div>
+            }
+            else
+            {
+                <div class="row justify-content-center">
+                    <div class="col-lg-8">
+                        <div class="card border border-light-subtle rounded-3 p-3 bg-white shadow-xs">
+                            <div class="row g-3">
+                                <!-- Asset -->
+                                <div class="col-12 asset-dropdown-layer">
+                                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">
+                                        Asset <span class="text-danger">*</span>
+                                    </label>
+                                    <BlazoredTypeahead SearchMethod="SearchAssets"
+                                                       EnableDropDown="true"
+                                                       Data="assets"
+                                                       TValue="FixedAssetMaintenanceAssetItem"
+                                                       TItem="FixedAssetMaintenanceAssetItem"
+                                                       Value="selectedAsset"
+                                                       ValueChanged="OnAssetSelected"
+                                                       ValueExpression="@(() => selectedAsset)"
+                                                       Placeholder="Select Asset..."
+                                                       MaximumSuggestions="1000">
+                                        <SelectedTemplate Context="asset">
+                                            @asset?.DisplayText
+                                        </SelectedTemplate>
+                                        <ResultTemplate Context="asset">
+                                            @asset.DisplayText
+                                        </ResultTemplate>
+                                    </BlazoredTypeahead>
+                                </div>
+
+                                <!-- Date & Meter Reading -->
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">
+                                        Date <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="date" class="form-control form-control-sm" @bind="model.DT" />
+                                </div>
+
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">
+                                        Meter Reading
+                                    </label>
+                                    <input type="number" class="form-control form-control-sm" min="0" @bind="model.MeterReading" />
+                                </div>
+
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">
+                                        Next Schedule Date <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="date" class="form-control form-control-sm" @bind="model.ScheduleDT" />
+                                </div>
+
+                                <!-- Repair Cost & Bill Reference -->
+                                <div class="col-md-6">
+                                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">
+                                        Repair Cost
+                                    </label>
+                                    <input type="number" class="form-control form-control-sm" min="0" @bind="model.CostOfRepair" />
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">
+                                        Bill Ref.
+                                    </label>
+                                    <input type="text" class="form-control form-control-sm" maxlength="50"
+                                           placeholder="Invoice / Bill number..."
+                                           @bind="model.BillReference" />
+                                </div>
+
+                                <!-- Remarks -->
+                                <div class="col-12">
+                                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">
+                                        Remarks (Parts &amp; Labor Details) <span class="text-danger">*</span>
+                                    </label>
+                                    <textarea class="form-control form-control-sm" rows="5" maxlength="4000"
+                                              placeholder="Enter Parts and Labor Details..."
+                                              @bind="model.Remarks"></textarea>
+                                </div>
+                            </div>
+
+                            <!-- Action Buttons -->
+                            <div class="d-flex flex-wrap justify-content-end gap-2 mt-4 pt-3 border-top">
+                                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="Cancel" disabled="@isSaving">
+                                    <i class="fas fa-times me-1"></i> Cancel
+                                </button>
+                                <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => SaveAsync(closeAfterSave: false)" disabled="@isSaving">
+                                    <i class="fas fa-plus-circle me-1"></i> @(isSaving ? "Saving..." : "Save & New")
+                                </button>
+                                <button type="button" class="btn btn-primary btn-sm" @onclick="() => SaveAsync(closeAfterSave: true)" disabled="@isSaving">
+                                    <i class="fas fa-check me-1"></i> @(isSaving ? "Saving..." : "Save & Close")
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<style>
+    .asset-dropdown-layer {
+        position: relative !important;
+        z-index: 9999 !important;
+    }
+
+    ::deep .blazored-typeahead {
+        height: 35px !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
+        font-size: 0.85rem;
+    }
+
+    ::deep .blazored-typeahead__controls {
+        height: 33px !important;
+    }
+
+    ::deep .blazored-typeahead__input {
+        padding: 0.25rem 0.5rem !important;
+        font-size: 0.85rem !important;
+    }
+</style>

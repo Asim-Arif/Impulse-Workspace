@@ -1,3 +1,4 @@
+@implements IDisposable
 @using Microsoft.Extensions.Configuration
 @using Microsoft.Data.SqlClient
 @using Impulse.Services.Licensing
@@ -57,12 +58,12 @@
                     </div>
                 </div>
 
-                <!-- Date Badge -->
-                <div class="header-telemetry-pill">
+                <!-- Date & Live Time Badge -->
+                <div class="header-telemetry-pill" title="Server Date &amp; Time">
                     <i class="far fa-calendar-alt text-secondary"></i>
                     <div class="telemetry-text">
-                        <span class="telemetry-title">@DateTime.Now.ToString("ddd, dd-MMM-yyyy")</span>
-                        <span class="telemetry-subtitle">Server Date</span>
+                        <span class="telemetry-title">@currentTime.ToString("ddd, dd-MMM-yyyy")</span>
+                        <span class="telemetry-subtitle fw-semibold text-primary" style="font-variant-numeric: tabular-nums; letter-spacing: 0.02em;">@currentTime.ToString("hh:mm:ss tt")</span>
                     </div>
                 </div>
 
@@ -244,9 +245,16 @@
 @code {
     private string dbName = "Impulse_AWM";
     private string sqlInstance = "Live Online";
+    private DateTime currentTime = DateTime.Now;
+    private System.Timers.Timer? _clockTimer;
 
     protected override void OnInitialized()
     {
+        _clockTimer = new System.Timers.Timer(1000);
+        _clockTimer.Elapsed += OnClockTick;
+        _clockTimer.AutoReset = true;
+        _clockTimer.Start();
+
         try
         {
             var connStr = Configuration.GetConnectionString("DefaultConnection");
@@ -271,7 +279,7 @@
 
     private string GetGreeting()
     {
-        var hour = DateTime.Now.Hour;
+        var hour = currentTime.Hour;
         if (hour < 12)
         {
             return "Good morning";
@@ -283,6 +291,23 @@
         else
         {
             return "Good evening";
+        }
+    }
+
+    private void OnClockTick(object? sender, System.Timers.ElapsedEventArgs e)
+    {
+        currentTime = DateTime.Now;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        if (_clockTimer != null)
+        {
+            _clockTimer.Elapsed -= OnClockTick;
+            _clockTimer.Stop();
+            _clockTimer.Dispose();
+            _clockTimer = null;
         }
     }
 

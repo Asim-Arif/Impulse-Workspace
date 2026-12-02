@@ -9511,7 +9511,6 @@ CatID,TabRcvd.MasterPONo,MasterRecieptID,MainIssuanceEntryID,LotClearDT
 ,FCustomerOrders.InternalRefNo
 FROM VendIssued
 LEFT OUTER JOIN VendIssdDetail TabIssd ON VendIssued.EntryID=TabIssd.RefID
-LEFT OUTER JOIN VendAssItems ON VendIssued.VendID=VendAssItems.VendID AND VendIssued.ProcessID=VendAssItems.ProcessID AND TabIssd.ItemCode=VendAssItems.ItemID
 LEFT OUTER JOIN (SELECT VVendRcvdDetail.EntryID,Issuance_RefID,Issue_RefID,OrderNo,0 AS Not_Available_For_Billing
 					--,CASE WHEN ReqAuth=0 THEN RcvdQty ELSE 0 END +ISNULL(SplitQtyForRcvdQty,0) AS RcvdQty
 					,CASE WHEN ReqAuth=0 THEN RcvdQty ELSE 0 END AS RcvdQty
@@ -9560,6 +9559,19 @@ INNER JOIN Accounts ON Makers.AccNo=Accounts.AccNo
 INNER JOIN Processes ON TabRcvd.ProcessID=Processes.ProcessID
 INNER JOIN #Processes ON #Processes.ProcessID=TabRcvd.ProcessID
 INNER JOIN FCustomerOrders ON TabIssd.OrderNo=FCustomerOrders.OrderNo
+OUTER APPLY (
+    SELECT TOP 1 vai.Rate
+    FROM VendAssItems vai
+    WHERE vai.VendID = VendIssued.VendID
+      AND vai.ProcessID = VendIssued.ProcessID
+      AND vai.ItemID = TabIssd.ItemCode
+    ORDER BY
+        CASE
+            WHEN vai.CustCode = FCustomerOrders.CustCode THEN 0
+            WHEN ISNULL(vai.CustCode, '') = '' THEN 1
+            ELSE 2
+        END
+) VendAssItems
 LEFT JOIN (SELECT LotNo,MAX(Description) AS Lot_Current_Process FROM VRunningLots_Simple GROUP BY LotNo) TRunningLots ON TabRcvd.LotNo=TRunningLots.LotNo
 WHERE (VendIssued.VendID=@MakerID OR @MakerID=0) AND Issue_RefID IS NOT NULL
 AND TabRcvd.EntryID NOT IN(SELECT VRD_RefID FROM MakerPostedBillsDetail_Receivings)
@@ -10598,7 +10610,6 @@ CatID,TabRcvd.MasterPONo,MasterRecieptID,MainIssuanceEntryID,LotClearDT
 ,FCustomerOrders.InternalRefNo
 FROM VendIssued
 LEFT OUTER JOIN VendIssdDetail TabIssd ON VendIssued.EntryID=TabIssd.RefID
-LEFT OUTER JOIN VendAssItems ON VendIssued.VendID=VendAssItems.VendID AND VendIssued.ProcessID=VendAssItems.ProcessID AND TabIssd.ItemCode=VendAssItems.ItemID
 LEFT OUTER JOIN (SELECT VVendRcvdDetail.EntryID,Issuance_RefID,VVendRcvdDetail.Issue_RefID,VVendRcvdDetail.OrderNo,ISNULL(VRD_Base.Not_Available_For_Billing, 0) AS Not_Available_For_Billing
 					--,CASE WHEN VVendRcvdDetail.ReqAuth=0 THEN VVendRcvdDetail.RcvdQty ELSE 0 END +ISNULL(SplitQtyForRcvdQty,0) AS RcvdQty
 					,CASE WHEN VVendRcvdDetail.ReqAuth=0 THEN VVendRcvdDetail.RcvdQty ELSE 0 END AS RcvdQty
@@ -10664,6 +10675,19 @@ INNER JOIN Accounts ON Makers.AccNo=Accounts.AccNo
 INNER JOIN Processes ON TabRcvd.ProcessID=Processes.ProcessID
 INNER JOIN #Processes ON #Processes.ProcessID=TabRcvd.ProcessID
 INNER JOIN FCustomerOrders ON TabIssd.OrderNo=FCustomerOrders.OrderNo
+OUTER APPLY (
+    SELECT TOP 1 vai.Rate
+    FROM VendAssItems vai
+    WHERE vai.VendID = VendIssued.VendID
+      AND vai.ProcessID = VendIssued.ProcessID
+      AND vai.ItemID = TabIssd.ItemCode
+    ORDER BY
+        CASE
+            WHEN vai.CustCode = FCustomerOrders.CustCode THEN 0
+            WHEN ISNULL(vai.CustCode, '') = '' THEN 1
+            ELSE 2
+        END
+) VendAssItems
 LEFT JOIN (SELECT LotNo,MAX(Description) AS Lot_Current_Process FROM VRunningLots_Simple GROUP BY LotNo) TRunningLots ON TabRcvd.LotNo=TRunningLots.LotNo
 WHERE (VendIssued.VendID=@MakerID OR @MakerID=0) AND Issue_RefID IS NOT NULL
 AND TabRcvd.EntryID NOT IN(SELECT VRD_RefID FROM MakerPostedBillsDetail_Receivings WHERE VRD_RefID IS NOT NULL)
@@ -10875,4 +10899,15 @@ LEFT OUTER JOIN (
     INNER JOIN dbo.VenderPostedBills vpb ON vpb.EntryID = vsd.VPB_RefID
     GROUP BY vpb.AccNo
 ) T3 ON vm.AccNo = T3.AccNo;
+GO
+
+-- =============================================================================
+-- PPC Order Planning: Optional Start Date Cutoff (GeneralData)
+-- Blank ('') = show all authorized orders; set e.g. '2026-12-02' per client.
+-- =============================================================================
+IF NOT EXISTS (SELECT 1 FROM dbo.GeneralData WHERE DataName = 'PPC_OrderPlanning_StartDate')
+BEGIN
+    INSERT INTO dbo.GeneralData (DataName, DataValue)
+    VALUES ('PPC_OrderPlanning_StartDate', '');
+END
 GO

@@ -1,2912 +1,2915 @@
 -- =============================================================================
--- Auto-generated Idempotent Schema Synchronization Script
--- Source Schema: Impulse_AWM_Web_Metro  ->  Target Schema: Impulse_AWM (Database-Independent)
--- Generated At: 2026-11-17 21:26:15
+-- SYNC SCRIPT: Impulse_AWM_Web_Metro -> Impulse_AWM (Metro Client)
+-- Generated: 2026-12-01 22:35:21
+-- Safe, additive, 100% idempotent. Run against target database [Impulse_AWM].
 -- =============================================================================
 SET NOCOUNT ON;
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
 GO
 
 -- =============================================================================
--- PHASE 1: USER-DEFINED TABLE TYPES
+-- SECTION 1: CREATE MISSING TABLES
 -- =============================================================================
-IF NOT EXISTS (SELECT 1 FROM sys.table_types tt JOIN sys.schemas s ON tt.schema_id = s.schema_id WHERE s.name = N'dbo' AND tt.name = N'Vouchers_TT')
-BEGIN
-    CREATE TYPE [dbo].[Vouchers_TT] AS TABLE (
-        [SNo] [float] NULL,
-        [VDate] [datetime] NULL,
-        [VchrNo] [varchar](50) NOT NULL,
-        [Accno] [nvarchar](255) NOT NULL,
-        [Description] [varchar](8000) NULL,
-        [Debit] [float] NULL,
-        [Credit] [float] NULL,
-        [balance] [float] NULL,
-        [DpstSlip] [varchar](50) NULL,
-        [CSNo] [bigint] NULL
-    );
-END
-GO
-
--- =============================================================================
--- PHASE 2: NEW TABLES
--- =============================================================================
-IF OBJECT_ID(N'[dbo].[`]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[`] (
-        [Dimension1] [float] NULL,
-        [Dimension2] [float] NULL,
-        [Dimension3] [float] NULL
-    );
-END
-GO
 IF OBJECT_ID(N'[dbo].[AnnouncementAcknowledgments]', N'U') IS NULL
 BEGIN
     CREATE TABLE [dbo].[AnnouncementAcknowledgments] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [AnnouncementId] [int] NOT NULL,
-        [UserId] [nvarchar](100) NOT NULL,
-        [AcknowledgedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__Announcem__Ackno__328EB900] DEFAULT (getutcdate()),
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [AnnouncementId] INT NOT NULL,
+        [UserId] NVARCHAR(100) NOT NULL,
+        [AcknowledgedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
         CONSTRAINT [PK__Announce__3214EC07B5766424] PRIMARY KEY CLUSTERED ([Id] ASC)
     );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[AnnouncementAcknowledgments]') AND name = N'IX_AnnouncementAcknowledgments_Announcement_User')
-BEGIN
-    CREATE UNIQUE NONCLUSTERED INDEX [IX_AnnouncementAcknowledgments_Announcement_User] ON [dbo].[AnnouncementAcknowledgments] ([AnnouncementId] ASC, [UserId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[AnnouncementAttachments]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[AnnouncementAttachments] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [AnnouncementId] [int] NOT NULL,
-        [FileName] [nvarchar](MAX) NOT NULL,
-        [FilePath] [nvarchar](MAX) NOT NULL,
-        [FileSize] [bigint] NOT NULL,
-        [ContentType] [nvarchar](MAX) NULL,
-        [UploadedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__Announcem__Uploa__2EBE281C] DEFAULT (getutcdate()),
-        CONSTRAINT [PK__Announce__3214EC07CB8CFD41] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[AnnouncementAttachments]') AND name = N'IX_AnnouncementAttachments_AnnouncementId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_AnnouncementAttachments_AnnouncementId] ON [dbo].[AnnouncementAttachments] ([AnnouncementId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[Announcements]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[Announcements] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [Title] [nvarchar](400) NOT NULL,
-        [Content] [nvarchar](MAX) NOT NULL,
-        [Priority] [int] NOT NULL CONSTRAINT [DF__Announcem__Prior__28112A8D] DEFAULT ((0)),
-        [CreatedBy] [nvarchar](100) NOT NULL,
-        [DepartmentId] [varchar](50) NULL,
-        [IsPinned] [bit] NOT NULL CONSTRAINT [DF__Announcem__IsPin__29054EC6] DEFAULT ((0)),
-        [IsActive] [bit] NOT NULL CONSTRAINT [DF__Announcem__IsAct__29F972FF] DEFAULT ((1)),
-        [IsAcknowledged] [bit] NOT NULL CONSTRAINT [DF__Announcem__IsAck__2AED9738] DEFAULT ((0)),
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__Announcem__Creat__2BE1BB71] DEFAULT (getutcdate()),
-        [UpdatedAt] [datetime2](7) NULL,
-        [ExpiresAt] [datetime2](7) NULL,
-        CONSTRAINT [PK__Announce__3214EC071C9E4A96] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[Announcements]') AND name = N'IX_Announcements_CreatedAt')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_Announcements_CreatedAt] ON [dbo].[Announcements] ([CreatedAt] DESC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[Announcements]') AND name = N'IX_Announcements_CreatedBy')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_Announcements_CreatedBy] ON [dbo].[Announcements] ([CreatedBy] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[Announcements]') AND name = N'IX_Announcements_DepartmentId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_Announcements_DepartmentId] ON [dbo].[Announcements] ([DepartmentId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[AppNotifications]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[AppNotifications] (
-        [Id] [nvarchar](50) NOT NULL,
-        [Category] [int] NOT NULL CONSTRAINT [DF__AppNotifi__Categ__24FFB3B8] DEFAULT ((5)),
-        [Title] [nvarchar](250) NOT NULL,
-        [Message] [nvarchar](MAX) NOT NULL,
-        [SenderName] [nvarchar](100) NULL,
-        [TargetUserId] [nvarchar](100) NULL,
-        [ActionUrl] [nvarchar](500) NOT NULL CONSTRAINT [DF__AppNotifi__Actio__25F3D7F1] DEFAULT ('/'),
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__AppNotifi__Creat__26E7FC2A] DEFAULT (getutcdate()),
-        [IsRead] [bit] NOT NULL CONSTRAINT [DF__AppNotifi__IsRea__27DC2063] DEFAULT ((0)),
-        [IsReadReceipt] [bit] NOT NULL CONSTRAINT [DF__AppNotifi__IsRea__28D0449C] DEFAULT ((0)),
-        CONSTRAINT [PK__AppNotif__3214EC07F94A087F] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[AppNotifications]') AND name = N'IX_AppNotifications_TargetUser_IsRead')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_AppNotifications_TargetUser_IsRead] ON [dbo].[AppNotifications] ([TargetUserId] ASC, [IsRead] ASC, [CreatedAt] DESC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[ApprovalDelegations]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[ApprovalDelegations] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [DelegatorId] [nvarchar](100) NOT NULL,
-        [DelegateeId] [nvarchar](100) NOT NULL,
-        [StartDate] [datetime2](7) NOT NULL,
-        [EndDate] [datetime2](7) NOT NULL,
-        [IsActive] [bit] NOT NULL CONSTRAINT [DF__ApprovalD__IsAct__7921317A] DEFAULT ((1)),
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__ApprovalD__Creat__7A1555B3] DEFAULT (getutcdate()),
-        CONSTRAINT [PK__Approval__3214EC07E3B2B4FC] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[ApprovalDelegations]') AND name = N'IX_ApprovalDelegations_DelegateeId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_ApprovalDelegations_DelegateeId] ON [dbo].[ApprovalDelegations] ([DelegateeId] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[ApprovalDelegations]') AND name = N'IX_ApprovalDelegations_DelegatorId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_ApprovalDelegations_DelegatorId] ON [dbo].[ApprovalDelegations] ([DelegatorId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[ApprovalRequestAttachments]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[ApprovalRequestAttachments] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [ApprovalRequestId] [int] NOT NULL,
-        [FileName] [nvarchar](MAX) NOT NULL,
-        [FilePath] [nvarchar](MAX) NOT NULL,
-        [FileSize] [bigint] NOT NULL,
-        [ContentType] [nvarchar](MAX) NULL,
-        [UploadedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__ApprovalR__Uploa__71800FB2] DEFAULT (getutcdate()),
-        CONSTRAINT [PK__Approval__3214EC07A42762C5] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[ApprovalRequestAttachments]') AND name = N'IX_ApprovalRequestAttachments_ApprovalRequestId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_ApprovalRequestAttachments_ApprovalRequestId] ON [dbo].[ApprovalRequestAttachments] ([ApprovalRequestId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[ApprovalRequestHistories]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[ApprovalRequestHistories] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [ApprovalRequestId] [int] NOT NULL,
-        [StepOrder] [int] NOT NULL,
-        [ActionTaken] [int] NOT NULL,
-        [ActionById] [nvarchar](100) NOT NULL,
-        [ActionDate] [datetime2](7) NOT NULL CONSTRAINT [DF__ApprovalR__Actio__7550A096] DEFAULT (getutcdate()),
-        [Comments] [nvarchar](MAX) NULL,
-        CONSTRAINT [PK__Approval__3214EC07F6BA9FE3] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[ApprovalRequestHistories]') AND name = N'IX_ApprovalRequestHistories_ApprovalRequestId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_ApprovalRequestHistories_ApprovalRequestId] ON [dbo].[ApprovalRequestHistories] ([ApprovalRequestId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[ApprovalRequests]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[ApprovalRequests] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [RequestNumber] [nvarchar](100) NOT NULL,
-        [Title] [nvarchar](MAX) NOT NULL,
-        [Description] [nvarchar](MAX) NULL,
-        [WorkflowTemplateId] [int] NOT NULL,
-        [RequesterId] [nvarchar](100) NOT NULL,
-        [DepartmentId] [varchar](50) NULL,
-        [Priority] [int] NOT NULL CONSTRAINT [DF__ApprovalR__Prior__6AD31223] DEFAULT ((1)),
-        [Status] [int] NOT NULL CONSTRAINT [DF__ApprovalR__Statu__6BC7365C] DEFAULT ((0)),
-        [RequestedDate] [datetime2](7) NOT NULL CONSTRAINT [DF__ApprovalR__Reque__6CBB5A95] DEFAULT (getutcdate()),
-        [EffectiveDate] [datetime2](7) NULL,
-        [Amount] [decimal](18, 2) NULL,
-        [CostCenter] [nvarchar](MAX) NULL,
-        [Project] [nvarchar](MAX) NULL,
-        [CurrentStepOrder] [int] NOT NULL CONSTRAINT [DF__ApprovalR__Curre__6DAF7ECE] DEFAULT ((1)),
-        CONSTRAINT [PK__Approval__3214EC07F72624C1] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[ApprovalRequests]') AND name = N'IX_ApprovalRequests_DepartmentId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_ApprovalRequests_DepartmentId] ON [dbo].[ApprovalRequests] ([DepartmentId] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[ApprovalRequests]') AND name = N'IX_ApprovalRequests_RequesterId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_ApprovalRequests_RequesterId] ON [dbo].[ApprovalRequests] ([RequesterId] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[ApprovalRequests]') AND name = N'IX_ApprovalRequests_WorkflowTemplateId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_ApprovalRequests_WorkflowTemplateId] ON [dbo].[ApprovalRequests] ([WorkflowTemplateId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[BudgetingAccounts]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[BudgetingAccounts] (
-        [AccNo] [nvarchar](255) NOT NULL,
-        [AccTitle] [nvarchar](255) NULL,
-        [SubAccOf] [nvarchar](50) NULL,
-        [Type] [nvarchar](50) NULL,
-        [opendate] [nvarchar](50) NULL,
-        [openbal] [money] NULL,
-        [Balance] [money] NULL,
-        [Parent] [bit] NULL CONSTRAINT [DF__Budgeting__Paren__79763735] DEFAULT ((0)),
-        [Active] [bit] NULL CONSTRAINT [DF__Budgeting__Activ__7A6A5B6E] DEFAULT ((0)),
-        [CreateDT] [datetime] NULL CONSTRAINT [DF__Budgeting__Creat__7B5E7FA7] DEFAULT (getdate()),
-        [UserName] [varchar](50) NULL,
-        [ComputerName] [varchar](50) NULL,
-        [Revision] [real] NULL,
-        CONSTRAINT [PK_BudgetingAccounts] PRIMARY KEY CLUSTERED ([AccNo] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[ChannelMembers]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[ChannelMembers] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [ChannelId] [int] NOT NULL,
-        [UserId] [nvarchar](100) NOT NULL,
-        [IsAdmin] [bit] NOT NULL CONSTRAINT [DF__ChannelMe__IsAdm__16E69E8B] DEFAULT ((0)),
-        [JoinedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__ChannelMe__Joine__17DAC2C4] DEFAULT (getutcdate()),
-        CONSTRAINT [PK__ChannelM__3214EC07A549B85D] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[ChannelMembers]') AND name = N'IX_ChannelMembers_ChannelId_UserId')
-BEGIN
-    CREATE UNIQUE NONCLUSTERED INDEX [IX_ChannelMembers_ChannelId_UserId] ON [dbo].[ChannelMembers] ([ChannelId] ASC, [UserId] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[ChannelMembers]') AND name = N'IX_ChannelMembers_UserId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_ChannelMembers_UserId] ON [dbo].[ChannelMembers] ([UserId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[Channels]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[Channels] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [Name] [nvarchar](200) NOT NULL,
-        [Description] [nvarchar](1000) NULL,
-        [DepartmentId] [varchar](50) NULL,
-        [IsPrivate] [bit] NOT NULL CONSTRAINT [DF__Channels__IsPriv__1221E96E] DEFAULT ((0)),
-        [IsActive] [bit] NOT NULL CONSTRAINT [DF__Channels__IsActi__13160DA7] DEFAULT ((1)),
-        [CreatedBy] [nvarchar](100) NOT NULL,
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__Channels__Create__140A31E0] DEFAULT (getutcdate()),
-        CONSTRAINT [PK__Channels__3214EC070613CF0B] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[Channels]') AND name = N'IX_Channels_CreatedBy')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_Channels_CreatedBy] ON [dbo].[Channels] ([CreatedBy] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[Channels]') AND name = N'IX_Channels_DepartmentId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_Channels_DepartmentId] ON [dbo].[Channels] ([DepartmentId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[ChequePrintHistory]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[ChequePrintHistory] (
-        [Sno] [bigint] NULL,
-        [Payee] [varchar](500) NULL,
-        [PrintDT] [datetime] NULL,
-        [Designation] [varchar](255) NULL,
-        [Company] [varchar](255) NULL,
-        [EntryDT] [datetime] NULL CONSTRAINT [DF_ChequePrintHistory_EntryDT] DEFAULT (getdate()),
-        [UserName] [varchar](50) NULL,
-        [MachineName] [varchar](50) NULL,
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        CONSTRAINT [PK__ChequePr__F57BD2D74EC42028] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[Courier_Issuance]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[Courier_Issuance] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [DT] [datetime] NULL,
-        [TrackingNo] [varchar](50) NULL,
-        [Description] [varchar](255) NULL,
-        [VendorName] [varchar](50) NULL,
-        [VendorAddress] [varchar](255) NULL,
-        [IssuedBy] [varchar](50) NULL,
-        [ConcernedPerson] [varchar](50) NULL,
-        [ReceivedBy] [varchar](50) NULL,
-        [Self] [bit] NULL CONSTRAINT [DF_Courier_Issuance_Self] DEFAULT ((1)),
-        [Paid] [bit] NULL CONSTRAINT [DF_Courier_Issuance_Paid] DEFAULT ((0)),
-        [VendID] [varchar](50) NULL,
-        [Weight] [varchar](50) NULL,
-        [Dimension] [varchar](50) NULL,
-        [CourierStatus] [bit] NULL CONSTRAINT [DF_Courier_Issuance_CourierStatus] DEFAULT ((0)),
-        [MachineName] [varchar](50) NULL,
-        [UserName] [varchar](50) NULL,
-        [Parcel_Qty] [real] NULL,
-        [Vehicle_No] [varchar](50) NULL,
-        CONSTRAINT [PK_Courier_Issuance] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[EmailTemplates]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[EmailTemplates] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [TemplateCode] [nvarchar](50) NOT NULL,
-        [Name] [nvarchar](150) NOT NULL,
-        [Category] [nvarchar](50) NOT NULL CONSTRAINT [DF__EmailTemp__Categ__3906AC65] DEFAULT ('QuotationFollowUp'),
-        [SubjectTemplate] [nvarchar](255) NOT NULL,
-        [BodyTemplate] [nvarchar](MAX) NOT NULL,
-        [AvailablePlaceholders] [nvarchar](500) NULL,
-        [IsActive] [bit] NOT NULL CONSTRAINT [DF__EmailTemp__IsAct__39FAD09E] DEFAULT ((1)),
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__EmailTemp__Creat__3AEEF4D7] DEFAULT (getutcdate()),
-        CONSTRAINT [PK_EmailTemplates] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[EmpGatePass]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[EmpGatePass] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [EmpID] [varchar](50) NULL,
-        [DT] [datetime] NULL,
-        [TimeOut] [char](5) NULL,
-        [TimeIn] [char](5) NULL,
-        [EmpID_Recommendation] [varchar](50) NULL,
-        [EmpID_Approval] [varchar](50) NULL,
-        [Purpose] [varchar](1000) NULL,
-        [GPType] [tinyint] NULL,
-        [TimeTotal] [char](5) NULL,
-        [UserName] [varchar](50) NULL,
-        [MachineName] [varchar](50) NULL,
-        [DTEntry] [datetime] NULL CONSTRAINT [DF__EmpGatePa__DTEnt__2184288F] DEFAULT (getdate()),
-        [EmpTimes_RefID] [int] NULL,
-        [HP_TimeOut] [char](5) NULL,
-        [HP_TimeIn] [char](5) NULL,
-        [EmpTimes_In_RefID] [int] NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[EmpGatePass_ApprovalAuthorities]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[EmpGatePass_ApprovalAuthorities] (
-        [EmpID] [varchar](50) NOT NULL,
-        CONSTRAINT [PK_EmpGatePass_ApprovalAuthorities] PRIMARY KEY CLUSTERED ([EmpID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[EntityAttachments]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[EntityAttachments] (
-        [Id] [bigint] IDENTITY(1, 1) NOT NULL,
-        [EntityType] [varchar](50) NOT NULL,
-        [EntityId] [varchar](100) NOT NULL,
-        [EntitySecondaryId] [varchar](100) NULL,
-        [OriginalFileName] [nvarchar](500) NOT NULL,
-        [StoredFileName] [nvarchar](500) NOT NULL,
-        [FilePath] [nvarchar](1000) NOT NULL,
-        [FileSize] [bigint] NOT NULL CONSTRAINT [DF__EntityAtt__FileS__1276EF29] DEFAULT ((0)),
-        [FileExtension] [varchar](20) NOT NULL,
-        [ContentType] [varchar](150) NULL,
-        [Remarks] [nvarchar](500) NULL,
-        [UploadedBy] [nvarchar](100) NOT NULL,
-        [UploadedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__EntityAtt__Uploa__136B1362] DEFAULT (getdate()),
-        [IsDeleted] [bit] NOT NULL CONSTRAINT [DF__EntityAtt__IsDel__145F379B] DEFAULT ((0)),
-        [DeletedBy] [nvarchar](100) NULL,
-        [DeletedAt] [datetime2](7) NULL,
-        CONSTRAINT [PK__EntityAt__3214EC07C3B1679F] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[EntityAttachments]') AND name = N'IX_EntityAttachments_Lookup')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_EntityAttachments_Lookup] ON [dbo].[EntityAttachments] ([EntityType] ASC, [EntityId] ASC, [EntitySecondaryId] ASC, [IsDeleted] ASC) INCLUDE ([OriginalFileName], [FileSize], [FileExtension], [UploadedAt], [UploadedBy]);
-END
-GO
-IF OBJECT_ID(N'[dbo].[EntityNotes]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[EntityNotes] (
-        [Id] [bigint] IDENTITY(1, 1) NOT NULL,
-        [EntityType] [varchar](50) NOT NULL,
-        [EntityId] [varchar](100) NOT NULL,
-        [EntitySecondaryId] [varchar](100) NULL,
-        [NoteText] [nvarchar](MAX) NOT NULL CONSTRAINT [DF__EntityNot__NoteT__173BA446] DEFAULT (''),
-        [LastModifiedBy] [nvarchar](100) NOT NULL,
-        [LastModifiedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__EntityNot__LastM__182FC87F] DEFAULT (getdate()),
-        CONSTRAINT [PK__EntityNo__3214EC07A3BA6B28] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[EntityNotes]') AND name = N'IX_EntityNotes_Lookup')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_EntityNotes_Lookup] ON [dbo].[EntityNotes] ([EntityType] ASC, [EntityId] ASC, [EntitySecondaryId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[EnumValues]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[EnumValues] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [EnumName] [varchar](50) NOT NULL,
-        [EnumValue] [int] NOT NULL,
-        [EnumDescription] [varchar](50) NOT NULL,
-        CONSTRAINT [PK_EnumValues] PRIMARY KEY CLUSTERED ([EnumName] ASC, [EnumValue] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[FCO_Qualities]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[FCO_Qualities] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [Quality] [varchar](50) NOT NULL,
-        CONSTRAINT [PK_FCO_Qualities] PRIMARY KEY CLUSTERED ([Quality] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[FinancialBudgeting]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[FinancialBudgeting] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [FinancialYear] [varchar](50) NOT NULL,
-        [AccNo] [nvarchar](255) NOT NULL,
-        [Month_July] [bigint] NULL,
-        [Month_August] [bigint] NULL,
-        [Month_September] [bigint] NULL,
-        [Month_October] [bigint] NULL,
-        [Month_November] [bigint] NULL,
-        [Month_December] [bigint] NULL,
-        [Month_January] [bigint] NULL,
-        [Month_February] [bigint] NULL,
-        [Month_March] [bigint] NULL,
-        [Month_April] [bigint] NULL,
-        [Month_May] [bigint] NULL,
-        [Month_June] [bigint] NULL,
-        [Jul_Sep] [bigint] NULL,
-        [Jul_Sep_Revision] [bigint] NULL,
-        [Oct_Dec] [bigint] NULL,
-        [Oct_Dec_Revision] [bigint] NULL,
-        [Jan_Mar] [bigint] NULL,
-        [Jan_Mar_Revision] [bigint] NULL,
-        [Apr_Jun] [bigint] NULL,
-        [Apr_Jun_Revision] [bigint] NULL,
-        [Month_July_R] [bigint] NULL,
-        [Month_August_R] [bigint] NULL,
-        [Month_September_R] [bigint] NULL,
-        [Month_October_R] [bigint] NULL,
-        [Month_November_R] [bigint] NULL,
-        [Month_December_R] [bigint] NULL,
-        [Month_January_R] [bigint] NULL,
-        [Month_February_R] [bigint] NULL,
-        [Month_March_R] [bigint] NULL,
-        [Month_April_R] [bigint] NULL,
-        [Month_May_R] [bigint] NULL,
-        [Month_June_R] [bigint] NULL,
-        CONSTRAINT [PK_FinancialBudgeting] PRIMARY KEY CLUSTERED ([FinancialYear] ASC, [AccNo] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[FinancialBudgeting_Expenses]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[FinancialBudgeting_Expenses] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [FinancialYear] [varchar](50) NOT NULL,
-        [AccNo] [nvarchar](255) NOT NULL,
-        [Proposed] [bigint] NULL,
-        [Revised] [bigint] NULL,
-        CONSTRAINT [PK_FinancialBudgeting_Expenses] PRIMARY KEY CLUSTERED ([FinancialYear] ASC, [AccNo] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[FixedAssets_Adjustment]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[FixedAssets_Adjustment] (
-        [EntryID] [int] NOT NULL,
-        [AssetID] [varchar](50) NULL,
-        [DT] [datetime] NULL,
-        [Remarks] [varchar](500) NULL,
-        [Cost] [float] NULL,
-        [Adjustment] [float] NULL,
-        [Attachment_Type] [varchar](50) NULL,
-        [PDFAttachments] [varchar](255) NULL,
-        [UserName] [varchar](50) NULL,
-        [MachineName] [varchar](50) NULL,
-        [DTEntry] [datetime] NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[FixedAssets_Approval]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[FixedAssets_Approval] (
-        [EntryID] [int] NOT NULL,
-        [AssetID] [varchar](50) NULL,
-        [ForwardBy] [varchar](50) NULL,
-        [DTEntry] [datetime] NULL,
-        [MachineName] [varchar](50) NULL,
-        [ForwardTo] [varchar](50) NULL,
-        [DTEntry_Done] [datetime] NULL,
-        [MachineName_Done] [varchar](50) NULL,
-        [Remarks] [varchar](5000) NULL,
-        [Approval] [int] NULL,
-        [ForwardBy_Designation] [varchar](255) NULL,
-        [ForwardTo_Designation] [varchar](255) NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[FixedAssets_Depreciation_Detail]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[FixedAssets_Depreciation_Detail] (
-        [EntryID] [int] NOT NULL,
-        [FA_D_M_RefID] [int] NULL,
-        [AssetID] [varchar](50) NULL,
-        [Cost] [float] NULL,
-        [BookValue] [float] NULL,
-        [DisposedValue] [real] NULL,
-        [OpeningBalance] [float] NULL,
-        [AccountingYear] [float] NULL,
-        [AccumulatedBalance] [float] NULL,
-        [WrittenDownValue] [float] NULL,
-        [Rate] [real] NULL,
-        [Cost_Last] [real] NULL,
-        [DisposedValue_Last] [real] NULL,
-        [AcquisitionCost_Last] [real] NULL,
-        [Adjustment_Opening] [real] NULL,
-        [AdjustedValue] [real] NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[FixedAssets_Depreciation_Detail_Monthwise]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[FixedAssets_Depreciation_Detail_Monthwise] (
-        [EntryID] [int] NOT NULL,
-        [FA_D_M_RefID] [int] NULL,
-        [AssetID] [varchar](50) NULL,
-        [Cost] [real] NULL,
-        [BookValue] [real] NULL,
-        [DisposedValue] [real] NULL,
-        [OpeningBalance] [real] NULL,
-        [AccountingYear] [real] NULL,
-        [AccumulatedBalance] [real] NULL,
-        [WrittenDownValue] [real] NULL,
-        [Rate] [real] NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[FixedAssets_Depreciation_Main]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[FixedAssets_Depreciation_Main] (
-        [EntryID] [int] NOT NULL,
-        [DTFrom] [datetime] NULL,
-        [DTTo] [datetime] NULL,
-        [UserName] [varchar](50) NULL,
-        [MachineName] [varchar](50) NULL,
-        [DTEntry] [datetime] NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[FixedAssets_Depreciation_Main_Monthwise]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[FixedAssets_Depreciation_Main_Monthwise] (
-        [EntryID] [int] NOT NULL,
-        [DTFrom] [datetime] NULL,
-        [DTTo] [datetime] NULL,
-        [UserName] [varchar](50) NULL,
-        [MachineName] [varchar](50) NULL,
-        [DTEntry] [datetime] NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[FixedAssets_Disposals]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[FixedAssets_Disposals] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [AssetID] [varchar](50) NOT NULL,
-        [DisposalDate] [datetime] NOT NULL,
-        [DisposalType] [varchar](50) NULL,
-        [DisposalAmount] [decimal](18, 2) NOT NULL CONSTRAINT [DF__FixedAsse__Dispo__07C4568C] DEFAULT ((0)),
-        [Buyer] [varchar](255) NULL,
-        [Remarks] [varchar](MAX) NULL,
-        [UserName] [varchar](100) NULL,
-        [MachineName] [varchar](100) NULL,
-        [DTEntry] [datetime] NOT NULL CONSTRAINT [DF__FixedAsse__DTEnt__08B87AC5] DEFAULT (getdate()),
-        CONSTRAINT [PK_FixedAssets_Disposals] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[FixedAssets_Head_Changes]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[FixedAssets_Head_Changes] (
-        [EntryID] [int] NOT NULL,
-        [AssetID] [varchar](50) NULL,
-        [FA_M_RefID_Old] [int] NULL,
-        [FA_M_RefID_New] [int] NULL,
-        [Remarks] [varchar](255) NULL,
-        [UserName] [varchar](50) NULL,
-        [MachineName] [varchar](50) NULL,
-        [DTEntry] [datetime] NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[FixedAssets_Master_DepreciationRate]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[FixedAssets_Master_DepreciationRate] (
-        [EntryID] [int] NOT NULL,
-        [FA_M_RefID] [int] NULL,
-        [DTFrom] [datetime] NULL,
-        [DTTo] [datetime] NULL,
-        [PercentRate] [real] NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[FixedAssets_Master_Groups]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[FixedAssets_Master_Groups] (
-        [Group_Name] [varchar](255) NOT NULL,
-        [FA_M_RefID] [int] NOT NULL,
-        [Group_Name_Main] [varchar](50) NOT NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[ForeignCustomers_InvoiceTo]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[ForeignCustomers_InvoiceTo] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [CustCode] [varchar](50) NULL,
-        [Country] [varchar](50) NULL,
-        [InvoiceTo] [varchar](1000) NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[GameScores]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[GameScores] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [UserId] [nvarchar](100) NOT NULL,
-        [GameName] [nvarchar](200) NOT NULL,
-        [Score] [int] NOT NULL,
-        [PlayedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__GameScore__Playe__039EBFED] DEFAULT (getutcdate()),
-        CONSTRAINT [PK__GameScor__3214EC07B3468C5C] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[GameScores]') AND name = N'IX_GameScores_UserId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_GameScores_UserId] ON [dbo].[GameScores] ([UserId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[GateConcernedContacts]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[GateConcernedContacts] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [EmpID] [varchar](50) NOT NULL,
-        [ContactName] [varchar](150) NULL,
-        [EmailAddress] [varchar](150) NULL,
-        [WhatsAppNo] [varchar](50) NULL,
-        [Active] [bit] NOT NULL CONSTRAINT [DF__GateConce__Activ__0E71541B] DEFAULT ((1)),
-        [LastUpdatedBy] [varchar](50) NULL,
-        [LastUpdatedAt] [datetime] NOT NULL CONSTRAINT [DF__GateConce__LastU__0F657854] DEFAULT (getdate()),
-        CONSTRAINT [PK_GateConcernedContacts] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[GateNotificationLog]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[GateNotificationLog] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [SourceModule] [varchar](50) NOT NULL,
-        [SourceEntryId] [int] NOT NULL,
-        [ChannelName] [varchar](20) NOT NULL,
-        [RecipientName] [varchar](150) NULL,
-        [RecipientAddress] [varchar](150) NULL,
-        [MessageBody] [varchar](MAX) NULL,
-        [DeliveryStatus] [varchar](30) NOT NULL CONSTRAINT [DF__GateNotif__Deliv__1241E4FF] DEFAULT ('Queued'),
-        [DeliveryResponse] [varchar](500) NULL,
-        [CreatedAt] [datetime] NOT NULL CONSTRAINT [DF__GateNotif__Creat__13360938] DEFAULT (getdate()),
-        [SentAt] [datetime] NULL,
-        [CreatedBy] [varchar](50) NULL,
-        CONSTRAINT [PK_GateNotificationLog] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[GatePass_Return]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[GatePass_Return] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [GatePassNo] [varchar](50) NULL,
-        [DT] [datetime] NULL,
-        [SenderName] [varchar](255) NULL,
-        [PersonName] [varchar](255) NULL,
-        [VehicleNo] [varchar](50) NULL,
-        [Description] [varchar](255) NULL,
-        [UserName] [varchar](50) NULL,
-        [MachineName] [varchar](50) NULL,
-        [DTEntry] [datetime] NULL CONSTRAINT [DF__GatePass___DTEnt__18EEE28E] DEFAULT (getdate()),
-        [Returnable] [bit] NULL CONSTRAINT [DF__GatePass___Retur__19E306C7] DEFAULT ((0)),
-        [IssdTo] [varchar](255) NULL,
-        [GatePassType] [varchar](50) NULL,
-        [ReturnDT] [datetime] NULL,
-        [DeptID_From] [varchar](50) NULL,
-        [DeptID_To] [varchar](50) NULL,
-        [ApprovedBy_Name] [varchar](50) NULL,
-        [ApprovedBy_Designation] [varchar](50) NULL,
-        [VendID] [int] NULL,
-        [VM_AccNo] [varchar](50) NULL,
-        CONSTRAINT [PK_GatePass_Return] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[GatePass_Return_Details]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[GatePass_Return_Details] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [MEGO_RefID] [int] NULL,
-        [Detail] [varchar](255) NULL,
-        [Unit] [varchar](50) NULL,
-        [Packing] [varchar](255) NULL,
-        [Qty] [int] NULL,
-        CONSTRAINT [PK_GatePass_Return_Details] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[GatePass_Return_Receiving]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[GatePass_Return_Receiving] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [UserName] [varchar](50) NULL,
-        [MachineName] [varchar](50) NULL,
-        [DTEntry] [datetime] NULL CONSTRAINT [DF__GatePass___DTEnt__1EA7BBE4] DEFAULT (getdate()),
-        [ME_GO_RefID] [int] NULL,
-        [RcvDT] [datetime] NULL,
-        CONSTRAINT [PK_GatePass_Return_Receiving] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[GatePass_Return_Receiving_Detail]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[GatePass_Return_Receiving_Detail] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [ME_GO_Rcv_RefID] [int] NULL,
-        [ME_GO_D_RefID] [int] NULL,
-        [QtyRcvd] [int] NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[GatePassTypes]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[GatePassTypes] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [GatePassType] [varchar](50) NOT NULL,
-        [Active] [bit] NOT NULL CONSTRAINT [DF__GatePassT__Activ__161275E3] DEFAULT ((1)),
-        CONSTRAINT [PK_GatePassTypes] PRIMARY KEY CLUSTERED ([GatePassType] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[Hub_Names]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[Hub_Names] (
-        [Hub_Name] [varchar](50) NOT NULL,
-        CONSTRAINT [PK_Hub_Names] PRIMARY KEY CLUSTERED ([Hub_Name] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[Items_Parts]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[Items_Parts] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [ItemID] [varchar](50) NOT NULL,
-        [ItemID_Part] [varchar](50) NOT NULL,
-        [Qty] [real] NULL,
-        [ProcessID] [int] NULL,
-        CONSTRAINT [PK_Items_Parts] PRIMARY KEY CLUSTERED ([ItemID] ASC, [ItemID_Part] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[License_Keys]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[License_Keys] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [LicenseKey] [varchar](4000) NULL,
-        [MachineName] [varchar](50) NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[MaterialInward]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[MaterialInward] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [PoNumber] [varchar](50) NULL,
-        [SupplierName] [varchar](150) NULL,
-        [VehicleEntryId] [int] NULL,
-        [VehicleNumber] [varchar](50) NULL,
-        [DriverName] [varchar](100) NULL,
-        [DeliveryChallanNo] [varchar](50) NULL,
-        [InvoiceNo] [varchar](50) NULL,
-        [Weighment] [decimal](18, 3) NULL,
-        [EntryTime] [datetime] NOT NULL CONSTRAINT [DF__MaterialI__Entry__2648DDAC] DEFAULT (getdate()),
-        [Status] [varchar](20) NOT NULL CONSTRAINT [DF__MaterialI__Statu__273D01E5] DEFAULT ('Open'),
-        [CreatedBy] [varchar](50) NULL,
-        [UpdatedBy] [varchar](50) NULL,
-        [CreatedAt] [datetime] NOT NULL CONSTRAINT [DF__MaterialI__Creat__2831261E] DEFAULT (getdate()),
-        [UpdatedAt] [datetime] NULL,
-        [Remarks] [varchar](255) NULL,
-        CONSTRAINT [PK_MaterialInward] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[MaterialInwardLines]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[MaterialInwardLines] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [MaterialInwardId] [int] NOT NULL,
-        [MaterialName] [varchar](150) NOT NULL,
-        [Quantity] [decimal](18, 3) NOT NULL CONSTRAINT [DF__MaterialI__Quant__2B0D92C9] DEFAULT ((0)),
-        [Uom] [varchar](25) NULL,
-        CONSTRAINT [PK_MaterialInwardLines] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[MaterialOutward]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[MaterialOutward] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [SalesOrderNo] [varchar](50) NULL,
-        [DeliveryOrderNo] [varchar](50) NULL,
-        [CustomerName] [varchar](150) NULL,
-        [VehicleEntryId] [int] NULL,
-        [VehicleNumber] [varchar](50) NULL,
-        [DriverName] [varchar](100) NULL,
-        [Weighment] [decimal](18, 3) NULL,
-        [EntryTime] [datetime] NOT NULL CONSTRAINT [DF__MaterialO__Entry__2DE9FF74] DEFAULT (getdate()),
-        [Status] [varchar](20) NOT NULL CONSTRAINT [DF__MaterialO__Statu__2EDE23AD] DEFAULT ('Dispatched'),
-        [CreatedBy] [varchar](50) NULL,
-        [UpdatedBy] [varchar](50) NULL,
-        [CreatedAt] [datetime] NOT NULL CONSTRAINT [DF__MaterialO__Creat__2FD247E6] DEFAULT (getdate()),
-        [UpdatedAt] [datetime] NULL,
-        [Remarks] [varchar](255) NULL,
-        CONSTRAINT [PK_MaterialOutward] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[MaterialOutwardLines]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[MaterialOutwardLines] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [MaterialOutwardId] [int] NOT NULL,
-        [MaterialName] [varchar](150) NOT NULL,
-        [Quantity] [decimal](18, 3) NOT NULL CONSTRAINT [DF__MaterialO__Quant__32AEB491] DEFAULT ((0)),
-        [Uom] [varchar](25) NULL,
-        CONSTRAINT [PK_MaterialOutwardLines] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[MeetingParticipants]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[MeetingParticipants] (
-        [MeetingId] [int] NOT NULL,
-        [UserId] [nvarchar](100) NOT NULL,
-        [HasAttended] [bit] NOT NULL CONSTRAINT [DF__MeetingPa__HasAt__4D42AF3C] DEFAULT ((0)),
-        CONSTRAINT [PK_MeetingParticipants] PRIMARY KEY CLUSTERED ([MeetingId] ASC, [UserId] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[Meetings]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[Meetings] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [Title] [nvarchar](400) NOT NULL,
-        [OrganizerId] [nvarchar](100) NOT NULL,
-        [MeetingUrl] [nvarchar](1000) NULL,
-        [ScheduledStartTime] [datetime2](7) NOT NULL,
-        [ScheduledEndTime] [datetime2](7) NULL,
-        [Status] [int] NOT NULL CONSTRAINT [DF__Meetings__Status__487DFA1F] DEFAULT ((0)),
-        [MeetingMinutes] [nvarchar](MAX) NULL,
-        [IsReminderSent] [bit] NOT NULL CONSTRAINT [DF__Meetings__IsRemi__49721E58] DEFAULT ((0)),
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__Meetings__Create__4A664291] DEFAULT (getutcdate()),
-        [VoiceNotePath] [nvarchar](500) NULL,
-        CONSTRAINT [PK__Meetings__3214EC077DD341EA] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[Meetings]') AND name = N'IX_Meetings_OrganizerId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_Meetings_OrganizerId] ON [dbo].[Meetings] ([OrganizerId] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[Meetings]') AND name = N'IX_Meetings_ScheduledStartTime')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_Meetings_ScheduledStartTime] ON [dbo].[Meetings] ([ScheduledStartTime] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[MessageAttachments]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[MessageAttachments] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [MessageId] [bigint] NOT NULL,
-        [FileName] [nvarchar](510) NOT NULL,
-        [FilePath] [nvarchar](1000) NOT NULL,
-        [FileSize] [bigint] NOT NULL CONSTRAINT [DF__MessageAt__FileS__234C7570] DEFAULT ((0)),
-        [ContentType] [nvarchar](200) NULL,
-        [UploadedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__MessageAt__Uploa__244099A9] DEFAULT (getutcdate()),
-        CONSTRAINT [PK__MessageA__3214EC078A3068C0] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[MessageAttachments]') AND name = N'IX_MessageAttachments_MessageId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_MessageAttachments_MessageId] ON [dbo].[MessageAttachments] ([MessageId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[Messages]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[Messages] (
-        [Id] [bigint] IDENTITY(1, 1) NOT NULL,
-        [ChannelId] [int] NULL,
-        [SenderId] [nvarchar](100) NOT NULL,
-        [ReceiverId] [nvarchar](100) NULL,
-        [Content] [nvarchar](MAX) NOT NULL,
-        [MessageType] [int] NOT NULL CONSTRAINT [DF__Messages__Messag__1BAB53A8] DEFAULT ((0)),
-        [IsRead] [bit] NOT NULL CONSTRAINT [DF__Messages__IsRead__1C9F77E1] DEFAULT ((0)),
-        [IsDeleted] [bit] NOT NULL CONSTRAINT [DF__Messages__IsDele__1D939C1A] DEFAULT ((0)),
-        [ParentMessageId] [bigint] NULL,
-        [SentAt] [datetime2](7) NOT NULL CONSTRAINT [DF__Messages__SentAt__1E87C053] DEFAULT (getutcdate()),
-        [EditedAt] [datetime2](7) NULL,
-        CONSTRAINT [PK__Messages__3214EC07CBD60510] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[Messages]') AND name = N'IX_Messages_ChannelId_SentAt')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_Messages_ChannelId_SentAt] ON [dbo].[Messages] ([ChannelId] ASC, [SentAt] DESC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[Messages]') AND name = N'IX_Messages_ParentMessageId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_Messages_ParentMessageId] ON [dbo].[Messages] ([ParentMessageId] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[Messages]') AND name = N'IX_Messages_Sender_Receiver')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_Messages_Sender_Receiver] ON [dbo].[Messages] ([SenderId] ASC, [ReceiverId] ASC, [SentAt] DESC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[MinuteApprovals]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[MinuteApprovals] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [Date] [datetime2](7) NOT NULL,
-        [No] [nvarchar](100) NOT NULL,
-        [Type] [nvarchar](100) NOT NULL,
-        [Subject] [nvarchar](MAX) NOT NULL,
-        [Points] [nvarchar](MAX) NOT NULL,
-        [ForwardToUserId] [nvarchar](100) NULL,
-        [Currency] [nvarchar](20) NULL,
-        [TotalAmount] [decimal](18, 2) NULL,
-        [AdvancePercentage] [decimal](5, 2) NULL,
-        [AdvanceAmount] [decimal](18, 2) NULL,
-        [IsUrgent] [bit] NOT NULL CONSTRAINT [DF__MinuteApp__IsUrg__54E3D104] DEFAULT ((0)),
-        [CloseByInitiator] [bit] NOT NULL CONSTRAINT [DF__MinuteApp__Close__55D7F53D] DEFAULT ((0)),
-        [CreatedByUserId] [nvarchar](100) NOT NULL,
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__MinuteApp__Creat__56CC1976] DEFAULT (getutcdate()),
-        [Status] [nvarchar](100) NOT NULL CONSTRAINT [DF__MinuteApp__Statu__57C03DAF] DEFAULT ('Pending'),
-        [SignaturePath] [nvarchar](MAX) NULL,
-        [PurchaseOrderValue] [decimal](18, 2) NULL,
-        [PurchaseAdvanceRecommend] [decimal](18, 2) NULL,
-        [PurchaseApprovedAmount] [decimal](18, 2) NULL,
-        [RequestedStockQty] [decimal](18, 2) NULL,
-        [CurrentStockQty] [decimal](18, 2) NULL,
-        [ApprovedStockQty] [decimal](18, 2) NULL,
-        [HRLeaveType] [nvarchar](510) NULL,
-        [FinancialType] [nvarchar](510) NULL,
-        [IsRead] [bit] NOT NULL CONSTRAINT [DF_MinuteApprovals_IsRead] DEFAULT ((0)),
-        [ReadAt] [datetime2](7) NULL,
-        CONSTRAINT [PK__MinuteAp__3214EC07779B52EC] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[MinuteApprovals]') AND name = N'IX_MinuteApprovals_CreatedByUserId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_MinuteApprovals_CreatedByUserId] ON [dbo].[MinuteApprovals] ([CreatedByUserId] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[MinuteApprovals]') AND name = N'IX_MinuteApprovals_Date')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_MinuteApprovals_Date] ON [dbo].[MinuteApprovals] ([Date] DESC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[MinuteApprovals]') AND name = N'IX_MinuteApprovals_ForwardToUserId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_MinuteApprovals_ForwardToUserId] ON [dbo].[MinuteApprovals] ([ForwardToUserId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[MinuteAttachments]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[MinuteAttachments] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [MinuteApprovalId] [int] NOT NULL,
-        [FileName] [nvarchar](510) NOT NULL,
-        [FilePath] [nvarchar](1000) NOT NULL,
-        [FileSize] [bigint] NOT NULL CONSTRAINT [DF__MinuteAtt__FileS__5A9CAA5A] DEFAULT ((0)),
-        [ContentType] [nvarchar](200) NULL,
-        [UploadedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__MinuteAtt__Uploa__5B90CE93] DEFAULT (getutcdate()),
-        CONSTRAINT [PK__MinuteAt__3214EC074513454C] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[MinuteAttachments]') AND name = N'IX_MinuteAttachments_MinuteApprovalId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_MinuteAttachments_MinuteApprovalId] ON [dbo].[MinuteAttachments] ([MinuteApprovalId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[MinuteTypes]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[MinuteTypes] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [Name] [nvarchar](200) NOT NULL,
-        [IsActive] [bit] NOT NULL CONSTRAINT [DF__MinuteTyp__IsAct__51134020] DEFAULT ((1)),
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__MinuteTyp__Creat__52076459] DEFAULT (getutcdate()),
-        CONSTRAINT [PK__MinuteTy__3214EC0716C983E0] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[MinuteWorkflowHistories]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[MinuteWorkflowHistories] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [MinuteApprovalId] [int] NOT NULL,
-        [UserId] [nvarchar](100) NOT NULL,
-        [ActionTaken] [nvarchar](100) NOT NULL,
-        [Remarks] [nvarchar](MAX) NULL,
-        [SignaturePath] [nvarchar](MAX) NULL,
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__MinuteWor__Creat__5F615F77] DEFAULT (getutcdate()),
-        CONSTRAINT [PK__MinuteWo__3214EC07064DC571] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[MinuteWorkflowHistories]') AND name = N'IX_MinuteWorkflowHistories_MinuteApprovalId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_MinuteWorkflowHistories_MinuteApprovalId] ON [dbo].[MinuteWorkflowHistories] ([MinuteApprovalId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[MiscEntries_GateInTemp]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[MiscEntries_GateInTemp] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [GatePassNo] [varchar](50) NULL,
-        [DT] [datetime] NULL,
-        [PersonName] [varchar](255) NULL,
-        [VehicleNo] [varchar](50) NULL,
-        [Description] [varchar](255) NULL,
-        [UserName] [varchar](50) NULL,
-        [MachineName] [varchar](50) NULL,
-        [DTEntry] [datetime] NULL CONSTRAINT [DF__MiscEntri__DTEnt__358B213C] DEFAULT (getdate()),
-        [EmpID] [varchar](50) NULL,
-        [GatePassType] [int] NULL CONSTRAINT [DF__MiscEntri__GateP__367F4575] DEFAULT ((0)),
-        [DeptID] [varchar](50) NULL,
-        [Approved_HOD] [bit] NULL CONSTRAINT [DF__MiscEntri__Appro__377369AE] DEFAULT ((0)),
-        [Approved] [bit] NULL CONSTRAINT [DF__MiscEntri__Appro__38678DE7] DEFAULT ((0)),
-        [Approved_Finance] [bit] NULL CONSTRAINT [DF__MiscEntri__Appro__395BB220] DEFAULT ((0)),
-        [GatePassType2] [int] NULL CONSTRAINT [DF__MiscEntri__GateP__3A4FD659] DEFAULT ((0)),
-        [VendID] [int] NULL,
-        [VendNameManual] [varchar](500) NULL,
-        [EmpNameManual] [varchar](50) NULL,
-        [GatePassTypeName] [varchar](50) NULL,
-        [VM_AccNo] [varchar](50) NULL,
-        CONSTRAINT [PK_MiscEntries_GateInTemp] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[MiscEntries_GateInTemp_Details]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[MiscEntries_GateInTemp_Details] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [MEGO_RefID] [int] NULL,
-        [Detail] [varchar](255) NULL,
-        [Unit] [varchar](50) NULL,
-        [Rate] [real] NULL,
-        [Qty] [real] NULL,
-        [ReturnType] [varchar](20) NULL,
-        [ReturnDT] [datetime] NULL,
-        [QtyRcvd] [real] NULL,
-        [RcvdDT] [datetime] NULL,
-        [RcvdBy] [varchar](50) NULL,
-        [RcvdRemarks] [varchar](255) NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[PPC_Order_Item_Hub_Schedules]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[PPC_Order_Item_Hub_Schedules] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [OrderNo] [varchar](50) NOT NULL,
-        [ItemID] [varchar](50) NOT NULL,
-        [Hub_Name] [varchar](50) NOT NULL,
-        [PlannedQty] [int] NOT NULL CONSTRAINT [DF__PPC_Order__Plann__7CBCB834] DEFAULT ((0)),
-        [StartDate] [datetime] NOT NULL,
-        [EndDate] [datetime] NOT NULL,
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__PPC_Order__Creat__7DB0DC6D] DEFAULT (getutcdate()),
-        [CreatedBy] [nvarchar](100) NOT NULL,
-        CONSTRAINT [PK__PPC_Orde__F57BD2D718232441] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[PPC_Order_Item_Planning]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[PPC_Order_Item_Planning] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [OrderNo] [varchar](100) NOT NULL,
-        [ItemID] [varchar](50) NOT NULL,
-        [OrderQty] [int] NOT NULL,
-        [StockQty] [int] NOT NULL CONSTRAINT [DF__PPC_Order__Stock__0369B5C3] DEFAULT ((0)),
-        [TotalPurchaseQty] [int] NOT NULL CONSTRAINT [DF__PPC_Order__Total__045DD9FC] DEFAULT ((0)),
-        [ProductionQty] [int] NOT NULL CONSTRAINT [DF__PPC_Order__Produ__0551FE35] DEFAULT ((0)),
-        [Remarks] [nvarchar](250) NULL,
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__PPC_Order__Creat__0646226E] DEFAULT (getutcdate()),
-        [CreatedBy] [nvarchar](100) NOT NULL,
-        [SFStockQty] [int] NOT NULL CONSTRAINT [DF_PPC_SFStockQty] DEFAULT ((0)),
-        [RejectedStockQty] [int] NOT NULL CONSTRAINT [DF_PPC_ItemPlan_RejectedStockQty] DEFAULT ((0)),
-        [RejectedSFQty] [int] NOT NULL CONSTRAINT [DF_PPC_ItemPlan_RejectedSFQty] DEFAULT ((0)),
-        CONSTRAINT [PK__PPC_Orde__F57BD2D728F1C969] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[PPC_Order_Item_Purchases]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[PPC_Order_Item_Purchases] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [OrderNo] [varchar](50) NOT NULL,
-        [ItemID] [varchar](50) NOT NULL,
-        [ProcessID] [int] NOT NULL,
-        [VendID] [int] NULL,
-        [PurchaseQty] [int] NOT NULL,
-        [PurchaseRate] [float] NULL CONSTRAINT [DF__PPC_Order__Purch__6F62BD16] DEFAULT ((0)),
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__PPC_Order__Creat__7056E14F] DEFAULT (getutcdate()),
-        [CreatedBy] [nvarchar](100) NOT NULL,
-        [VendIssued_RefID] [bigint] NULL,
-        [MasterPONo] [varchar](50) NULL,
-        [IssuedAt] [datetime2](7) NULL,
-        [IssuedBy] [nvarchar](100) NULL,
-        [ExcessQtyPercentage] [real] NOT NULL CONSTRAINT [DF__PPC_Order__Exces__7D7BD243] DEFAULT ((50)),
-        [Status] [varchar](30) NOT NULL CONSTRAINT [DF_PPC_ItemPurch_Status] DEFAULT ('Active'),
-        [OriginalPlannedQty] [int] NULL,
-        [ShortClosedQty] [int] NOT NULL CONSTRAINT [DF_PPC_ItemPurch_ShortClosedQty] DEFAULT ((0)),
-        [ExceptionNotes] [nvarchar](500) NULL,
-        [UpdatedAt] [datetime2](7) NULL,
-        [UpdatedBy] [nvarchar](100) NULL,
-        CONSTRAINT [PK__PPC_Orde__F57BD2D7DB56D5CD] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[PPC_Order_Item_SF_Allocations]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[PPC_Order_Item_SF_Allocations] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [OrderNo] [varchar](100) NOT NULL,
-        [ItemID] [varchar](50) NOT NULL,
-        [SOO_RefID] [int] NOT NULL,
-        [ProcessID] [int] NOT NULL,
-        [ProcessName] [nvarchar](100) NULL,
-        [LotNo] [varchar](100) NULL,
-        [BatchNo] [varchar](100) NULL,
-        [Shelf_RefID] [int] NULL,
-        [StoreLocation] [nvarchar](200) NULL,
-        [AllocatedQty] [int] NOT NULL,
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__PPC_Order__Creat__4BAF6C85] DEFAULT (getutcdate()),
-        [CreatedBy] [nvarchar](100) NULL,
-        CONSTRAINT [PK__PPC_Orde__F57BD2D7E090D1E6] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[PPC_Order_Item_SF_Allocations]') AND name = N'IX_PPC_SF_Alloc_Order_Item')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_PPC_SF_Alloc_Order_Item] ON [dbo].[PPC_Order_Item_SF_Allocations] ([OrderNo] ASC, [ItemID] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[PPC_Order_Planning_Exceptions]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[PPC_Order_Planning_Exceptions] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [OrderNo] [varchar](100) NOT NULL,
-        [ItemID] [varchar](50) NOT NULL,
-        [ExceptionType] [varchar](50) NOT NULL,
-        [AffectedQty] [int] NOT NULL CONSTRAINT [DF__PPC_Order__Affec__7758E499] DEFAULT ((0)),
-        [SourceRef] [varchar](100) NULL,
-        [Reason] [nvarchar](500) NOT NULL,
-        [CreatedBy] [nvarchar](100) NOT NULL,
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__PPC_Order__Creat__784D08D2] DEFAULT (getutcdate()),
-        CONSTRAINT [PK__PPC_Orde__F57BD2D7A12C86BE] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[PPC_Order_Planning_Exceptions]') AND name = N'IX_PPC_Exceptions_Order_Item')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_PPC_Exceptions_Order_Item] ON [dbo].[PPC_Order_Planning_Exceptions] ([OrderNo] ASC, [ItemID] ASC, [CreatedAt] DESC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[PPC_Order_Planning_Master]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[PPC_Order_Planning_Master] (
-        [OrderNo] [varchar](50) NOT NULL,
-        [PlannedBy] [nvarchar](100) NOT NULL,
-        [PlannedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__PPC_Order__Plann__760FBAA5] DEFAULT (getutcdate()),
-        [Status] [varchar](20) NOT NULL CONSTRAINT [DF__PPC_Order__Statu__7703DEDE] DEFAULT ('Planned'),
-        [Notes] [nvarchar](500) NULL,
-        CONSTRAINT [PK__PPC_Orde__C3907C74627ED538] PRIMARY KEY CLUSTERED ([OrderNo] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[PrintEmpAbsentList_Summary]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[PrintEmpAbsentList_Summary] (
-        [EmpID] [varchar](50) NULL,
-        [Total_Absents] [int] NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[Processes_Purchase]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[Processes_Purchase] (
-        [ProcessID] [int] NOT NULL,
-        CONSTRAINT [PK_Processes_Purchase] PRIMARY KEY CLUSTERED ([ProcessID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[ProcessGroup_Hub_Supervisors]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[ProcessGroup_Hub_Supervisors] (
-        [GroupID] [int] NOT NULL,
-        [Hub_Name] [varchar](50) NOT NULL,
-        [UserID] [int] NOT NULL,
-        [UserName] [nvarchar](100) NOT NULL,
-        [AssignedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__ProcessGr__Assig__13D527B6] DEFAULT (getdate()),
-        CONSTRAINT [PK_ProcessGroup_Hub_Supervisors] PRIMARY KEY CLUSTERED ([GroupID] ASC, [Hub_Name] ASC, [UserID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[ProductionDeletionRequests]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[ProductionDeletionRequests] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [RequestType] [varchar](50) NOT NULL,
-        [EntityRefID] [bigint] NOT NULL,
-        [LotNo] [varchar](50) NOT NULL,
-        [OrderNo] [varchar](50) NULL,
-        [ItemCode] [varchar](50) NULL,
-        [ItemName] [nvarchar](200) NULL,
-        [ProcessID] [int] NULL,
-        [ProcessName] [nvarchar](100) NULL,
-        [MakerID] [bigint] NULL,
-        [MakerName] [nvarchar](150) NULL,
-        [Qty] [numeric](18, 2) NOT NULL CONSTRAINT [DF__ProductionD__Qty__60DF9395] DEFAULT ((0)),
-        [RequestedBy] [varchar](50) NOT NULL,
-        [RequestedDT] [datetime] NOT NULL CONSTRAINT [DF__Productio__Reque__61D3B7CE] DEFAULT (getdate()),
-        [Reason] [nvarchar](500) NOT NULL,
-        [MachineName] [varchar](100) NULL,
-        [Status] [varchar](20) NOT NULL CONSTRAINT [DF__Productio__Statu__62C7DC07] DEFAULT ('Pending'),
-        [ReviewedBy] [varchar](50) NULL,
-        [ReviewedDT] [datetime] NULL,
-        [DirectorRemarks] [nvarchar](500) NULL,
-        [TaskId] [int] NULL,
-        CONSTRAINT [PK__Producti__3214EC077DAA6159] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[ProductionDeletionRequests]') AND name = N'IX_ProdDelReq_Active')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_ProdDelReq_Active] ON [dbo].[ProductionDeletionRequests] ([EntityRefID] ASC, [Status] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[ProductionDeletionRequests]') AND name = N'IX_ProdDelReq_LotNo')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_ProdDelReq_LotNo] ON [dbo].[ProductionDeletionRequests] ([LotNo] ASC, [Status] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[ProductionDeletionRequests]') AND name = N'IX_ProdDelReq_TypeStatus')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_ProdDelReq_TypeStatus] ON [dbo].[ProductionDeletionRequests] ([RequestType] ASC, [Status] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[PTC_Printing]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[PTC_Printing] (
-        [OrderNo] [varchar](50) NULL,
-        [ItemCode] [varchar](50) NULL,
-        [Qty] [int] NULL,
-        [CustCode] [varchar](50) NULL,
-        [Country] [varchar](50) NULL,
-        [DT] [datetime] NULL,
-        [ItemName] [varchar](255) NULL,
-        [ItemSize] [varchar](255) NULL,
-        [SizeUnit] [varchar](50) NULL,
-        [Type] [varchar](50) NULL,
-        [Packaging] [varchar](50) NULL,
-        [DeliveryDT] [datetime] NULL,
-        [SNo] [int] NULL,
-        [ProcessID] [int] NULL,
-        [Description] [varchar](255) NULL,
-        [RcvdQty] [int] NULL,
-        [LotNo] [varchar](50) NULL,
-        [VendID] [int] NULL,
-        [VenderName] [varchar](255) NULL,
-        [RcvDT] [datetime] NULL,
-        [IssDT] [datetime] NULL,
-        [MinProcessID] [int] NULL,
-        [Wastage] [int] NULL,
-        [PassQty] [int] NULL,
-        [EmpID] [varchar](50) NULL,
-        [Name] [varchar](255) NULL,
-        [ReWorkQty] [int] NULL,
-        [CompItemCode] [varchar](50) NULL,
-        [Code] [varchar](50) NULL,
-        [ProcessNameUrdu] [nvarchar](255) NULL,
-        [ItemNameUrdu] [nvarchar](255) NULL,
-        [RcvEmpName] [varchar](50) NULL,
-        [Rate] [real] NULL,
-        [MasterPONo] [varchar](50) NULL,
-        [SteelBatchNo] [varchar](50) NULL,
-        [ForgeBatchNo] [varchar](50) NULL,
-        [SFRemarks] [varchar](255) NULL,
-        [SplitQty] [int] NULL,
-        [SplitType] [tinyint] NULL,
-        [ToOrderNo] [varchar](50) NULL,
-        [ToLotNo] [varchar](50) NULL,
-        [FromOrderNo] [varchar](50) NULL,
-        [FromLotNo] [varchar](50) NULL,
-        [SplitQtyFrom] [int] NULL,
-        [FromItemCode] [varchar](50) NULL,
-        [ToItemCode] [varchar](50) NULL,
-        [RecieptID] [varchar](50) NULL,
-        [IssSFLotNo] [varchar](50) NULL,
-        [IssSFRemarks] [varchar](50) NULL,
-        [IssSFQty] [int] NULL,
-        [LotLastEntryID] [int] NULL,
-        [ShippedQty] [int] NULL,
-        [FromLotPolisher] [varchar](50) NULL,
-        [FromLotOriginator] [varchar](50) NULL,
-        [RcvTemperValue] [varchar](50) NULL,
-        [IssSpecialInstructions] [varchar](50) NULL,
-        [InternalRefNo] [varchar](50) NULL,
-        [PGReference] [varchar](50) NULL,
-        [ReceivedEntryID] [int] NULL,
-        [Employees] [varchar](255) NULL,
-        [Quality] [varchar](255) NULL,
-        [RepairLots] [varchar](255) NULL,
-        [LotTransferRemarks] [varchar](255) NULL,
-        [LotTransferRemarksFrom] [varchar](255) NULL,
-        [UserName] [varchar](50) NULL,
-        [MachineName] [varchar](50) NULL,
-        [Hub_Name] [varchar](50) NULL,
-        [VI_DT] [datetime] NULL,
-        [VID_Batch_No] [varchar](50) NULL,
-        [MasterPODT] [datetime] NULL,
-        [StoreName] [varchar](50) NULL,
-        [Location] [varchar](50) NULL,
-        [Lots_List_Batch_No] [varchar](50) NULL,
-        [Reference_LotNo] [varchar](50) NULL,
-        [Mill_Certificate_No] [varchar](50) NULL,
-        [Mill_Certificate_No_From_RM] [varchar](50) NULL,
-        [HRC_From] [int] NULL,
-        [HRC_To] [int] NULL,
-        [Lots_List_Forge_Batch_No] [varchar](50) NULL,
-        [FinQuality] [varchar](50) NULL,
-        [SpecialInstructions_FCC] [varchar](50) NULL,
-        [StampInstructions] [varchar](50) NULL,
-        [PackingInstructions] [varchar](50) NULL,
-        [MDMA] [varchar](50) NULL,
-        [SFDA_Listing_No] [varchar](50) NULL,
-        [MD_Group] [varchar](50) NULL,
-        [ItemPic] [image] NULL,
-        [FOI_Stamps] [varchar](50) NULL,
-        [SpecialInstruction] [varchar](50) NULL,
-        [BatchNo] [varchar](50) NULL,
-        [Maker_Second_Name] [varchar](50) NULL,
-        [Finishing] [varchar](50) NULL,
-        [ItemOrderNo] [varchar](50) NULL,
-        [DeliveryDate] [datetime] NULL,
-        [ItemRemarks] [varchar](50) NULL,
-        [VI_UserName] [varchar](50) NULL,
-        [VI_MachineName] [varchar](50) NULL,
-        [IssEmpID] [varchar](50) NULL,
-        [Iss_Emp_Name] [varchar](50) NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[RawMaterialIssuanceDetail_Hidden_From_Maker_Billing]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[RawMaterialIssuanceDetail_Hidden_From_Maker_Billing] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [RMID_RefID] [int] NOT NULL,
-        [UserName] [varchar](50) NULL,
-        [MachineName] [varchar](50) NULL,
-        [DTEntry] [datetime] NULL CONSTRAINT [DF__RawMateri__DTEnt__334DD30F] DEFAULT (getdate())
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[RemoteAccessRequests]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[RemoteAccessRequests] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [UserID] [int] NOT NULL,
-        [UserName] [varchar](50) NOT NULL,
-        [ClientIP] [varchar](50) NOT NULL,
-        [RequestDT] [datetime] NOT NULL CONSTRAINT [DF__RemoteAcc__Reque__6FB7C2D1] DEFAULT (getdate()),
-        [Reason] [nvarchar](255) NULL,
-        [Status] [varchar](20) NOT NULL CONSTRAINT [DF__RemoteAcc__Statu__70ABE70A] DEFAULT ('Pending'),
-        [DurationMinutes] [int] NULL,
-        [ExpiresAt] [datetime] NULL,
-        [ActionDT] [datetime] NULL,
-        [ActionByUserID] [int] NULL,
-        [ActionByUserName] [varchar](50) NULL,
-        [Remarks] [nvarchar](255) NULL,
-        CONSTRAINT [PK__RemoteAc__F57BD2D71F9CB8F2] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[RemoteAccessRequests]') AND name = N'IX_RemoteAccessRequests_Expires')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_RemoteAccessRequests_Expires] ON [dbo].[RemoteAccessRequests] ([Status] ASC, [ExpiresAt] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[RemoteAccessRequests]') AND name = N'IX_RemoteAccessRequests_User_Status')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_RemoteAccessRequests_User_Status] ON [dbo].[RemoteAccessRequests] ([UserID] ASC, [Status] ASC, [RequestDT] DESC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[RM_PO_Payment_Terms]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[RM_PO_Payment_Terms] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [PaymentTerms] [varchar](50) NOT NULL,
-        CONSTRAINT [PK_RM_PO_Payment_Terms] PRIMARY KEY CLUSTERED ([PaymentTerms] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[StickyNotes]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[StickyNotes] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [UserId] [nvarchar](100) NOT NULL,
-        [Content] [nvarchar](MAX) NOT NULL,
-        [Color] [nvarchar](100) NOT NULL CONSTRAINT [DF__StickyNot__Color__7CF1C25E] DEFAULT ('#fffa65'),
-        [XPos] [int] NOT NULL CONSTRAINT [DF__StickyNote__XPos__7DE5E697] DEFAULT ((100)),
-        [YPos] [int] NOT NULL CONSTRAINT [DF__StickyNote__YPos__7EDA0AD0] DEFAULT ((100)),
-        [ReminderTime] [datetime2](7) NULL,
-        [IsReminderSent] [bit] NOT NULL CONSTRAINT [DF__StickyNot__IsRem__7FCE2F09] DEFAULT ((0)),
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__StickyNot__Creat__00C25342] DEFAULT (getutcdate()),
-        CONSTRAINT [PK__StickyNo__3214EC078F3A9043] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[StickyNotes]') AND name = N'IX_StickyNotes_UserId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_StickyNotes_UserId] ON [dbo].[StickyNotes] ([UserId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[SystemFieldConfigurations]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[SystemFieldConfigurations] (
-        [SettingID] [int] IDENTITY(1, 1) NOT NULL,
-        [Module] [varchar](50) NOT NULL,
-        [FormKey] [varchar](50) NOT NULL,
-        [FieldKey] [varchar](50) NOT NULL,
-        [IsRequired] [bit] NOT NULL CONSTRAINT [DF__SystemFie__IsReq__58D45D79] DEFAULT ((1)),
-        [IsVisible] [bit] NOT NULL CONSTRAINT [DF__SystemFie__IsVis__59C881B2] DEFAULT ((1)),
-        [Description] [varchar](255) NULL,
-        CONSTRAINT [PK__SystemFi__54372AFD0EC556FD] PRIMARY KEY CLUSTERED ([SettingID] ASC),
-        CONSTRAINT [UQ_SystemFieldConfigurations] UNIQUE NONCLUSTERED ([Module] ASC, [FormKey] ASC, [FieldKey] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[Task_Assignees]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[Task_Assignees] (
-        [TaskID] [int] NOT NULL,
-        [UserID] [int] NOT NULL,
-        [UserName] [nvarchar](100) NOT NULL,
-        [AssignedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__Task_Assi__Assig__1D5E91F0] DEFAULT (getdate()),
-        CONSTRAINT [PK_Task_Assignees] PRIMARY KEY CLUSTERED ([TaskID] ASC, [UserID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[Task_Roles]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[Task_Roles] (
-        [TaskID] [int] NOT NULL,
-        [RoleName] [nvarchar](50) NOT NULL,
-        [AssignedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__Task_Role__Assig__198E010C] DEFAULT (getdate()),
-        CONSTRAINT [PK_Task_Roles] PRIMARY KEY CLUSTERED ([TaskID] ASC, [RoleName] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[TaskAttachments]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[TaskAttachments] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [TaskId] [int] NOT NULL,
-        [FileName] [nvarchar](510) NOT NULL,
-        [FilePath] [nvarchar](1000) NOT NULL,
-        [FileSize] [bigint] NOT NULL CONSTRAINT [DF__TaskAttac__FileS__3FE8B41E] DEFAULT ((0)),
-        [ContentType] [nvarchar](200) NULL,
-        [UploadedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__TaskAttac__Uploa__40DCD857] DEFAULT (getutcdate()),
-        CONSTRAINT [PK__TaskAtta__3214EC0751AAD9D4] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[TaskAttachments]') AND name = N'IX_TaskAttachments_TaskId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_TaskAttachments_TaskId] ON [dbo].[TaskAttachments] ([TaskId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[TaskComments]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[TaskComments] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [TaskId] [int] NOT NULL,
-        [UserId] [nvarchar](100) NOT NULL,
-        [Content] [nvarchar](MAX) NOT NULL,
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__TaskComme__Creat__3C18233A] DEFAULT (getutcdate()),
-        CONSTRAINT [PK__TaskComm__3214EC07C3FE3E22] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[TaskComments]') AND name = N'IX_TaskComments_TaskId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_TaskComments_TaskId] ON [dbo].[TaskComments] ([TaskId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[TaskItems]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[TaskItems] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [Title] [nvarchar](400) NOT NULL,
-        [Description] [nvarchar](MAX) NULL,
-        [AssignedTo] [nvarchar](100) NULL,
-        [AssignedBy] [nvarchar](100) NOT NULL,
-        [DepartmentId] [varchar](50) NULL,
-        [Priority] [int] NOT NULL CONSTRAINT [DF__TaskItems__Prior__365F49E4] DEFAULT ((1)),
-        [Status] [int] NOT NULL CONSTRAINT [DF__TaskItems__Statu__37536E1D] DEFAULT ((0)),
-        [DueDate] [datetime2](7) NULL,
-        [WhatsAppMessageSent] [bit] NOT NULL CONSTRAINT [DF__TaskItems__Whats__38479256] DEFAULT ((0)),
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__TaskItems__Creat__393BB68F] DEFAULT (getutcdate()),
-        [UpdatedAt] [datetime2](7) NULL,
-        [CompletedAt] [datetime2](7) NULL,
-        [SourceEntityType] [nvarchar](50) NULL,
-        [SourceEntityRefId] [nvarchar](100) NULL,
-        [TargetRole] [nvarchar](50) NULL,
-        [CompletedBy] [nvarchar](100) NULL,
-        [ActionUrl] [nvarchar](300) NULL,
-        [DueWarningSent] [bit] NOT NULL CONSTRAINT [DF_TaskItems_DueWarningSent] DEFAULT ((0)),
-        [OverdueWarningSent] [bit] NOT NULL CONSTRAINT [DF_TaskItems_OverdueWarningSent] DEFAULT ((0)),
-        [AdditionalAssigneeIds] [nvarchar](MAX) NULL,
-        [AssignedToNames] [nvarchar](MAX) NULL,
-        [EmailMessageSent] [bit] NOT NULL CONSTRAINT [DF_TaskItems_EmailSent] DEFAULT ((0)),
-        [IsRead] [bit] NOT NULL CONSTRAINT [DF_TaskItems_IsRead] DEFAULT ((0)),
-        [StartedAt] [datetime2](7) NULL,
-        CONSTRAINT [PK__TaskItem__3214EC0731100EC0] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[TaskItems]') AND name = N'IX_TaskItems_AssignedBy')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_TaskItems_AssignedBy] ON [dbo].[TaskItems] ([AssignedBy] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[TaskItems]') AND name = N'IX_TaskItems_AssignedTo')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_TaskItems_AssignedTo] ON [dbo].[TaskItems] ([AssignedTo] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[TaskItems]') AND name = N'IX_TaskItems_DepartmentId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_TaskItems_DepartmentId] ON [dbo].[TaskItems] ([DepartmentId] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[TaskItems]') AND name = N'IX_TaskItems_SourceEntity')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_TaskItems_SourceEntity] ON [dbo].[TaskItems] ([SourceEntityType] ASC, [SourceEntityRefId] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[TaskItems]') AND name = N'IX_TaskItems_Status')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_TaskItems_Status] ON [dbo].[TaskItems] ([Status] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[TaskItems]') AND name = N'IX_TaskItems_TargetRole_Status')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_TaskItems_TargetRole_Status] ON [dbo].[TaskItems] ([TargetRole] ASC, [Status] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[User_Roles]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[User_Roles] (
-        [User_Role] [varchar](50) NOT NULL,
-        CONSTRAINT [PK_User_Roles] PRIMARY KEY CLUSTERED ([User_Role] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[UserPresences]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[UserPresences] (
-        [UserId] [nvarchar](100) NOT NULL,
-        [Status] [int] NOT NULL CONSTRAINT [DF__UserPrese__Statu__44AD693B] DEFAULT ((0)),
-        [LastSeen] [datetime2](7) NOT NULL CONSTRAINT [DF__UserPrese__LastS__45A18D74] DEFAULT (getutcdate()),
-        [ConnectionId] [nvarchar](400) NULL,
-        CONSTRAINT [PK__UserPres__1788CC4CE3BE2363] PRIMARY KEY CLUSTERED ([UserId] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[UserPushSubscriptions]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[UserPushSubscriptions] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [UserID] [int] NULL,
-        [UserName] [nvarchar](100) NOT NULL,
-        [Endpoint] [nvarchar](1000) NOT NULL,
-        [P256dh] [nvarchar](255) NOT NULL,
-        [Auth] [nvarchar](255) NOT NULL,
-        [DeviceName] [varchar](500) NULL,
-        [CreatedAt] [datetime] NOT NULL CONSTRAINT [DF__UserPushS__Creat__45377920] DEFAULT (getdate()),
-        [LastUsedAt] [datetime] NULL,
-        CONSTRAINT [PK__UserPush__3214EC07A243A25B] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[Users_User_Roles]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[Users_User_Roles] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [UserID] [int] NOT NULL,
-        [User_Role] [varchar](50) NOT NULL,
-        CONSTRAINT [PK__Users_Us__F57BD2D7A3950047] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[VehicleCategories]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[VehicleCategories] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [CategoryName] [varchar](50) NOT NULL,
-        [SortOrder] [int] NOT NULL CONSTRAINT [DF__VehicleCa__SortO__3E20673D] DEFAULT ((0)),
-        [Active] [bit] NOT NULL CONSTRAINT [DF__VehicleCa__Activ__3F148B76] DEFAULT ((1)),
-        CONSTRAINT [PK_VehicleCategories] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[VehicleEntries]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[VehicleEntries] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [VehicleNumber] [varchar](50) NOT NULL,
-        [VehicleType] [varchar](50) NULL,
-        [DriverName] [varchar](100) NULL,
-        [DriverCNIC] [varchar](50) NULL,
-        [DriverMobile] [varchar](50) NULL,
-        [SupplierCompany] [varchar](150) NULL,
-        [Transporter] [varchar](150) NULL,
-        [Purpose] [varchar](255) NULL,
-        [CategoryId] [int] NULL,
-        [EntryTime] [datetime] NOT NULL CONSTRAINT [DF__VehicleEn__Entry__41F0F821] DEFAULT (getdate()),
-        [ExitTime] [datetime] NULL,
-        [VehiclePhotoBase64] [varchar](MAX) NULL,
-        [Status] [varchar](20) NOT NULL CONSTRAINT [DF__VehicleEn__Statu__42E51C5A] DEFAULT ('Inside'),
-        [CreatedBy] [varchar](50) NULL,
-        [UpdatedBy] [varchar](50) NULL,
-        [CreatedAt] [datetime] NOT NULL CONSTRAINT [DF__VehicleEn__Creat__43D94093] DEFAULT (getdate()),
-        [UpdatedAt] [datetime] NULL,
-        [Remarks] [varchar](255) NULL,
-        CONSTRAINT [PK_VehicleEntries] PRIMARY KEY CLUSTERED ([EntryID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[VenderAssItems_Revisions]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[VenderAssItems_Revisions] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [VAI_RefID] [int] NOT NULL,
-        [Rate] [float] NULL,
-        [Remarks] [varchar](255) NULL,
-        [UserName] [varchar](50) NULL,
-        [MachineName] [varchar](50) NULL,
-        [DTEntry] [datetime] NULL CONSTRAINT [DF__VenderAss__DTEnt__35361B81] DEFAULT (getdate())
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[VendRcvdDetail_QC_Report]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[VendRcvdDetail_QC_Report] (
-        [VRD_RefID] [int] NOT NULL,
-        [TrayNo] [varchar](50) NULL,
-        [UserName] [varchar](50) NULL,
-        [MachineName] [varchar](50) NULL,
-        [DTEntry] [datetime] NULL CONSTRAINT [DF__VendRcvdD__DTEnt__3FB3A9F4] DEFAULT (getdate()),
-        [PassQty] [int] NULL,
-        CONSTRAINT [PK_VendRcvdDetail_QC_Report] PRIMARY KEY CLUSTERED ([VRD_RefID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[VendRcvdDetail_QC_Report_PIP]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[VendRcvdDetail_QC_Report_PIP] (
-        [VRD_RefID] [int] NOT NULL,
-        [PIP_RefID] [int] NOT NULL,
-        [DT] [datetime] NULL,
-        [EmpID] [varchar](50) NOT NULL,
-        [Pieces] [int] NULL,
-        [Remarks] [varchar](255) NULL,
-        [Action] [tinyint] NULL,
-        CONSTRAINT [PK_VendRcvdDetail_QC_Report_PIP] PRIMARY KEY CLUSTERED ([VRD_RefID] ASC, [PIP_RefID] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[VendRcvdDetailPO_Hidden_Billing]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[VendRcvdDetailPO_Hidden_Billing] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [VRDPO_RefID] [int] NOT NULL,
-        [UserName] [varchar](50) NULL,
-        [MachineName] [varchar](50) NULL,
-        [DTEntry] [datetime] NULL CONSTRAINT [DF__VendRcvdD__DTEnt__43843AD8] DEFAULT (getdate())
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[Visitors]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[Visitors] (
-        [EntryID] [int] IDENTITY(1, 1) NOT NULL,
-        [VisitorName] [varchar](50) NULL,
-        [CompanyName] [varchar](50) NULL,
-        [NICNumber] [varchar](50) NULL,
-        [EmpID] [varchar](50) NULL,
-        [DT] [datetime] NULL,
-        [Purpose] [varchar](255) NULL,
-        [Remarks] [varchar](255) NULL,
-        [UserName] [varchar](50) NULL,
-        [MachineName] [varchar](50) NULL,
-        [DTEntry] [datetime] NULL CONSTRAINT [DF__Visitors__DTEntr__45C18905] DEFAULT (getdate()),
-        [TimeOut] [datetime] NULL,
-        [ConcernedPerson] [varchar](50) NULL,
-        [MobileNo] [varchar](50) NULL,
-        [CardNo] [varchar](50) NULL,
-        [VendID] [int] NULL,
-        [EmpNameManual] [varchar](50) NULL,
-        [VendNameManual] [varchar](50) NULL,
-        [ConcernedPersonEmail] [varchar](150) NULL,
-        [ConcernedPersonWhatsApp] [varchar](50) NULL,
-        [NotifyByEmail] [bit] NOT NULL CONSTRAINT [DF__Visitors__Notify__46B5AD3E] DEFAULT ((0)),
-        [NotifyByWhatsApp] [bit] NOT NULL CONSTRAINT [DF__Visitors__Notify__47A9D177] DEFAULT ((0)),
-        [VisitCode] [varchar](50) NULL,
-        [QrPayload] [varchar](255) NULL,
-        [LastNotificationAt] [datetime] NULL,
-        [NotificationStatus] [varchar](50) NULL,
-        [OutVerifiedBy] [varchar](50) NULL,
-        [OutVerifiedAt] [datetime] NULL,
-        [OutVerificationInput] [varchar](100) NULL
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[WorkflowConfigurations]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[WorkflowConfigurations] (
-        [WorkflowCode] [varchar](50) NOT NULL,
-        [WorkflowName] [varchar](100) NOT NULL,
-        [Module] [varchar](50) NOT NULL,
-        [Description] [varchar](255) NULL,
-        [IsEnabled] [bit] NOT NULL CONSTRAINT [DF_WFConfig_IsEnabled] DEFAULT ((1)),
-        [ApproverRole] [varchar](50) NOT NULL CONSTRAINT [DF_WFConfig_ApproverRole] DEFAULT ('Director'),
-        [UpdatedDate] [datetime] NOT NULL CONSTRAINT [DF_WFConfig_UpdatedDate] DEFAULT (getdate()),
-        [UpdatedBy] [varchar](50) NULL,
-        CONSTRAINT [PK_WorkflowConfigurations] PRIMARY KEY CLUSTERED ([WorkflowCode] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[WorkflowExemptRoles]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[WorkflowExemptRoles] (
-        [ID] [int] IDENTITY(1, 1) NOT NULL,
-        [WorkflowCode] [varchar](50) NOT NULL,
-        [RoleName] [varchar](50) NOT NULL,
-        CONSTRAINT [PK_WorkflowExemptRoles] PRIMARY KEY CLUSTERED ([ID] ASC),
-        CONSTRAINT [UQ_WorkflowExemptRoles_Code_Role] UNIQUE NONCLUSTERED ([WorkflowCode] ASC, [RoleName] ASC)
-    );
-END
-GO
-IF OBJECT_ID(N'[dbo].[WorkflowSteps]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[WorkflowSteps] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [WorkflowTemplateId] [int] NOT NULL,
-        [StepOrder] [int] NOT NULL,
-        [StepName] [nvarchar](MAX) NOT NULL,
-        [ApproverType] [int] NOT NULL,
-        [SpecificUserId] [nvarchar](100) NULL,
-        [RoleName] [nvarchar](MAX) NULL,
-        [RequiredAction] [int] NOT NULL,
-        [SLAHours] [int] NOT NULL CONSTRAINT [DF__WorkflowS__SLAHo__6702813F] DEFAULT ((24)),
-        CONSTRAINT [PK__Workflow__3214EC07C17954CF] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[WorkflowSteps]') AND name = N'IX_WorkflowSteps_WorkflowTemplateId')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_WorkflowSteps_WorkflowTemplateId] ON [dbo].[WorkflowSteps] ([WorkflowTemplateId] ASC);
-END
-GO
-IF OBJECT_ID(N'[dbo].[WorkflowTemplates]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[WorkflowTemplates] (
-        [Id] [int] IDENTITY(1, 1) NOT NULL,
-        [Name] [nvarchar](400) NOT NULL,
-        [Description] [nvarchar](MAX) NULL,
-        [RequestType] [nvarchar](200) NOT NULL,
-        [IsActive] [bit] NOT NULL CONSTRAINT [DF__WorkflowT__IsAct__6331F05B] DEFAULT ((1)),
-        [CreatedAt] [datetime2](7) NOT NULL CONSTRAINT [DF__WorkflowT__Creat__64261494] DEFAULT (getutcdate()),
-        [UpdatedAt] [datetime2](7) NULL,
-        CONSTRAINT [PK__Workflow__3214EC078BD3B732] PRIMARY KEY CLUSTERED ([Id] ASC)
-    );
+    PRINT 'Created table [dbo].[AnnouncementAcknowledgments]';
 END
 GO
 
+IF OBJECT_ID(N'[dbo].[AnnouncementAttachments]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[AnnouncementAttachments] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [AnnouncementId] INT NOT NULL,
+        [FileName] NVARCHAR(MAX) NOT NULL,
+        [FilePath] NVARCHAR(MAX) NOT NULL,
+        [FileSize] BIGINT NOT NULL,
+        [ContentType] NVARCHAR(MAX) NULL,
+        [UploadedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        CONSTRAINT [PK__Announce__3214EC07CB8CFD41] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[AnnouncementAttachments]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[Announcements]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[Announcements] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [Title] NVARCHAR(400) NOT NULL,
+        [Content] NVARCHAR(MAX) NOT NULL,
+        [Priority] INT NOT NULL DEFAULT ((0)),
+        [CreatedBy] NVARCHAR(100) NOT NULL,
+        [DepartmentId] VARCHAR(50) NULL,
+        [IsPinned] BIT NOT NULL DEFAULT ((0)),
+        [IsActive] BIT NOT NULL DEFAULT ((1)),
+        [IsAcknowledged] BIT NOT NULL DEFAULT ((0)),
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        [UpdatedAt] DATETIME2(7) NULL,
+        [ExpiresAt] DATETIME2(7) NULL,
+        CONSTRAINT [PK__Announce__3214EC071C9E4A96] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[Announcements]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[AppNotifications]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[AppNotifications] (
+        [Id] NVARCHAR(50) NOT NULL,
+        [Category] INT NOT NULL DEFAULT ((5)),
+        [Title] NVARCHAR(250) NOT NULL,
+        [Message] NVARCHAR(MAX) NOT NULL,
+        [SenderName] NVARCHAR(100) NULL,
+        [TargetUserId] NVARCHAR(100) NULL,
+        [ActionUrl] NVARCHAR(500) NOT NULL DEFAULT ('/'),
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        [IsRead] BIT NOT NULL DEFAULT ((0)),
+        [IsReadReceipt] BIT NOT NULL DEFAULT ((0)),
+        CONSTRAINT [PK__AppNotif__3214EC07F94A087F] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[AppNotifications]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[ApprovalDelegations]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[ApprovalDelegations] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [DelegatorId] NVARCHAR(100) NOT NULL,
+        [DelegateeId] NVARCHAR(100) NOT NULL,
+        [StartDate] DATETIME2(7) NOT NULL,
+        [EndDate] DATETIME2(7) NOT NULL,
+        [IsActive] BIT NOT NULL DEFAULT ((1)),
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        CONSTRAINT [PK__Approval__3214EC07E3B2B4FC] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[ApprovalDelegations]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[ApprovalRequestAttachments]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[ApprovalRequestAttachments] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [ApprovalRequestId] INT NOT NULL,
+        [FileName] NVARCHAR(MAX) NOT NULL,
+        [FilePath] NVARCHAR(MAX) NOT NULL,
+        [FileSize] BIGINT NOT NULL,
+        [ContentType] NVARCHAR(MAX) NULL,
+        [UploadedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        CONSTRAINT [PK__Approval__3214EC07A42762C5] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[ApprovalRequestAttachments]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[ApprovalRequestHistories]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[ApprovalRequestHistories] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [ApprovalRequestId] INT NOT NULL,
+        [StepOrder] INT NOT NULL,
+        [ActionTaken] INT NOT NULL,
+        [ActionById] NVARCHAR(100) NOT NULL,
+        [ActionDate] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        [Comments] NVARCHAR(MAX) NULL,
+        CONSTRAINT [PK__Approval__3214EC07F6BA9FE3] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[ApprovalRequestHistories]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[ApprovalRequests]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[ApprovalRequests] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [RequestNumber] NVARCHAR(100) NOT NULL,
+        [Title] NVARCHAR(MAX) NOT NULL,
+        [Description] NVARCHAR(MAX) NULL,
+        [WorkflowTemplateId] INT NOT NULL,
+        [RequesterId] NVARCHAR(100) NOT NULL,
+        [DepartmentId] VARCHAR(50) NULL,
+        [Priority] INT NOT NULL DEFAULT ((1)),
+        [Status] INT NOT NULL DEFAULT ((0)),
+        [RequestedDate] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        [EffectiveDate] DATETIME2(7) NULL,
+        [Amount] DECIMAL(18, 2) NULL,
+        [CostCenter] NVARCHAR(MAX) NULL,
+        [Project] NVARCHAR(MAX) NULL,
+        [CurrentStepOrder] INT NOT NULL DEFAULT ((1)),
+        CONSTRAINT [PK__Approval__3214EC07F72624C1] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[ApprovalRequests]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[AttendanceMachineReadLog]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[AttendanceMachineReadLog] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [UserName] VARCHAR(100) NULL,
+        [ClientIPAddress] VARCHAR(50) NULL,
+        [MachineIPAddress] VARCHAR(50) NULL,
+        [MachineNo] INT NULL,
+        [ReadStartTime] DATETIME NOT NULL,
+        [ReadEndTime] DATETIME NOT NULL,
+        [TotalRecordsRead] INT NOT NULL DEFAULT ((0)),
+        [TotalTransferred] INT NOT NULL DEFAULT ((0)),
+        [Remarks] VARCHAR(500) NULL,
+        CONSTRAINT [PK_AttendanceMachineReadLog] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[AttendanceMachineReadLog]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[BudgetingAccounts]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[BudgetingAccounts] (
+        [AccNo] NVARCHAR(255) NOT NULL,
+        [AccTitle] NVARCHAR(255) NULL,
+        [SubAccOf] NVARCHAR(50) NULL,
+        [Type] NVARCHAR(50) NULL,
+        [opendate] NVARCHAR(50) NULL,
+        [openbal] MONEY NULL,
+        [Balance] MONEY NULL,
+        [Parent] BIT NULL DEFAULT ((0)),
+        [Active] BIT NULL DEFAULT ((0)),
+        [CreateDT] DATETIME NULL DEFAULT (getdate()),
+        [UserName] VARCHAR(50) NULL,
+        [ComputerName] VARCHAR(50) NULL,
+        [Revision] REAL NULL,
+        CONSTRAINT [PK_BudgetingAccounts] PRIMARY KEY CLUSTERED ([AccNo] ASC)
+    );
+    PRINT 'Created table [dbo].[BudgetingAccounts]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[ChannelMembers]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[ChannelMembers] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [ChannelId] INT NOT NULL,
+        [UserId] NVARCHAR(100) NOT NULL,
+        [IsAdmin] BIT NOT NULL DEFAULT ((0)),
+        [JoinedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        CONSTRAINT [PK__ChannelM__3214EC07A549B85D] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[ChannelMembers]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[Channels]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[Channels] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [Name] NVARCHAR(200) NOT NULL,
+        [Description] NVARCHAR(1000) NULL,
+        [DepartmentId] VARCHAR(50) NULL,
+        [IsPrivate] BIT NOT NULL DEFAULT ((0)),
+        [IsActive] BIT NOT NULL DEFAULT ((1)),
+        [CreatedBy] NVARCHAR(100) NOT NULL,
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        CONSTRAINT [PK__Channels__3214EC070613CF0B] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[Channels]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[ChequePrintHistory]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[ChequePrintHistory] (
+        [Sno] BIGINT NULL,
+        [Payee] VARCHAR(500) NULL,
+        [PrintDT] DATETIME NULL,
+        [Designation] VARCHAR(255) NULL,
+        [Company] VARCHAR(255) NULL,
+        [EntryDT] DATETIME NULL DEFAULT (getdate()),
+        [UserName] VARCHAR(50) NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        CONSTRAINT [PK__ChequePr__F57BD2D74EC42028] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[ChequePrintHistory]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[Courier_Issuance]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[Courier_Issuance] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [DT] DATETIME NULL,
+        [TrackingNo] VARCHAR(50) NULL,
+        [Description] VARCHAR(255) NULL,
+        [VendorName] VARCHAR(50) NULL,
+        [VendorAddress] VARCHAR(255) NULL,
+        [IssuedBy] VARCHAR(50) NULL,
+        [ConcernedPerson] VARCHAR(50) NULL,
+        [ReceivedBy] VARCHAR(50) NULL,
+        [Self] BIT NULL DEFAULT ((1)),
+        [Paid] BIT NULL DEFAULT ((0)),
+        [VendID] VARCHAR(50) NULL,
+        [Weight] VARCHAR(50) NULL,
+        [Dimension] VARCHAR(50) NULL,
+        [CourierStatus] BIT NULL DEFAULT ((0)),
+        [MachineName] VARCHAR(50) NULL,
+        [UserName] VARCHAR(50) NULL,
+        [Parcel_Qty] REAL NULL,
+        [Vehicle_No] VARCHAR(50) NULL,
+        CONSTRAINT [PK_Courier_Issuance] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[Courier_Issuance]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[EmailTemplates]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[EmailTemplates] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [TemplateCode] NVARCHAR(50) NOT NULL,
+        [Name] NVARCHAR(150) NOT NULL,
+        [Category] NVARCHAR(50) NOT NULL DEFAULT ('QuotationFollowUp'),
+        [SubjectTemplate] NVARCHAR(255) NOT NULL,
+        [BodyTemplate] NVARCHAR(MAX) NOT NULL,
+        [AvailablePlaceholders] NVARCHAR(500) NULL,
+        [IsActive] BIT NOT NULL DEFAULT ((1)),
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        CONSTRAINT [PK_EmailTemplates] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[EmailTemplates]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[EmpGatePass]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[EmpGatePass] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [EmpID] VARCHAR(50) NULL,
+        [DT] DATETIME NULL,
+        [TimeOut] CHAR(5) NULL,
+        [TimeIn] CHAR(5) NULL,
+        [EmpID_Recommendation] VARCHAR(50) NULL,
+        [EmpID_Approval] VARCHAR(50) NULL,
+        [Purpose] VARCHAR(1000) NULL,
+        [GPType] TINYINT NULL,
+        [TimeTotal] CHAR(5) NULL,
+        [UserName] VARCHAR(50) NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [DTEntry] DATETIME NULL DEFAULT (getdate()),
+        [EmpTimes_RefID] INT NULL,
+        [HP_TimeOut] CHAR(5) NULL,
+        [HP_TimeIn] CHAR(5) NULL,
+        [EmpTimes_In_RefID] INT NULL
+    );
+    PRINT 'Created table [dbo].[EmpGatePass]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[EmpGatePass_ApprovalAuthorities]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[EmpGatePass_ApprovalAuthorities] (
+        [EmpID] VARCHAR(50) NOT NULL,
+        CONSTRAINT [PK_EmpGatePass_ApprovalAuthorities] PRIMARY KEY CLUSTERED ([EmpID] ASC)
+    );
+    PRINT 'Created table [dbo].[EmpGatePass_ApprovalAuthorities]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[EntityAttachments]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[EntityAttachments] (
+        [Id] BIGINT IDENTITY(1,1) NOT NULL,
+        [EntityType] VARCHAR(50) NOT NULL,
+        [EntityId] VARCHAR(100) NOT NULL,
+        [EntitySecondaryId] VARCHAR(100) NULL,
+        [OriginalFileName] NVARCHAR(500) NOT NULL,
+        [StoredFileName] NVARCHAR(500) NOT NULL,
+        [FilePath] NVARCHAR(1000) NOT NULL,
+        [FileSize] BIGINT NOT NULL DEFAULT ((0)),
+        [FileExtension] VARCHAR(20) NOT NULL,
+        [ContentType] VARCHAR(150) NULL,
+        [Remarks] NVARCHAR(500) NULL,
+        [UploadedBy] NVARCHAR(100) NOT NULL,
+        [UploadedAt] DATETIME2(7) NOT NULL DEFAULT (getdate()),
+        [IsDeleted] BIT NOT NULL DEFAULT ((0)),
+        [DeletedBy] NVARCHAR(100) NULL,
+        [DeletedAt] DATETIME2(7) NULL,
+        CONSTRAINT [PK__EntityAt__3214EC07C3B1679F] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[EntityAttachments]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[EntityNotes]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[EntityNotes] (
+        [Id] BIGINT IDENTITY(1,1) NOT NULL,
+        [EntityType] VARCHAR(50) NOT NULL,
+        [EntityId] VARCHAR(100) NOT NULL,
+        [EntitySecondaryId] VARCHAR(100) NULL,
+        [NoteText] NVARCHAR(MAX) NOT NULL DEFAULT (''),
+        [LastModifiedBy] NVARCHAR(100) NOT NULL,
+        [LastModifiedAt] DATETIME2(7) NOT NULL DEFAULT (getdate()),
+        CONSTRAINT [PK__EntityNo__3214EC07A3BA6B28] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[EntityNotes]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[EnumValues]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[EnumValues] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [EnumName] VARCHAR(50) NOT NULL,
+        [EnumValue] INT NOT NULL,
+        [EnumDescription] VARCHAR(50) NOT NULL,
+        CONSTRAINT [PK_EnumValues] PRIMARY KEY CLUSTERED ([EnumName] ASC, [EnumValue] ASC)
+    );
+    PRINT 'Created table [dbo].[EnumValues]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[FCO_Qualities]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[FCO_Qualities] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [Quality] VARCHAR(50) NOT NULL,
+        CONSTRAINT [PK_FCO_Qualities] PRIMARY KEY CLUSTERED ([Quality] ASC)
+    );
+    PRINT 'Created table [dbo].[FCO_Qualities]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[FinancialBudgeting]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[FinancialBudgeting] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [FinancialYear] VARCHAR(50) NOT NULL,
+        [AccNo] NVARCHAR(255) NOT NULL,
+        [Month_July] BIGINT NULL,
+        [Month_August] BIGINT NULL,
+        [Month_September] BIGINT NULL,
+        [Month_October] BIGINT NULL,
+        [Month_November] BIGINT NULL,
+        [Month_December] BIGINT NULL,
+        [Month_January] BIGINT NULL,
+        [Month_February] BIGINT NULL,
+        [Month_March] BIGINT NULL,
+        [Month_April] BIGINT NULL,
+        [Month_May] BIGINT NULL,
+        [Month_June] BIGINT NULL,
+        [Jul_Sep] BIGINT NULL,
+        [Jul_Sep_Revision] BIGINT NULL,
+        [Oct_Dec] BIGINT NULL,
+        [Oct_Dec_Revision] BIGINT NULL,
+        [Jan_Mar] BIGINT NULL,
+        [Jan_Mar_Revision] BIGINT NULL,
+        [Apr_Jun] BIGINT NULL,
+        [Apr_Jun_Revision] BIGINT NULL,
+        [Month_July_R] BIGINT NULL,
+        [Month_August_R] BIGINT NULL,
+        [Month_September_R] BIGINT NULL,
+        [Month_October_R] BIGINT NULL,
+        [Month_November_R] BIGINT NULL,
+        [Month_December_R] BIGINT NULL,
+        [Month_January_R] BIGINT NULL,
+        [Month_February_R] BIGINT NULL,
+        [Month_March_R] BIGINT NULL,
+        [Month_April_R] BIGINT NULL,
+        [Month_May_R] BIGINT NULL,
+        [Month_June_R] BIGINT NULL,
+        CONSTRAINT [PK_FinancialBudgeting] PRIMARY KEY CLUSTERED ([FinancialYear] ASC, [AccNo] ASC)
+    );
+    PRINT 'Created table [dbo].[FinancialBudgeting]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[FinancialBudgeting_Expenses]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[FinancialBudgeting_Expenses] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [FinancialYear] VARCHAR(50) NOT NULL,
+        [AccNo] NVARCHAR(255) NOT NULL,
+        [Proposed] BIGINT NULL,
+        [Revised] BIGINT NULL,
+        CONSTRAINT [PK_FinancialBudgeting_Expenses] PRIMARY KEY CLUSTERED ([FinancialYear] ASC, [AccNo] ASC)
+    );
+    PRINT 'Created table [dbo].[FinancialBudgeting_Expenses]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[FixedAssets_Adjustment]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[FixedAssets_Adjustment] (
+        [EntryID] INT NOT NULL,
+        [AssetID] VARCHAR(50) NULL,
+        [DT] DATETIME NULL,
+        [Remarks] VARCHAR(500) NULL,
+        [Cost] FLOAT NULL,
+        [Adjustment] FLOAT NULL,
+        [Attachment_Type] VARCHAR(50) NULL,
+        [PDFAttachments] VARCHAR(255) NULL,
+        [UserName] VARCHAR(50) NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [DTEntry] DATETIME NULL
+    );
+    PRINT 'Created table [dbo].[FixedAssets_Adjustment]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[FixedAssets_Approval]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[FixedAssets_Approval] (
+        [EntryID] INT NOT NULL,
+        [AssetID] VARCHAR(50) NULL,
+        [ForwardBy] VARCHAR(50) NULL,
+        [DTEntry] DATETIME NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [ForwardTo] VARCHAR(50) NULL,
+        [DTEntry_Done] DATETIME NULL,
+        [MachineName_Done] VARCHAR(50) NULL,
+        [Remarks] VARCHAR(5000) NULL,
+        [Approval] INT NULL,
+        [ForwardBy_Designation] VARCHAR(255) NULL,
+        [ForwardTo_Designation] VARCHAR(255) NULL
+    );
+    PRINT 'Created table [dbo].[FixedAssets_Approval]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[FixedAssets_Depreciation_Detail]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[FixedAssets_Depreciation_Detail] (
+        [EntryID] INT NOT NULL,
+        [FA_D_M_RefID] INT NULL,
+        [AssetID] VARCHAR(50) NULL,
+        [Cost] FLOAT NULL,
+        [BookValue] FLOAT NULL,
+        [DisposedValue] REAL NULL,
+        [OpeningBalance] FLOAT NULL,
+        [AccountingYear] FLOAT NULL,
+        [AccumulatedBalance] FLOAT NULL,
+        [WrittenDownValue] FLOAT NULL,
+        [Rate] REAL NULL,
+        [Cost_Last] REAL NULL,
+        [DisposedValue_Last] REAL NULL,
+        [AcquisitionCost_Last] REAL NULL,
+        [Adjustment_Opening] REAL NULL,
+        [AdjustedValue] REAL NULL
+    );
+    PRINT 'Created table [dbo].[FixedAssets_Depreciation_Detail]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[FixedAssets_Depreciation_Detail_Monthwise]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[FixedAssets_Depreciation_Detail_Monthwise] (
+        [EntryID] INT NOT NULL,
+        [FA_D_M_RefID] INT NULL,
+        [AssetID] VARCHAR(50) NULL,
+        [Cost] REAL NULL,
+        [BookValue] REAL NULL,
+        [DisposedValue] REAL NULL,
+        [OpeningBalance] REAL NULL,
+        [AccountingYear] REAL NULL,
+        [AccumulatedBalance] REAL NULL,
+        [WrittenDownValue] REAL NULL,
+        [Rate] REAL NULL
+    );
+    PRINT 'Created table [dbo].[FixedAssets_Depreciation_Detail_Monthwise]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[FixedAssets_Depreciation_Main]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[FixedAssets_Depreciation_Main] (
+        [EntryID] INT NOT NULL,
+        [DTFrom] DATETIME NULL,
+        [DTTo] DATETIME NULL,
+        [UserName] VARCHAR(50) NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [DTEntry] DATETIME NULL
+    );
+    PRINT 'Created table [dbo].[FixedAssets_Depreciation_Main]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[FixedAssets_Depreciation_Main_Monthwise]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[FixedAssets_Depreciation_Main_Monthwise] (
+        [EntryID] INT NOT NULL,
+        [DTFrom] DATETIME NULL,
+        [DTTo] DATETIME NULL,
+        [UserName] VARCHAR(50) NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [DTEntry] DATETIME NULL
+    );
+    PRINT 'Created table [dbo].[FixedAssets_Depreciation_Main_Monthwise]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[FixedAssets_Disposals]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[FixedAssets_Disposals] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [AssetID] VARCHAR(50) NOT NULL,
+        [DisposalDate] DATETIME NOT NULL,
+        [DisposalType] VARCHAR(50) NULL,
+        [DisposalAmount] DECIMAL(18, 2) NOT NULL DEFAULT ((0)),
+        [Buyer] VARCHAR(255) NULL,
+        [Remarks] VARCHAR(MAX) NULL,
+        [UserName] VARCHAR(100) NULL,
+        [MachineName] VARCHAR(100) NULL,
+        [DTEntry] DATETIME NOT NULL DEFAULT (getdate()),
+        CONSTRAINT [PK_FixedAssets_Disposals] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[FixedAssets_Disposals]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[FixedAssets_Head_Changes]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[FixedAssets_Head_Changes] (
+        [EntryID] INT NOT NULL,
+        [AssetID] VARCHAR(50) NULL,
+        [FA_M_RefID_Old] INT NULL,
+        [FA_M_RefID_New] INT NULL,
+        [Remarks] VARCHAR(255) NULL,
+        [UserName] VARCHAR(50) NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [DTEntry] DATETIME NULL
+    );
+    PRINT 'Created table [dbo].[FixedAssets_Head_Changes]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[FixedAssets_Master_DepreciationRate]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[FixedAssets_Master_DepreciationRate] (
+        [EntryID] INT NOT NULL,
+        [FA_M_RefID] INT NULL,
+        [DTFrom] DATETIME NULL,
+        [DTTo] DATETIME NULL,
+        [PercentRate] REAL NULL
+    );
+    PRINT 'Created table [dbo].[FixedAssets_Master_DepreciationRate]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[FixedAssets_Master_Groups]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[FixedAssets_Master_Groups] (
+        [Group_Name] VARCHAR(255) NOT NULL,
+        [FA_M_RefID] INT NOT NULL,
+        [Group_Name_Main] VARCHAR(50) NOT NULL
+    );
+    PRINT 'Created table [dbo].[FixedAssets_Master_Groups]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[ForeignCustomers_InvoiceTo]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[ForeignCustomers_InvoiceTo] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [CustCode] VARCHAR(50) NULL,
+        [Country] VARCHAR(50) NULL,
+        [InvoiceTo] VARCHAR(1000) NULL
+    );
+    PRINT 'Created table [dbo].[ForeignCustomers_InvoiceTo]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[GameScores]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[GameScores] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [UserId] NVARCHAR(100) NOT NULL,
+        [GameName] NVARCHAR(200) NOT NULL,
+        [Score] INT NOT NULL,
+        [PlayedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        CONSTRAINT [PK__GameScor__3214EC07B3468C5C] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[GameScores]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[GateConcernedContacts]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[GateConcernedContacts] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [EmpID] VARCHAR(50) NOT NULL,
+        [ContactName] VARCHAR(150) NULL,
+        [EmailAddress] VARCHAR(150) NULL,
+        [WhatsAppNo] VARCHAR(50) NULL,
+        [Active] BIT NOT NULL DEFAULT ((1)),
+        [LastUpdatedBy] VARCHAR(50) NULL,
+        [LastUpdatedAt] DATETIME NOT NULL DEFAULT (getdate()),
+        CONSTRAINT [PK_GateConcernedContacts] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[GateConcernedContacts]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[GateNotificationLog]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[GateNotificationLog] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [SourceModule] VARCHAR(50) NOT NULL,
+        [SourceEntryId] INT NOT NULL,
+        [ChannelName] VARCHAR(20) NOT NULL,
+        [RecipientName] VARCHAR(150) NULL,
+        [RecipientAddress] VARCHAR(150) NULL,
+        [MessageBody] VARCHAR(MAX) NULL,
+        [DeliveryStatus] VARCHAR(30) NOT NULL DEFAULT ('Queued'),
+        [DeliveryResponse] VARCHAR(500) NULL,
+        [CreatedAt] DATETIME NOT NULL DEFAULT (getdate()),
+        [SentAt] DATETIME NULL,
+        [CreatedBy] VARCHAR(50) NULL,
+        CONSTRAINT [PK_GateNotificationLog] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[GateNotificationLog]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[GatePass_Return]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[GatePass_Return] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [GatePassNo] VARCHAR(50) NULL,
+        [DT] DATETIME NULL,
+        [SenderName] VARCHAR(255) NULL,
+        [PersonName] VARCHAR(255) NULL,
+        [VehicleNo] VARCHAR(50) NULL,
+        [Description] VARCHAR(255) NULL,
+        [UserName] VARCHAR(50) NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [DTEntry] DATETIME NULL DEFAULT (getdate()),
+        [Returnable] BIT NULL DEFAULT ((0)),
+        [IssdTo] VARCHAR(255) NULL,
+        [GatePassType] VARCHAR(50) NULL,
+        [ReturnDT] DATETIME NULL,
+        [DeptID_From] VARCHAR(50) NULL,
+        [DeptID_To] VARCHAR(50) NULL,
+        [ApprovedBy_Name] VARCHAR(50) NULL,
+        [ApprovedBy_Designation] VARCHAR(50) NULL,
+        [VendID] INT NULL,
+        [VM_AccNo] VARCHAR(50) NULL,
+        CONSTRAINT [PK_GatePass_Return] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[GatePass_Return]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[GatePass_Return_Details]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[GatePass_Return_Details] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [MEGO_RefID] INT NULL,
+        [Detail] VARCHAR(255) NULL,
+        [Unit] VARCHAR(50) NULL,
+        [Packing] VARCHAR(255) NULL,
+        [Qty] INT NULL,
+        CONSTRAINT [PK_GatePass_Return_Details] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[GatePass_Return_Details]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[GatePass_Return_Receiving]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[GatePass_Return_Receiving] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [UserName] VARCHAR(50) NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [DTEntry] DATETIME NULL DEFAULT (getdate()),
+        [ME_GO_RefID] INT NULL,
+        [RcvDT] DATETIME NULL,
+        CONSTRAINT [PK_GatePass_Return_Receiving] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[GatePass_Return_Receiving]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[GatePass_Return_Receiving_Detail]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[GatePass_Return_Receiving_Detail] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [ME_GO_Rcv_RefID] INT NULL,
+        [ME_GO_D_RefID] INT NULL,
+        [QtyRcvd] INT NULL
+    );
+    PRINT 'Created table [dbo].[GatePass_Return_Receiving_Detail]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[GatePassTypes]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[GatePassTypes] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [GatePassType] VARCHAR(50) NOT NULL,
+        [Active] BIT NOT NULL DEFAULT ((1)),
+        CONSTRAINT [PK_GatePassTypes] PRIMARY KEY CLUSTERED ([GatePassType] ASC)
+    );
+    PRINT 'Created table [dbo].[GatePassTypes]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[Hub_Names]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[Hub_Names] (
+        [Hub_Name] VARCHAR(50) NOT NULL,
+        CONSTRAINT [PK_Hub_Names] PRIMARY KEY CLUSTERED ([Hub_Name] ASC)
+    );
+    PRINT 'Created table [dbo].[Hub_Names]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[Imp_Items]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[Imp_Items] (
+        [Device_Code] NVARCHAR(50) NULL,
+        [Item_Group_Old] NVARCHAR(50) NULL,
+        [Main_group] NVARCHAR(50) NULL,
+        [New_Item_Group] NVARCHAR(50) NULL,
+        [Additional_Group] NVARCHAR(50) NULL
+    );
+    PRINT 'Created table [dbo].[Imp_Items]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[Items_Parts]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[Items_Parts] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [ItemID] VARCHAR(50) NOT NULL,
+        [ItemID_Part] VARCHAR(50) NOT NULL,
+        [Qty] REAL NULL,
+        [ProcessID] INT NULL,
+        CONSTRAINT [PK_Items_Parts] PRIMARY KEY CLUSTERED ([ItemID] ASC, [ItemID_Part] ASC)
+    );
+    PRINT 'Created table [dbo].[Items_Parts]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[License_Keys]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[License_Keys] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [LicenseKey] VARCHAR(4000) NULL,
+        [MachineName] VARCHAR(50) NULL
+    );
+    PRINT 'Created table [dbo].[License_Keys]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[MaterialInward]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[MaterialInward] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [PoNumber] VARCHAR(50) NULL,
+        [SupplierName] VARCHAR(150) NULL,
+        [VehicleEntryId] INT NULL,
+        [VehicleNumber] VARCHAR(50) NULL,
+        [DriverName] VARCHAR(100) NULL,
+        [DeliveryChallanNo] VARCHAR(50) NULL,
+        [InvoiceNo] VARCHAR(50) NULL,
+        [Weighment] DECIMAL(18, 3) NULL,
+        [EntryTime] DATETIME NOT NULL DEFAULT (getdate()),
+        [Status] VARCHAR(20) NOT NULL DEFAULT ('Open'),
+        [CreatedBy] VARCHAR(50) NULL,
+        [UpdatedBy] VARCHAR(50) NULL,
+        [CreatedAt] DATETIME NOT NULL DEFAULT (getdate()),
+        [UpdatedAt] DATETIME NULL,
+        [Remarks] VARCHAR(255) NULL,
+        CONSTRAINT [PK_MaterialInward] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[MaterialInward]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[MaterialInwardLines]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[MaterialInwardLines] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [MaterialInwardId] INT NOT NULL,
+        [MaterialName] VARCHAR(150) NOT NULL,
+        [Quantity] DECIMAL(18, 3) NOT NULL DEFAULT ((0)),
+        [Uom] VARCHAR(25) NULL,
+        CONSTRAINT [PK_MaterialInwardLines] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[MaterialInwardLines]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[MaterialOutward]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[MaterialOutward] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [SalesOrderNo] VARCHAR(50) NULL,
+        [DeliveryOrderNo] VARCHAR(50) NULL,
+        [CustomerName] VARCHAR(150) NULL,
+        [VehicleEntryId] INT NULL,
+        [VehicleNumber] VARCHAR(50) NULL,
+        [DriverName] VARCHAR(100) NULL,
+        [Weighment] DECIMAL(18, 3) NULL,
+        [EntryTime] DATETIME NOT NULL DEFAULT (getdate()),
+        [Status] VARCHAR(20) NOT NULL DEFAULT ('Dispatched'),
+        [CreatedBy] VARCHAR(50) NULL,
+        [UpdatedBy] VARCHAR(50) NULL,
+        [CreatedAt] DATETIME NOT NULL DEFAULT (getdate()),
+        [UpdatedAt] DATETIME NULL,
+        [Remarks] VARCHAR(255) NULL,
+        CONSTRAINT [PK_MaterialOutward] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[MaterialOutward]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[MaterialOutwardLines]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[MaterialOutwardLines] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [MaterialOutwardId] INT NOT NULL,
+        [MaterialName] VARCHAR(150) NOT NULL,
+        [Quantity] DECIMAL(18, 3) NOT NULL DEFAULT ((0)),
+        [Uom] VARCHAR(25) NULL,
+        CONSTRAINT [PK_MaterialOutwardLines] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[MaterialOutwardLines]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[MeetingParticipants]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[MeetingParticipants] (
+        [MeetingId] INT NOT NULL,
+        [UserId] NVARCHAR(100) NOT NULL,
+        [HasAttended] BIT NOT NULL DEFAULT ((0)),
+        CONSTRAINT [PK_MeetingParticipants] PRIMARY KEY CLUSTERED ([MeetingId] ASC, [UserId] ASC)
+    );
+    PRINT 'Created table [dbo].[MeetingParticipants]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[Meetings]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[Meetings] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [Title] NVARCHAR(400) NOT NULL,
+        [OrganizerId] NVARCHAR(100) NOT NULL,
+        [MeetingUrl] NVARCHAR(1000) NULL,
+        [ScheduledStartTime] DATETIME2(7) NOT NULL,
+        [ScheduledEndTime] DATETIME2(7) NULL,
+        [Status] INT NOT NULL DEFAULT ((0)),
+        [MeetingMinutes] NVARCHAR(MAX) NULL,
+        [IsReminderSent] BIT NOT NULL DEFAULT ((0)),
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        [VoiceNotePath] NVARCHAR(500) NULL,
+        CONSTRAINT [PK__Meetings__3214EC077DD341EA] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[Meetings]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[MessageAttachments]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[MessageAttachments] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [MessageId] BIGINT NOT NULL,
+        [FileName] NVARCHAR(510) NOT NULL,
+        [FilePath] NVARCHAR(1000) NOT NULL,
+        [FileSize] BIGINT NOT NULL DEFAULT ((0)),
+        [ContentType] NVARCHAR(200) NULL,
+        [UploadedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        CONSTRAINT [PK__MessageA__3214EC078A3068C0] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[MessageAttachments]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[Messages]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[Messages] (
+        [Id] BIGINT IDENTITY(1,1) NOT NULL,
+        [ChannelId] INT NULL,
+        [SenderId] NVARCHAR(100) NOT NULL,
+        [ReceiverId] NVARCHAR(100) NULL,
+        [Content] NVARCHAR(MAX) NOT NULL,
+        [MessageType] INT NOT NULL DEFAULT ((0)),
+        [IsRead] BIT NOT NULL DEFAULT ((0)),
+        [IsDeleted] BIT NOT NULL DEFAULT ((0)),
+        [ParentMessageId] BIGINT NULL,
+        [SentAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        [EditedAt] DATETIME2(7) NULL,
+        CONSTRAINT [PK__Messages__3214EC07CBD60510] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[Messages]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[MinuteApprovals]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[MinuteApprovals] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [Date] DATETIME2(7) NOT NULL,
+        [No] NVARCHAR(100) NOT NULL,
+        [Type] NVARCHAR(100) NOT NULL,
+        [Subject] NVARCHAR(MAX) NOT NULL,
+        [Points] NVARCHAR(MAX) NOT NULL,
+        [ForwardToUserId] NVARCHAR(100) NULL,
+        [Currency] NVARCHAR(20) NULL,
+        [TotalAmount] DECIMAL(18, 2) NULL,
+        [AdvancePercentage] DECIMAL(5, 2) NULL,
+        [AdvanceAmount] DECIMAL(18, 2) NULL,
+        [IsUrgent] BIT NOT NULL DEFAULT ((0)),
+        [CloseByInitiator] BIT NOT NULL DEFAULT ((0)),
+        [CreatedByUserId] NVARCHAR(100) NOT NULL,
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        [Status] NVARCHAR(100) NOT NULL DEFAULT ('Pending'),
+        [SignaturePath] NVARCHAR(MAX) NULL,
+        [PurchaseOrderValue] DECIMAL(18, 2) NULL,
+        [PurchaseAdvanceRecommend] DECIMAL(18, 2) NULL,
+        [PurchaseApprovedAmount] DECIMAL(18, 2) NULL,
+        [RequestedStockQty] DECIMAL(18, 2) NULL,
+        [CurrentStockQty] DECIMAL(18, 2) NULL,
+        [ApprovedStockQty] DECIMAL(18, 2) NULL,
+        [HRLeaveType] NVARCHAR(510) NULL,
+        [FinancialType] NVARCHAR(510) NULL,
+        [IsRead] BIT NOT NULL DEFAULT ((0)),
+        [ReadAt] DATETIME2(7) NULL,
+        CONSTRAINT [PK__MinuteAp__3214EC07779B52EC] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[MinuteApprovals]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[MinuteAttachments]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[MinuteAttachments] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [MinuteApprovalId] INT NOT NULL,
+        [FileName] NVARCHAR(510) NOT NULL,
+        [FilePath] NVARCHAR(1000) NOT NULL,
+        [FileSize] BIGINT NOT NULL DEFAULT ((0)),
+        [ContentType] NVARCHAR(200) NULL,
+        [UploadedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        CONSTRAINT [PK__MinuteAt__3214EC074513454C] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[MinuteAttachments]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[MinuteTypes]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[MinuteTypes] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [Name] NVARCHAR(200) NOT NULL,
+        [IsActive] BIT NOT NULL DEFAULT ((1)),
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        CONSTRAINT [PK__MinuteTy__3214EC0716C983E0] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[MinuteTypes]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[MinuteWorkflowHistories]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[MinuteWorkflowHistories] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [MinuteApprovalId] INT NOT NULL,
+        [UserId] NVARCHAR(100) NOT NULL,
+        [ActionTaken] NVARCHAR(100) NOT NULL,
+        [Remarks] NVARCHAR(MAX) NULL,
+        [SignaturePath] NVARCHAR(MAX) NULL,
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        CONSTRAINT [PK__MinuteWo__3214EC07064DC571] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[MinuteWorkflowHistories]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[MiscEntries_GateInTemp]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[MiscEntries_GateInTemp] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [GatePassNo] VARCHAR(50) NULL,
+        [DT] DATETIME NULL,
+        [PersonName] VARCHAR(255) NULL,
+        [VehicleNo] VARCHAR(50) NULL,
+        [Description] VARCHAR(255) NULL,
+        [UserName] VARCHAR(50) NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [DTEntry] DATETIME NULL DEFAULT (getdate()),
+        [EmpID] VARCHAR(50) NULL,
+        [GatePassType] INT NULL DEFAULT ((0)),
+        [DeptID] VARCHAR(50) NULL,
+        [Approved_HOD] BIT NULL DEFAULT ((0)),
+        [Approved] BIT NULL DEFAULT ((0)),
+        [Approved_Finance] BIT NULL DEFAULT ((0)),
+        [GatePassType2] INT NULL DEFAULT ((0)),
+        [VendID] INT NULL,
+        [VendNameManual] VARCHAR(500) NULL,
+        [EmpNameManual] VARCHAR(50) NULL,
+        [GatePassTypeName] VARCHAR(50) NULL,
+        [VM_AccNo] VARCHAR(50) NULL,
+        CONSTRAINT [PK_MiscEntries_GateInTemp] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[MiscEntries_GateInTemp]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[MiscEntries_GateInTemp_Details]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[MiscEntries_GateInTemp_Details] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [MEGO_RefID] INT NULL,
+        [Detail] VARCHAR(255) NULL,
+        [Unit] VARCHAR(50) NULL,
+        [Rate] REAL NULL,
+        [Qty] REAL NULL,
+        [ReturnType] VARCHAR(20) NULL,
+        [ReturnDT] DATETIME NULL,
+        [QtyRcvd] REAL NULL,
+        [RcvdDT] DATETIME NULL,
+        [RcvdBy] VARCHAR(50) NULL,
+        [RcvdRemarks] VARCHAR(255) NULL
+    );
+    PRINT 'Created table [dbo].[MiscEntries_GateInTemp_Details]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[PPC_Order_Item_Hub_Schedules]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[PPC_Order_Item_Hub_Schedules] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [OrderNo] VARCHAR(50) NOT NULL,
+        [ItemID] VARCHAR(50) NOT NULL,
+        [Hub_Name] VARCHAR(50) NOT NULL,
+        [PlannedQty] INT NOT NULL DEFAULT ((0)),
+        [StartDate] DATETIME NOT NULL,
+        [EndDate] DATETIME NOT NULL,
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        [CreatedBy] NVARCHAR(100) NOT NULL,
+        CONSTRAINT [PK__PPC_Orde__F57BD2D718232441] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[PPC_Order_Item_Hub_Schedules]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[PPC_Order_Item_Planning]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[PPC_Order_Item_Planning] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [OrderNo] VARCHAR(100) NOT NULL,
+        [ItemID] VARCHAR(50) NOT NULL,
+        [OrderQty] INT NOT NULL,
+        [StockQty] INT NOT NULL DEFAULT ((0)),
+        [TotalPurchaseQty] INT NOT NULL DEFAULT ((0)),
+        [ProductionQty] INT NOT NULL DEFAULT ((0)),
+        [Remarks] NVARCHAR(250) NULL,
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        [CreatedBy] NVARCHAR(100) NOT NULL,
+        [SFStockQty] INT NOT NULL DEFAULT ((0)),
+        [RejectedStockQty] INT NOT NULL DEFAULT ((0)),
+        [RejectedSFQty] INT NOT NULL DEFAULT ((0)),
+        CONSTRAINT [PK__PPC_Orde__F57BD2D728F1C969] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[PPC_Order_Item_Planning]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[PPC_Order_Item_Purchases]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[PPC_Order_Item_Purchases] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [OrderNo] VARCHAR(50) NOT NULL,
+        [ItemID] VARCHAR(50) NOT NULL,
+        [ProcessID] INT NOT NULL,
+        [VendID] INT NULL,
+        [PurchaseQty] INT NOT NULL,
+        [PurchaseRate] FLOAT NULL DEFAULT ((0)),
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        [CreatedBy] NVARCHAR(100) NOT NULL,
+        [VendIssued_RefID] BIGINT NULL,
+        [MasterPONo] VARCHAR(50) NULL,
+        [IssuedAt] DATETIME2(7) NULL,
+        [IssuedBy] NVARCHAR(100) NULL,
+        [ExcessQtyPercentage] REAL NOT NULL DEFAULT ((50)),
+        [Status] VARCHAR(30) NOT NULL DEFAULT ('Active'),
+        [OriginalPlannedQty] INT NULL,
+        [ShortClosedQty] INT NOT NULL DEFAULT ((0)),
+        [ExceptionNotes] NVARCHAR(500) NULL,
+        [UpdatedAt] DATETIME2(7) NULL,
+        [UpdatedBy] NVARCHAR(100) NULL,
+        CONSTRAINT [PK__PPC_Orde__F57BD2D7DB56D5CD] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[PPC_Order_Item_Purchases]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[PPC_Order_Item_SF_Allocations]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[PPC_Order_Item_SF_Allocations] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [OrderNo] VARCHAR(100) NOT NULL,
+        [ItemID] VARCHAR(50) NOT NULL,
+        [SOO_RefID] INT NOT NULL,
+        [ProcessID] INT NOT NULL,
+        [ProcessName] NVARCHAR(100) NULL,
+        [LotNo] VARCHAR(100) NULL,
+        [BatchNo] VARCHAR(100) NULL,
+        [Shelf_RefID] INT NULL,
+        [StoreLocation] NVARCHAR(200) NULL,
+        [AllocatedQty] INT NOT NULL,
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        [CreatedBy] NVARCHAR(100) NULL,
+        CONSTRAINT [PK__PPC_Orde__F57BD2D7E090D1E6] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[PPC_Order_Item_SF_Allocations]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[PPC_Order_Planning_Exceptions]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[PPC_Order_Planning_Exceptions] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [OrderNo] VARCHAR(100) NOT NULL,
+        [ItemID] VARCHAR(50) NOT NULL,
+        [ExceptionType] VARCHAR(50) NOT NULL,
+        [AffectedQty] INT NOT NULL DEFAULT ((0)),
+        [SourceRef] VARCHAR(100) NULL,
+        [Reason] NVARCHAR(500) NOT NULL,
+        [CreatedBy] NVARCHAR(100) NOT NULL,
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        CONSTRAINT [PK__PPC_Orde__F57BD2D7A12C86BE] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[PPC_Order_Planning_Exceptions]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[PPC_Order_Planning_Master]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[PPC_Order_Planning_Master] (
+        [OrderNo] VARCHAR(50) NOT NULL,
+        [PlannedBy] NVARCHAR(100) NOT NULL,
+        [PlannedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        [Status] VARCHAR(20) NOT NULL DEFAULT ('Planned'),
+        [Notes] NVARCHAR(500) NULL,
+        CONSTRAINT [PK__PPC_Orde__C3907C74627ED538] PRIMARY KEY CLUSTERED ([OrderNo] ASC)
+    );
+    PRINT 'Created table [dbo].[PPC_Order_Planning_Master]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[PrintEmpAbsentList_Summary]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[PrintEmpAbsentList_Summary] (
+        [EmpID] VARCHAR(50) NULL,
+        [Total_Absents] INT NULL
+    );
+    PRINT 'Created table [dbo].[PrintEmpAbsentList_Summary]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[Processes_Purchase]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[Processes_Purchase] (
+        [ProcessID] INT NOT NULL,
+        CONSTRAINT [PK_Processes_Purchase] PRIMARY KEY CLUSTERED ([ProcessID] ASC)
+    );
+    PRINT 'Created table [dbo].[Processes_Purchase]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[ProcessGroup_Hub_Supervisors]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[ProcessGroup_Hub_Supervisors] (
+        [GroupID] INT NOT NULL,
+        [Hub_Name] VARCHAR(50) NOT NULL,
+        [UserID] INT NOT NULL,
+        [UserName] NVARCHAR(100) NOT NULL,
+        [AssignedAt] DATETIME2(7) NOT NULL DEFAULT (getdate()),
+        CONSTRAINT [PK_ProcessGroup_Hub_Supervisors] PRIMARY KEY CLUSTERED ([GroupID] ASC, [Hub_Name] ASC, [UserID] ASC)
+    );
+    PRINT 'Created table [dbo].[ProcessGroup_Hub_Supervisors]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[ProductionDeletionRequests]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[ProductionDeletionRequests] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [RequestType] VARCHAR(50) NOT NULL,
+        [EntityRefID] BIGINT NOT NULL,
+        [LotNo] VARCHAR(50) NOT NULL,
+        [OrderNo] VARCHAR(50) NULL,
+        [ItemCode] VARCHAR(50) NULL,
+        [ItemName] NVARCHAR(1000) NULL,
+        [ProcessID] INT NULL,
+        [ProcessName] NVARCHAR(100) NULL,
+        [MakerID] BIGINT NULL,
+        [MakerName] NVARCHAR(255) NULL,
+        [Qty] NUMERIC(18, 2) NOT NULL DEFAULT ((0)),
+        [RequestedBy] VARCHAR(50) NOT NULL,
+        [RequestedDT] DATETIME NOT NULL DEFAULT (getdate()),
+        [Reason] NVARCHAR(500) NOT NULL,
+        [MachineName] VARCHAR(100) NULL,
+        [Status] VARCHAR(20) NOT NULL DEFAULT ('Pending'),
+        [ReviewedBy] VARCHAR(50) NULL,
+        [ReviewedDT] DATETIME NULL,
+        [DirectorRemarks] NVARCHAR(500) NULL,
+        [TaskId] INT NULL,
+        CONSTRAINT [PK__Producti__3214EC077DAA6159] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[ProductionDeletionRequests]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[PTC_Printing]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[PTC_Printing] (
+        [OrderNo] VARCHAR(50) NULL,
+        [ItemCode] VARCHAR(50) NULL,
+        [Qty] INT NULL,
+        [CustCode] VARCHAR(50) NULL,
+        [Country] VARCHAR(50) NULL,
+        [DT] DATETIME NULL,
+        [ItemName] VARCHAR(255) NULL,
+        [ItemSize] VARCHAR(255) NULL,
+        [SizeUnit] VARCHAR(50) NULL,
+        [Type] VARCHAR(50) NULL,
+        [Packaging] VARCHAR(50) NULL,
+        [DeliveryDT] DATETIME NULL,
+        [SNo] INT NULL,
+        [ProcessID] INT NULL,
+        [Description] VARCHAR(255) NULL,
+        [RcvdQty] INT NULL,
+        [LotNo] VARCHAR(50) NULL,
+        [VendID] INT NULL,
+        [VenderName] VARCHAR(255) NULL,
+        [RcvDT] DATETIME NULL,
+        [IssDT] DATETIME NULL,
+        [MinProcessID] INT NULL,
+        [Wastage] INT NULL,
+        [PassQty] INT NULL,
+        [EmpID] VARCHAR(50) NULL,
+        [Name] VARCHAR(255) NULL,
+        [ReWorkQty] INT NULL,
+        [CompItemCode] VARCHAR(50) NULL,
+        [Code] VARCHAR(50) NULL,
+        [ProcessNameUrdu] NVARCHAR(255) NULL,
+        [ItemNameUrdu] NVARCHAR(255) NULL,
+        [RcvEmpName] VARCHAR(50) NULL,
+        [Rate] REAL NULL,
+        [MasterPONo] VARCHAR(50) NULL,
+        [SteelBatchNo] VARCHAR(50) NULL,
+        [ForgeBatchNo] VARCHAR(50) NULL,
+        [SFRemarks] VARCHAR(255) NULL,
+        [SplitQty] INT NULL,
+        [SplitType] TINYINT NULL,
+        [ToOrderNo] VARCHAR(50) NULL,
+        [ToLotNo] VARCHAR(50) NULL,
+        [FromOrderNo] VARCHAR(50) NULL,
+        [FromLotNo] VARCHAR(50) NULL,
+        [SplitQtyFrom] INT NULL,
+        [FromItemCode] VARCHAR(50) NULL,
+        [ToItemCode] VARCHAR(50) NULL,
+        [RecieptID] VARCHAR(50) NULL,
+        [IssSFLotNo] VARCHAR(50) NULL,
+        [IssSFRemarks] VARCHAR(50) NULL,
+        [IssSFQty] INT NULL,
+        [LotLastEntryID] INT NULL,
+        [ShippedQty] INT NULL,
+        [FromLotPolisher] VARCHAR(50) NULL,
+        [FromLotOriginator] VARCHAR(50) NULL,
+        [RcvTemperValue] VARCHAR(50) NULL,
+        [IssSpecialInstructions] VARCHAR(50) NULL,
+        [InternalRefNo] VARCHAR(50) NULL,
+        [PGReference] VARCHAR(50) NULL,
+        [ReceivedEntryID] INT NULL,
+        [Employees] VARCHAR(255) NULL,
+        [Quality] VARCHAR(255) NULL,
+        [RepairLots] VARCHAR(255) NULL,
+        [LotTransferRemarks] VARCHAR(255) NULL,
+        [LotTransferRemarksFrom] VARCHAR(255) NULL,
+        [UserName] VARCHAR(50) NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [Hub_Name] VARCHAR(50) NULL,
+        [VI_DT] DATETIME NULL,
+        [VID_Batch_No] VARCHAR(50) NULL,
+        [MasterPODT] DATETIME NULL,
+        [StoreName] VARCHAR(50) NULL,
+        [Location] VARCHAR(50) NULL,
+        [Lots_List_Batch_No] VARCHAR(50) NULL,
+        [Reference_LotNo] VARCHAR(50) NULL,
+        [Mill_Certificate_No] VARCHAR(50) NULL,
+        [Mill_Certificate_No_From_RM] VARCHAR(50) NULL,
+        [HRC_From] INT NULL,
+        [HRC_To] INT NULL,
+        [Lots_List_Forge_Batch_No] VARCHAR(50) NULL,
+        [FinQuality] VARCHAR(50) NULL,
+        [SpecialInstructions_FCC] VARCHAR(50) NULL,
+        [StampInstructions] VARCHAR(50) NULL,
+        [PackingInstructions] VARCHAR(50) NULL,
+        [MDMA] VARCHAR(50) NULL,
+        [SFDA_Listing_No] VARCHAR(50) NULL,
+        [MD_Group] VARCHAR(50) NULL,
+        [ItemPic] IMAGE NULL,
+        [FOI_Stamps] VARCHAR(50) NULL,
+        [SpecialInstruction] VARCHAR(50) NULL,
+        [BatchNo] VARCHAR(50) NULL,
+        [Maker_Second_Name] VARCHAR(50) NULL,
+        [Finishing] VARCHAR(50) NULL,
+        [ItemOrderNo] VARCHAR(50) NULL,
+        [DeliveryDate] DATETIME NULL,
+        [ItemRemarks] VARCHAR(50) NULL,
+        [VI_UserName] VARCHAR(50) NULL,
+        [VI_MachineName] VARCHAR(50) NULL,
+        [IssEmpID] VARCHAR(50) NULL,
+        [Iss_Emp_Name] VARCHAR(50) NULL
+    );
+    PRINT 'Created table [dbo].[PTC_Printing]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[RawMaterialIssuanceDetail_Hidden_From_Maker_Billing]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[RawMaterialIssuanceDetail_Hidden_From_Maker_Billing] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [RMID_RefID] INT NOT NULL,
+        [UserName] VARCHAR(50) NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [DTEntry] DATETIME NULL DEFAULT (getdate())
+    );
+    PRINT 'Created table [dbo].[RawMaterialIssuanceDetail_Hidden_From_Maker_Billing]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[RemoteAccessRequests]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[RemoteAccessRequests] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [UserID] INT NOT NULL,
+        [UserName] VARCHAR(50) NOT NULL,
+        [ClientIP] VARCHAR(50) NOT NULL,
+        [RequestDT] DATETIME NOT NULL DEFAULT (getdate()),
+        [Reason] NVARCHAR(255) NULL,
+        [Status] VARCHAR(20) NOT NULL DEFAULT ('Pending'),
+        [DurationMinutes] INT NULL,
+        [ExpiresAt] DATETIME NULL,
+        [ActionDT] DATETIME NULL,
+        [ActionByUserID] INT NULL,
+        [ActionByUserName] VARCHAR(50) NULL,
+        [Remarks] NVARCHAR(255) NULL,
+        CONSTRAINT [PK__RemoteAc__F57BD2D71F9CB8F2] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[RemoteAccessRequests]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[RM_PO_Payment_Terms]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[RM_PO_Payment_Terms] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [PaymentTerms] VARCHAR(50) NOT NULL,
+        CONSTRAINT [PK_RM_PO_Payment_Terms] PRIMARY KEY CLUSTERED ([PaymentTerms] ASC)
+    );
+    PRINT 'Created table [dbo].[RM_PO_Payment_Terms]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[StickyNotes]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[StickyNotes] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [UserId] NVARCHAR(100) NOT NULL,
+        [Content] NVARCHAR(MAX) NOT NULL,
+        [Color] NVARCHAR(100) NOT NULL DEFAULT ('#fffa65'),
+        [XPos] INT NOT NULL DEFAULT ((100)),
+        [YPos] INT NOT NULL DEFAULT ((100)),
+        [ReminderTime] DATETIME2(7) NULL,
+        [IsReminderSent] BIT NOT NULL DEFAULT ((0)),
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        CONSTRAINT [PK__StickyNo__3214EC078F3A9043] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[StickyNotes]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[SystemFieldConfigurations]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[SystemFieldConfigurations] (
+        [SettingID] INT IDENTITY(1,1) NOT NULL,
+        [Module] VARCHAR(50) NOT NULL,
+        [FormKey] VARCHAR(50) NOT NULL,
+        [FieldKey] VARCHAR(50) NOT NULL,
+        [IsRequired] BIT NOT NULL DEFAULT ((1)),
+        [IsVisible] BIT NOT NULL DEFAULT ((1)),
+        [Description] VARCHAR(255) NULL,
+        CONSTRAINT [PK__SystemFi__54372AFD0EC556FD] PRIMARY KEY CLUSTERED ([SettingID] ASC)
+    );
+    PRINT 'Created table [dbo].[SystemFieldConfigurations]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[Task_Assignees]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[Task_Assignees] (
+        [TaskID] INT NOT NULL,
+        [UserID] INT NOT NULL,
+        [UserName] NVARCHAR(100) NOT NULL,
+        [AssignedAt] DATETIME2(7) NOT NULL DEFAULT (getdate()),
+        CONSTRAINT [PK_Task_Assignees] PRIMARY KEY CLUSTERED ([TaskID] ASC, [UserID] ASC)
+    );
+    PRINT 'Created table [dbo].[Task_Assignees]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[Task_Roles]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[Task_Roles] (
+        [TaskID] INT NOT NULL,
+        [RoleName] NVARCHAR(50) NOT NULL,
+        [AssignedAt] DATETIME2(7) NOT NULL DEFAULT (getdate()),
+        CONSTRAINT [PK_Task_Roles] PRIMARY KEY CLUSTERED ([TaskID] ASC, [RoleName] ASC)
+    );
+    PRINT 'Created table [dbo].[Task_Roles]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[TaskAttachments]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[TaskAttachments] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [TaskId] INT NOT NULL,
+        [FileName] NVARCHAR(510) NOT NULL,
+        [FilePath] NVARCHAR(1000) NOT NULL,
+        [FileSize] BIGINT NOT NULL DEFAULT ((0)),
+        [ContentType] NVARCHAR(200) NULL,
+        [UploadedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        CONSTRAINT [PK__TaskAtta__3214EC0751AAD9D4] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[TaskAttachments]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[TaskComments]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[TaskComments] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [TaskId] INT NOT NULL,
+        [UserId] NVARCHAR(100) NOT NULL,
+        [Content] NVARCHAR(MAX) NOT NULL,
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        CONSTRAINT [PK__TaskComm__3214EC07C3FE3E22] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[TaskComments]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[TaskItems]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[TaskItems] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [Title] NVARCHAR(400) NOT NULL,
+        [Description] NVARCHAR(MAX) NULL,
+        [AssignedTo] NVARCHAR(100) NULL,
+        [AssignedBy] NVARCHAR(100) NOT NULL,
+        [DepartmentId] VARCHAR(50) NULL,
+        [Priority] INT NOT NULL DEFAULT ((1)),
+        [Status] INT NOT NULL DEFAULT ((0)),
+        [DueDate] DATETIME2(7) NULL,
+        [WhatsAppMessageSent] BIT NOT NULL DEFAULT ((0)),
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        [UpdatedAt] DATETIME2(7) NULL,
+        [CompletedAt] DATETIME2(7) NULL,
+        [SourceEntityType] NVARCHAR(50) NULL,
+        [SourceEntityRefId] NVARCHAR(100) NULL,
+        [TargetRole] NVARCHAR(50) NULL,
+        [CompletedBy] NVARCHAR(100) NULL,
+        [ActionUrl] NVARCHAR(300) NULL,
+        [DueWarningSent] BIT NOT NULL DEFAULT ((0)),
+        [OverdueWarningSent] BIT NOT NULL DEFAULT ((0)),
+        [AdditionalAssigneeIds] NVARCHAR(MAX) NULL,
+        [AssignedToNames] NVARCHAR(MAX) NULL,
+        [EmailMessageSent] BIT NOT NULL DEFAULT ((0)),
+        [IsRead] BIT NOT NULL DEFAULT ((0)),
+        [StartedAt] DATETIME2(7) NULL,
+        CONSTRAINT [PK__TaskItem__3214EC0731100EC0] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[TaskItems]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[User_Roles]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[User_Roles] (
+        [User_Role] VARCHAR(50) NOT NULL,
+        CONSTRAINT [PK_User_Roles] PRIMARY KEY CLUSTERED ([User_Role] ASC)
+    );
+    PRINT 'Created table [dbo].[User_Roles]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[UserPresences]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[UserPresences] (
+        [UserId] NVARCHAR(100) NOT NULL,
+        [Status] INT NOT NULL DEFAULT ((0)),
+        [LastSeen] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        [ConnectionId] NVARCHAR(400) NULL,
+        CONSTRAINT [PK__UserPres__1788CC4CE3BE2363] PRIMARY KEY CLUSTERED ([UserId] ASC)
+    );
+    PRINT 'Created table [dbo].[UserPresences]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[UserPushSubscriptions]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[UserPushSubscriptions] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [UserID] INT NULL,
+        [UserName] NVARCHAR(100) NOT NULL,
+        [Endpoint] NVARCHAR(1000) NOT NULL,
+        [P256dh] NVARCHAR(255) NOT NULL,
+        [Auth] NVARCHAR(255) NOT NULL,
+        [DeviceName] VARCHAR(500) NULL,
+        [CreatedAt] DATETIME NOT NULL DEFAULT (getdate()),
+        [LastUsedAt] DATETIME NULL,
+        CONSTRAINT [PK__UserPush__3214EC07A243A25B] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[UserPushSubscriptions]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[Users_User_Roles]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[Users_User_Roles] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [UserID] INT NOT NULL,
+        [User_Role] VARCHAR(50) NOT NULL,
+        CONSTRAINT [PK__Users_Us__F57BD2D7A3950047] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[Users_User_Roles]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[VehicleCategories]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[VehicleCategories] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [CategoryName] VARCHAR(50) NOT NULL,
+        [SortOrder] INT NOT NULL DEFAULT ((0)),
+        [Active] BIT NOT NULL DEFAULT ((1)),
+        CONSTRAINT [PK_VehicleCategories] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[VehicleCategories]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[VehicleEntries]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[VehicleEntries] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [VehicleNumber] VARCHAR(50) NOT NULL,
+        [VehicleType] VARCHAR(50) NULL,
+        [DriverName] VARCHAR(100) NULL,
+        [DriverCNIC] VARCHAR(50) NULL,
+        [DriverMobile] VARCHAR(50) NULL,
+        [SupplierCompany] VARCHAR(150) NULL,
+        [Transporter] VARCHAR(150) NULL,
+        [Purpose] VARCHAR(255) NULL,
+        [CategoryId] INT NULL,
+        [EntryTime] DATETIME NOT NULL DEFAULT (getdate()),
+        [ExitTime] DATETIME NULL,
+        [VehiclePhotoBase64] VARCHAR(MAX) NULL,
+        [Status] VARCHAR(20) NOT NULL DEFAULT ('Inside'),
+        [CreatedBy] VARCHAR(50) NULL,
+        [UpdatedBy] VARCHAR(50) NULL,
+        [CreatedAt] DATETIME NOT NULL DEFAULT (getdate()),
+        [UpdatedAt] DATETIME NULL,
+        [Remarks] VARCHAR(255) NULL,
+        CONSTRAINT [PK_VehicleEntries] PRIMARY KEY CLUSTERED ([EntryID] ASC)
+    );
+    PRINT 'Created table [dbo].[VehicleEntries]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[VenderAssItems_Revisions]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[VenderAssItems_Revisions] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [VAI_RefID] INT NOT NULL,
+        [Rate] FLOAT NULL,
+        [Remarks] VARCHAR(255) NULL,
+        [UserName] VARCHAR(50) NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [DTEntry] DATETIME NULL DEFAULT (getdate())
+    );
+    PRINT 'Created table [dbo].[VenderAssItems_Revisions]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[VendRcvdDetail_QC_Report]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[VendRcvdDetail_QC_Report] (
+        [VRD_RefID] INT NOT NULL,
+        [TrayNo] VARCHAR(50) NULL,
+        [UserName] VARCHAR(50) NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [DTEntry] DATETIME NULL DEFAULT (getdate()),
+        [PassQty] INT NULL,
+        CONSTRAINT [PK_VendRcvdDetail_QC_Report] PRIMARY KEY CLUSTERED ([VRD_RefID] ASC)
+    );
+    PRINT 'Created table [dbo].[VendRcvdDetail_QC_Report]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[VendRcvdDetail_QC_Report_PIP]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[VendRcvdDetail_QC_Report_PIP] (
+        [VRD_RefID] INT NOT NULL,
+        [PIP_RefID] INT NOT NULL,
+        [DT] DATETIME NULL,
+        [EmpID] VARCHAR(50) NOT NULL,
+        [Pieces] INT NULL,
+        [Remarks] VARCHAR(255) NULL,
+        [Action] TINYINT NULL,
+        CONSTRAINT [PK_VendRcvdDetail_QC_Report_PIP] PRIMARY KEY CLUSTERED ([VRD_RefID] ASC, [PIP_RefID] ASC)
+    );
+    PRINT 'Created table [dbo].[VendRcvdDetail_QC_Report_PIP]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[VendRcvdDetailPO_Hidden_Billing]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[VendRcvdDetailPO_Hidden_Billing] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [VRDPO_RefID] INT NOT NULL,
+        [UserName] VARCHAR(50) NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [DTEntry] DATETIME NULL DEFAULT (getdate())
+    );
+    PRINT 'Created table [dbo].[VendRcvdDetailPO_Hidden_Billing]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[Visitors]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[Visitors] (
+        [EntryID] INT IDENTITY(1,1) NOT NULL,
+        [VisitorName] VARCHAR(50) NULL,
+        [CompanyName] VARCHAR(50) NULL,
+        [NICNumber] VARCHAR(50) NULL,
+        [EmpID] VARCHAR(50) NULL,
+        [DT] DATETIME NULL,
+        [Purpose] VARCHAR(255) NULL,
+        [Remarks] VARCHAR(255) NULL,
+        [UserName] VARCHAR(50) NULL,
+        [MachineName] VARCHAR(50) NULL,
+        [DTEntry] DATETIME NULL DEFAULT (getdate()),
+        [TimeOut] DATETIME NULL,
+        [ConcernedPerson] VARCHAR(50) NULL,
+        [MobileNo] VARCHAR(50) NULL,
+        [CardNo] VARCHAR(50) NULL,
+        [VendID] INT NULL,
+        [EmpNameManual] VARCHAR(50) NULL,
+        [VendNameManual] VARCHAR(50) NULL,
+        [ConcernedPersonEmail] VARCHAR(150) NULL,
+        [ConcernedPersonWhatsApp] VARCHAR(50) NULL,
+        [NotifyByEmail] BIT NOT NULL DEFAULT ((0)),
+        [NotifyByWhatsApp] BIT NOT NULL DEFAULT ((0)),
+        [VisitCode] VARCHAR(50) NULL,
+        [QrPayload] VARCHAR(255) NULL,
+        [LastNotificationAt] DATETIME NULL,
+        [NotificationStatus] VARCHAR(50) NULL,
+        [OutVerifiedBy] VARCHAR(50) NULL,
+        [OutVerifiedAt] DATETIME NULL,
+        [OutVerificationInput] VARCHAR(100) NULL
+    );
+    PRINT 'Created table [dbo].[Visitors]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[WorkflowConfigurations]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[WorkflowConfigurations] (
+        [WorkflowCode] VARCHAR(50) NOT NULL,
+        [WorkflowName] VARCHAR(100) NOT NULL,
+        [Module] VARCHAR(50) NOT NULL,
+        [Description] VARCHAR(255) NULL,
+        [IsEnabled] BIT NOT NULL DEFAULT ((1)),
+        [ApproverRole] VARCHAR(50) NOT NULL DEFAULT ('Director'),
+        [UpdatedDate] DATETIME NOT NULL DEFAULT (getdate()),
+        [UpdatedBy] VARCHAR(50) NULL,
+        CONSTRAINT [PK_WorkflowConfigurations] PRIMARY KEY CLUSTERED ([WorkflowCode] ASC)
+    );
+    PRINT 'Created table [dbo].[WorkflowConfigurations]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[WorkflowExemptRoles]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[WorkflowExemptRoles] (
+        [ID] INT IDENTITY(1,1) NOT NULL,
+        [WorkflowCode] VARCHAR(50) NOT NULL,
+        [RoleName] VARCHAR(50) NOT NULL,
+        CONSTRAINT [PK_WorkflowExemptRoles] PRIMARY KEY CLUSTERED ([ID] ASC)
+    );
+    PRINT 'Created table [dbo].[WorkflowExemptRoles]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[WorkflowSteps]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[WorkflowSteps] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [WorkflowTemplateId] INT NOT NULL,
+        [StepOrder] INT NOT NULL,
+        [StepName] NVARCHAR(MAX) NOT NULL,
+        [ApproverType] INT NOT NULL,
+        [SpecificUserId] NVARCHAR(100) NULL,
+        [RoleName] NVARCHAR(MAX) NULL,
+        [RequiredAction] INT NOT NULL,
+        [SLAHours] INT NOT NULL DEFAULT ((24)),
+        CONSTRAINT [PK__Workflow__3214EC07C17954CF] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[WorkflowSteps]';
+END
+GO
+
+IF OBJECT_ID(N'[dbo].[WorkflowTemplates]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[WorkflowTemplates] (
+        [Id] INT IDENTITY(1,1) NOT NULL,
+        [Name] NVARCHAR(400) NOT NULL,
+        [Description] NVARCHAR(MAX) NULL,
+        [RequestType] NVARCHAR(200) NOT NULL,
+        [IsActive] BIT NOT NULL DEFAULT ((1)),
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT (getutcdate()),
+        [UpdatedAt] DATETIME2(7) NULL,
+        CONSTRAINT [PK__Workflow__3214EC078BD3B732] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+    PRINT 'Created table [dbo].[WorkflowTemplates]';
+END
+GO
+
+-- Indexes on newly created tables
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AnnouncementAcknowledgments_Announcement_User' AND object_id = OBJECT_ID(N'[dbo].[AnnouncementAcknowledgments]'))
+    CREATE UNIQUE NONCLUSTERED INDEX [IX_AnnouncementAcknowledgments_Announcement_User] ON [dbo].[AnnouncementAcknowledgments] ([AnnouncementId] ASC, [UserId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AnnouncementAttachments_AnnouncementId' AND object_id = OBJECT_ID(N'[dbo].[AnnouncementAttachments]'))
+    CREATE NONCLUSTERED INDEX [IX_AnnouncementAttachments_AnnouncementId] ON [dbo].[AnnouncementAttachments] ([AnnouncementId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Announcements_CreatedAt' AND object_id = OBJECT_ID(N'[dbo].[Announcements]'))
+    CREATE NONCLUSTERED INDEX [IX_Announcements_CreatedAt] ON [dbo].[Announcements] ([CreatedAt] DESC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Announcements_CreatedBy' AND object_id = OBJECT_ID(N'[dbo].[Announcements]'))
+    CREATE NONCLUSTERED INDEX [IX_Announcements_CreatedBy] ON [dbo].[Announcements] ([CreatedBy] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Announcements_DepartmentId' AND object_id = OBJECT_ID(N'[dbo].[Announcements]'))
+    CREATE NONCLUSTERED INDEX [IX_Announcements_DepartmentId] ON [dbo].[Announcements] ([DepartmentId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AppNotifications_TargetUser_IsRead' AND object_id = OBJECT_ID(N'[dbo].[AppNotifications]'))
+    CREATE NONCLUSTERED INDEX [IX_AppNotifications_TargetUser_IsRead] ON [dbo].[AppNotifications] ([TargetUserId] ASC, [IsRead] ASC, [CreatedAt] DESC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ApprovalDelegations_DelegateeId' AND object_id = OBJECT_ID(N'[dbo].[ApprovalDelegations]'))
+    CREATE NONCLUSTERED INDEX [IX_ApprovalDelegations_DelegateeId] ON [dbo].[ApprovalDelegations] ([DelegateeId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ApprovalDelegations_DelegatorId' AND object_id = OBJECT_ID(N'[dbo].[ApprovalDelegations]'))
+    CREATE NONCLUSTERED INDEX [IX_ApprovalDelegations_DelegatorId] ON [dbo].[ApprovalDelegations] ([DelegatorId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ApprovalRequestAttachments_ApprovalRequestId' AND object_id = OBJECT_ID(N'[dbo].[ApprovalRequestAttachments]'))
+    CREATE NONCLUSTERED INDEX [IX_ApprovalRequestAttachments_ApprovalRequestId] ON [dbo].[ApprovalRequestAttachments] ([ApprovalRequestId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ApprovalRequestHistories_ApprovalRequestId' AND object_id = OBJECT_ID(N'[dbo].[ApprovalRequestHistories]'))
+    CREATE NONCLUSTERED INDEX [IX_ApprovalRequestHistories_ApprovalRequestId] ON [dbo].[ApprovalRequestHistories] ([ApprovalRequestId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ApprovalRequests_DepartmentId' AND object_id = OBJECT_ID(N'[dbo].[ApprovalRequests]'))
+    CREATE NONCLUSTERED INDEX [IX_ApprovalRequests_DepartmentId] ON [dbo].[ApprovalRequests] ([DepartmentId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ApprovalRequests_RequesterId' AND object_id = OBJECT_ID(N'[dbo].[ApprovalRequests]'))
+    CREATE NONCLUSTERED INDEX [IX_ApprovalRequests_RequesterId] ON [dbo].[ApprovalRequests] ([RequesterId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ApprovalRequests_WorkflowTemplateId' AND object_id = OBJECT_ID(N'[dbo].[ApprovalRequests]'))
+    CREATE NONCLUSTERED INDEX [IX_ApprovalRequests_WorkflowTemplateId] ON [dbo].[ApprovalRequests] ([WorkflowTemplateId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ChannelMembers_ChannelId_UserId' AND object_id = OBJECT_ID(N'[dbo].[ChannelMembers]'))
+    CREATE UNIQUE NONCLUSTERED INDEX [IX_ChannelMembers_ChannelId_UserId] ON [dbo].[ChannelMembers] ([ChannelId] ASC, [UserId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ChannelMembers_UserId' AND object_id = OBJECT_ID(N'[dbo].[ChannelMembers]'))
+    CREATE NONCLUSTERED INDEX [IX_ChannelMembers_UserId] ON [dbo].[ChannelMembers] ([UserId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Channels_CreatedBy' AND object_id = OBJECT_ID(N'[dbo].[Channels]'))
+    CREATE NONCLUSTERED INDEX [IX_Channels_CreatedBy] ON [dbo].[Channels] ([CreatedBy] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Channels_DepartmentId' AND object_id = OBJECT_ID(N'[dbo].[Channels]'))
+    CREATE NONCLUSTERED INDEX [IX_Channels_DepartmentId] ON [dbo].[Channels] ([DepartmentId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_EntityAttachments_Lookup' AND object_id = OBJECT_ID(N'[dbo].[EntityAttachments]'))
+    CREATE NONCLUSTERED INDEX [IX_EntityAttachments_Lookup] ON [dbo].[EntityAttachments] ([EntityType] ASC, [EntityId] ASC, [EntitySecondaryId] ASC, [IsDeleted] ASC) INCLUDE ([OriginalFileName], [FileSize], [FileExtension], [UploadedAt], [UploadedBy]);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_EntityNotes_Lookup' AND object_id = OBJECT_ID(N'[dbo].[EntityNotes]'))
+    CREATE NONCLUSTERED INDEX [IX_EntityNotes_Lookup] ON [dbo].[EntityNotes] ([EntityType] ASC, [EntityId] ASC, [EntitySecondaryId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_GameScores_UserId' AND object_id = OBJECT_ID(N'[dbo].[GameScores]'))
+    CREATE NONCLUSTERED INDEX [IX_GameScores_UserId] ON [dbo].[GameScores] ([UserId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Meetings_OrganizerId' AND object_id = OBJECT_ID(N'[dbo].[Meetings]'))
+    CREATE NONCLUSTERED INDEX [IX_Meetings_OrganizerId] ON [dbo].[Meetings] ([OrganizerId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Meetings_ScheduledStartTime' AND object_id = OBJECT_ID(N'[dbo].[Meetings]'))
+    CREATE NONCLUSTERED INDEX [IX_Meetings_ScheduledStartTime] ON [dbo].[Meetings] ([ScheduledStartTime] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MessageAttachments_MessageId' AND object_id = OBJECT_ID(N'[dbo].[MessageAttachments]'))
+    CREATE NONCLUSTERED INDEX [IX_MessageAttachments_MessageId] ON [dbo].[MessageAttachments] ([MessageId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Messages_ChannelId_SentAt' AND object_id = OBJECT_ID(N'[dbo].[Messages]'))
+    CREATE NONCLUSTERED INDEX [IX_Messages_ChannelId_SentAt] ON [dbo].[Messages] ([ChannelId] ASC, [SentAt] DESC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Messages_ParentMessageId' AND object_id = OBJECT_ID(N'[dbo].[Messages]'))
+    CREATE NONCLUSTERED INDEX [IX_Messages_ParentMessageId] ON [dbo].[Messages] ([ParentMessageId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Messages_Sender_Receiver' AND object_id = OBJECT_ID(N'[dbo].[Messages]'))
+    CREATE NONCLUSTERED INDEX [IX_Messages_Sender_Receiver] ON [dbo].[Messages] ([SenderId] ASC, [ReceiverId] ASC, [SentAt] DESC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MinuteApprovals_CreatedByUserId' AND object_id = OBJECT_ID(N'[dbo].[MinuteApprovals]'))
+    CREATE NONCLUSTERED INDEX [IX_MinuteApprovals_CreatedByUserId] ON [dbo].[MinuteApprovals] ([CreatedByUserId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MinuteApprovals_Date' AND object_id = OBJECT_ID(N'[dbo].[MinuteApprovals]'))
+    CREATE NONCLUSTERED INDEX [IX_MinuteApprovals_Date] ON [dbo].[MinuteApprovals] ([Date] DESC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MinuteApprovals_ForwardToUserId' AND object_id = OBJECT_ID(N'[dbo].[MinuteApprovals]'))
+    CREATE NONCLUSTERED INDEX [IX_MinuteApprovals_ForwardToUserId] ON [dbo].[MinuteApprovals] ([ForwardToUserId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MinuteAttachments_MinuteApprovalId' AND object_id = OBJECT_ID(N'[dbo].[MinuteAttachments]'))
+    CREATE NONCLUSTERED INDEX [IX_MinuteAttachments_MinuteApprovalId] ON [dbo].[MinuteAttachments] ([MinuteApprovalId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MinuteWorkflowHistories_MinuteApprovalId' AND object_id = OBJECT_ID(N'[dbo].[MinuteWorkflowHistories]'))
+    CREATE NONCLUSTERED INDEX [IX_MinuteWorkflowHistories_MinuteApprovalId] ON [dbo].[MinuteWorkflowHistories] ([MinuteApprovalId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PPC_SF_Alloc_Order_Item' AND object_id = OBJECT_ID(N'[dbo].[PPC_Order_Item_SF_Allocations]'))
+    CREATE NONCLUSTERED INDEX [IX_PPC_SF_Alloc_Order_Item] ON [dbo].[PPC_Order_Item_SF_Allocations] ([OrderNo] ASC, [ItemID] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PPC_Exceptions_Order_Item' AND object_id = OBJECT_ID(N'[dbo].[PPC_Order_Planning_Exceptions]'))
+    CREATE NONCLUSTERED INDEX [IX_PPC_Exceptions_Order_Item] ON [dbo].[PPC_Order_Planning_Exceptions] ([OrderNo] ASC, [ItemID] ASC, [CreatedAt] DESC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ProdDelReq_Active' AND object_id = OBJECT_ID(N'[dbo].[ProductionDeletionRequests]'))
+    CREATE NONCLUSTERED INDEX [IX_ProdDelReq_Active] ON [dbo].[ProductionDeletionRequests] ([EntityRefID] ASC, [Status] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ProdDelReq_LotNo' AND object_id = OBJECT_ID(N'[dbo].[ProductionDeletionRequests]'))
+    CREATE NONCLUSTERED INDEX [IX_ProdDelReq_LotNo] ON [dbo].[ProductionDeletionRequests] ([LotNo] ASC, [Status] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ProdDelReq_TypeStatus' AND object_id = OBJECT_ID(N'[dbo].[ProductionDeletionRequests]'))
+    CREATE NONCLUSTERED INDEX [IX_ProdDelReq_TypeStatus] ON [dbo].[ProductionDeletionRequests] ([RequestType] ASC, [Status] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_RemoteAccessRequests_Expires' AND object_id = OBJECT_ID(N'[dbo].[RemoteAccessRequests]'))
+    CREATE NONCLUSTERED INDEX [IX_RemoteAccessRequests_Expires] ON [dbo].[RemoteAccessRequests] ([Status] ASC, [ExpiresAt] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_RemoteAccessRequests_User_Status' AND object_id = OBJECT_ID(N'[dbo].[RemoteAccessRequests]'))
+    CREATE NONCLUSTERED INDEX [IX_RemoteAccessRequests_User_Status] ON [dbo].[RemoteAccessRequests] ([UserID] ASC, [Status] ASC, [RequestDT] DESC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_StickyNotes_UserId' AND object_id = OBJECT_ID(N'[dbo].[StickyNotes]'))
+    CREATE NONCLUSTERED INDEX [IX_StickyNotes_UserId] ON [dbo].[StickyNotes] ([UserId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UQ_SystemFieldConfigurations' AND object_id = OBJECT_ID(N'[dbo].[SystemFieldConfigurations]'))
+    CREATE UNIQUE NONCLUSTERED INDEX [UQ_SystemFieldConfigurations] ON [dbo].[SystemFieldConfigurations] ([Module] ASC, [FormKey] ASC, [FieldKey] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_TaskAttachments_TaskId' AND object_id = OBJECT_ID(N'[dbo].[TaskAttachments]'))
+    CREATE NONCLUSTERED INDEX [IX_TaskAttachments_TaskId] ON [dbo].[TaskAttachments] ([TaskId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_TaskComments_TaskId' AND object_id = OBJECT_ID(N'[dbo].[TaskComments]'))
+    CREATE NONCLUSTERED INDEX [IX_TaskComments_TaskId] ON [dbo].[TaskComments] ([TaskId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_TaskItems_AssignedBy' AND object_id = OBJECT_ID(N'[dbo].[TaskItems]'))
+    CREATE NONCLUSTERED INDEX [IX_TaskItems_AssignedBy] ON [dbo].[TaskItems] ([AssignedBy] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_TaskItems_AssignedTo' AND object_id = OBJECT_ID(N'[dbo].[TaskItems]'))
+    CREATE NONCLUSTERED INDEX [IX_TaskItems_AssignedTo] ON [dbo].[TaskItems] ([AssignedTo] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_TaskItems_DepartmentId' AND object_id = OBJECT_ID(N'[dbo].[TaskItems]'))
+    CREATE NONCLUSTERED INDEX [IX_TaskItems_DepartmentId] ON [dbo].[TaskItems] ([DepartmentId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_TaskItems_SourceEntity' AND object_id = OBJECT_ID(N'[dbo].[TaskItems]'))
+    CREATE NONCLUSTERED INDEX [IX_TaskItems_SourceEntity] ON [dbo].[TaskItems] ([SourceEntityType] ASC, [SourceEntityRefId] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_TaskItems_Status' AND object_id = OBJECT_ID(N'[dbo].[TaskItems]'))
+    CREATE NONCLUSTERED INDEX [IX_TaskItems_Status] ON [dbo].[TaskItems] ([Status] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_TaskItems_TargetRole_Status' AND object_id = OBJECT_ID(N'[dbo].[TaskItems]'))
+    CREATE NONCLUSTERED INDEX [IX_TaskItems_TargetRole_Status] ON [dbo].[TaskItems] ([TargetRole] ASC, [Status] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UQ_WorkflowExemptRoles_Code_Role' AND object_id = OBJECT_ID(N'[dbo].[WorkflowExemptRoles]'))
+    CREATE UNIQUE NONCLUSTERED INDEX [UQ_WorkflowExemptRoles_Code_Role] ON [dbo].[WorkflowExemptRoles] ([WorkflowCode] ASC, [RoleName] ASC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_WorkflowSteps_WorkflowTemplateId' AND object_id = OBJECT_ID(N'[dbo].[WorkflowSteps]'))
+    CREATE NONCLUSTERED INDEX [IX_WorkflowSteps_WorkflowTemplateId] ON [dbo].[WorkflowSteps] ([WorkflowTemplateId] ASC);
+GO
+
 -- =============================================================================
--- PHASE 3: MISSING COLUMNS ON EXISTING TABLES
+-- SECTION 2: ADD MISSING COLUMNS TO EXISTING TABLES
 -- =============================================================================
 IF COL_LENGTH(N'[dbo].[Accounts]', N'BudgetAccount') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Accounts] ADD [BudgetAccount] [bit] NOT NULL CONSTRAINT [DF__Accounts__Budget__5BE5D44E] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Accounts] ADD [BudgetAccount] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Accounts].[BudgetAccount]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Accounts]', N'BudgetAccount_Glance') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Accounts] ADD [BudgetAccount_Glance] [bit] NOT NULL CONSTRAINT [DF__Accounts__Budget__5CD9F887] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Accounts] ADD [BudgetAccount_Glance] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Accounts].[BudgetAccount_Glance]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Accounts]', N'IsNonTransaction') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Accounts] ADD [IsNonTransaction] [bit] NULL CONSTRAINT [DF__Accounts__IsNonT__5DCE1CC0] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Accounts] ADD [IsNonTransaction] BIT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Accounts].[IsNonTransaction]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Accounts]', N'ShowInExpenseReport') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Accounts] ADD [ShowInExpenseReport] [bit] NULL CONSTRAINT [DF__Accounts__ShowIn__5EC240F9] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Accounts] ADD [ShowInExpenseReport] BIT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Accounts].[ShowInExpenseReport]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Accounts]', N'ShowInBalanceSheet') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Accounts] ADD [ShowInBalanceSheet] [bit] NULL CONSTRAINT [DF__Accounts__ShowIn__5FB66532] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Accounts] ADD [ShowInBalanceSheet] BIT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Accounts].[ShowInBalanceSheet]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Accounts]', N'SpecialAccount') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Accounts] ADD [SpecialAccount] [bit] NULL CONSTRAINT [DF__Accounts__Specia__60AA896B] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Accounts] ADD [SpecialAccount] BIT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Accounts].[SpecialAccount]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[AttendanceMachine]', N'Clientkey') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[AttendanceMachine] ADD [Clientkey] [varchar](50) NULL CONSTRAINT [DF__Attendanc__Clien__5503CC95] DEFAULT ('Default') WITH VALUES;
+    ALTER TABLE [dbo].[AttendanceMachine] ADD [Clientkey] VARCHAR(50) NULL DEFAULT ('Default') WITH VALUES;
+    PRINT 'Added column [dbo].[AttendanceMachine].[Clientkey]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Company]', N'Employees_Prefix') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Company] ADD [Employees_Prefix] [varchar](5) NULL;
+    ALTER TABLE [dbo].[Company] ADD [Employees_Prefix] VARCHAR(5) NULL;
+    PRINT 'Added column [dbo].[Company].[Employees_Prefix]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[CustomerQuotationsItems]', N'ItemRemarks') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[CustomerQuotationsItems] ADD [ItemRemarks] [varchar](MAX) NULL;
+    ALTER TABLE [dbo].[CustomerQuotationsItems] ADD [ItemRemarks] VARCHAR(MAX) NULL;
+    PRINT 'Added column [dbo].[CustomerQuotationsItems].[ItemRemarks]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[CustomInvoice]', N'GDNo') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[CustomInvoice] ADD [GDNo] [varchar](50) NULL;
+    ALTER TABLE [dbo].[CustomInvoice] ADD [GDNo] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[CustomInvoice].[GDNo]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[CustomInvoice]', N'InvoiceTo') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[CustomInvoice] ADD [InvoiceTo] [varchar](255) NULL;
+    ALTER TABLE [dbo].[CustomInvoice] ADD [InvoiceTo] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[CustomInvoice].[InvoiceTo]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[DispatchListDetail_VRD]', N'EntryDT') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[DispatchListDetail_VRD] ADD [EntryDT] [datetime] NULL CONSTRAINT [DF_DispatchListDetail_VRD_EntryDT] DEFAULT (getdate()) WITH VALUES;
+    ALTER TABLE [dbo].[DispatchListDetail_VRD] ADD [EntryDT] DATETIME NULL DEFAULT (getdate()) WITH VALUES;
+    PRINT 'Added column [dbo].[DispatchListDetail_VRD].[EntryDT]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[DispatchListDetail_VRD]', N'AddedBy') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[DispatchListDetail_VRD] ADD [AddedBy] [varchar](50) NULL;
+    ALTER TABLE [dbo].[DispatchListDetail_VRD] ADD [AddedBy] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[DispatchListDetail_VRD].[AddedBy]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[EmployeeAttendanceCatagories]', N'Saturday_Early_Out_Mins') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[EmployeeAttendanceCatagories] ADD [Saturday_Early_Out_Mins] [int] NOT NULL CONSTRAINT [DF_EmployeeAttendanceCatagories_Saturday_Early_Out_Mins] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[EmployeeAttendanceCatagories] ADD [Saturday_Early_Out_Mins] INT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[EmployeeAttendanceCatagories].[Saturday_Early_Out_Mins]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Employees]', N'Caste') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Employees] ADD [Caste] [varchar](50) NULL;
+    ALTER TABLE [dbo].[Employees] ADD [Caste] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[Employees].[Caste]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Employees]', N'CNIC_PDF') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Employees] ADD [CNIC_PDF] [image] NULL;
+    ALTER TABLE [dbo].[Employees] ADD [CNIC_PDF] IMAGE NULL;
+    PRINT 'Added column [dbo].[Employees].[CNIC_PDF]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Employees]', N'CNIC_PDF_FileName') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Employees] ADD [CNIC_PDF_FileName] [varchar](1000) NULL;
+    ALTER TABLE [dbo].[Employees] ADD [CNIC_PDF_FileName] VARCHAR(1000) NULL;
+    PRINT 'Added column [dbo].[Employees].[CNIC_PDF_FileName]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Employees]', N'Maslak') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Employees] ADD [Maslak] [varchar](50) NULL;
+    ALTER TABLE [dbo].[Employees] ADD [Maslak] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[Employees].[Maslak]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Employees]', N'Pay_Full_Salary') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Employees] ADD [Pay_Full_Salary] [bit] NOT NULL CONSTRAINT [DF_Employees_Pay_Full_Salary] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Employees] ADD [Pay_Full_Salary] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Employees].[Pay_Full_Salary]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Employees_ST_Sheet_Posting]', N'Posting_Type') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Employees_ST_Sheet_Posting] ADD [Posting_Type] [tinyint] NOT NULL CONSTRAINT [DF_Employees_ST_Sheet_Posting_Posting_Type] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Employees_ST_Sheet_Posting] ADD [Posting_Type] TINYINT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Employees_ST_Sheet_Posting].[Posting_Type]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FCustomerCatalog]', N'MDMA') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FCustomerCatalog] ADD [MDMA] [varchar](255) NULL;
+    ALTER TABLE [dbo].[FCustomerCatalog] ADD [MDMA] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[FCustomerCatalog].[MDMA]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FCustomerCatalog]', N'SFDA_Listing_No') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FCustomerCatalog] ADD [SFDA_Listing_No] [varchar](255) NULL;
+    ALTER TABLE [dbo].[FCustomerCatalog] ADD [SFDA_Listing_No] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[FCustomerCatalog].[SFDA_Listing_No]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FCustomerCatalog]', N'MD_Group') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FCustomerCatalog] ADD [MD_Group] [varchar](50) NULL;
+    ALTER TABLE [dbo].[FCustomerCatalog] ADD [MD_Group] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[FCustomerCatalog].[MD_Group]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FCustomerOrders]', N'Packaging_Weight') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FCustomerOrders] ADD [Packaging_Weight] [varchar](4000) NULL;
+    ALTER TABLE [dbo].[FCustomerOrders] ADD [Packaging_Weight] VARCHAR(4000) NULL;
+    PRINT 'Added column [dbo].[FCustomerOrders].[Packaging_Weight]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FCustomerOrders]', N'Authorized') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FCustomerOrders] ADD [Authorized] [bit] NOT NULL CONSTRAINT [DF_FCustomerOrders_Authorized] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[FCustomerOrders] ADD [Authorized] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[FCustomerOrders].[Authorized]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FCustomerOrders]', N'AuthorizedBy') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FCustomerOrders] ADD [AuthorizedBy] [varchar](50) NULL;
+    ALTER TABLE [dbo].[FCustomerOrders] ADD [AuthorizedBy] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[FCustomerOrders].[AuthorizedBy]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FCustomerOrders]', N'AuthorizedDT') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FCustomerOrders] ADD [AuthorizedDT] [datetime] NULL;
+    ALTER TABLE [dbo].[FCustomerOrders] ADD [AuthorizedDT] DATETIME NULL;
+    PRINT 'Added column [dbo].[FCustomerOrders].[AuthorizedDT]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'AcumulatedDepriciation') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [AcumulatedDepriciation] [real] NULL CONSTRAINT [DF__FixedAsse__Acumu__6292D1DD] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[FixedAssets] ADD [AcumulatedDepriciation] REAL NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[FixedAssets].[AcumulatedDepriciation]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'DepriciationRate') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [DepriciationRate] [real] NULL CONSTRAINT [DF__FixedAsse__Depri__6386F616] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[FixedAssets] ADD [DepriciationRate] REAL NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[FixedAssets].[DepriciationRate]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'VRDPO_RefID') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [VRDPO_RefID] [int] NULL;
+    ALTER TABLE [dbo].[FixedAssets] ADD [VRDPO_RefID] INT NULL;
+    PRINT 'Added column [dbo].[FixedAssets].[VRDPO_RefID]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'OldCode') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [OldCode] [varchar](255) NULL;
+    ALTER TABLE [dbo].[FixedAssets] ADD [OldCode] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[FixedAssets].[OldCode]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'Disposed') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [Disposed] [bit] NULL CONSTRAINT [DF__FixedAsse__Dispo__647B1A4F] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[FixedAssets] ADD [Disposed] BIT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[FixedAssets].[Disposed]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'DTDisposal') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [DTDisposal] [datetime] NULL;
+    ALTER TABLE [dbo].[FixedAssets] ADD [DTDisposal] DATETIME NULL;
+    PRINT 'Added column [dbo].[FixedAssets].[DTDisposal]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'SalePrice') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [SalePrice] [real] NULL CONSTRAINT [DF__FixedAsse__SaleP__656F3E88] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[FixedAssets] ADD [SalePrice] REAL NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[FixedAssets].[SalePrice]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'WDV') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [WDV] [real] NULL CONSTRAINT [DF__FixedAssets__WDV__666362C1] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[FixedAssets] ADD [WDV] REAL NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[FixedAssets].[WDV]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'Remarks') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [Remarks] [varchar](1000) NULL;
+    ALTER TABLE [dbo].[FixedAssets] ADD [Remarks] VARCHAR(1000) NULL;
+    PRINT 'Added column [dbo].[FixedAssets].[Remarks]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'From_JV') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [From_JV] [bit] NULL CONSTRAINT [DF__FixedAsse__From___675786FA] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[FixedAssets] ADD [From_JV] BIT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[FixedAssets].[From_JV]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'VchrNo') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [VchrNo] [varchar](50) NULL;
+    ALTER TABLE [dbo].[FixedAssets] ADD [VchrNo] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[FixedAssets].[VchrNo]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'Disposed_Type') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [Disposed_Type] [tinyint] NULL CONSTRAINT [DF__FixedAsse__Dispo__684BAB33] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[FixedAssets] ADD [Disposed_Type] TINYINT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[FixedAssets].[Disposed_Type]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'EmpID') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [EmpID] [varchar](50) NULL;
+    ALTER TABLE [dbo].[FixedAssets] ADD [EmpID] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[FixedAssets].[EmpID]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'Approved') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [Approved] [tinyint] NULL CONSTRAINT [DF__FixedAsse__Appro__693FCF6C] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[FixedAssets] ADD [Approved] TINYINT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[FixedAssets].[Approved]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'RcvProcessDT') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [RcvProcessDT] [datetime] NULL;
+    ALTER TABLE [dbo].[FixedAssets] ADD [RcvProcessDT] DATETIME NULL;
+    PRINT 'Added column [dbo].[FixedAssets].[RcvProcessDT]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'UserName') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [UserName] [varchar](50) NULL;
+    ALTER TABLE [dbo].[FixedAssets] ADD [UserName] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[FixedAssets].[UserName]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'MachineName') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [MachineName] [varchar](50) NULL;
+    ALTER TABLE [dbo].[FixedAssets] ADD [MachineName] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[FixedAssets].[MachineName]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'CaseClosed') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [CaseClosed] [tinyint] NULL CONSTRAINT [DF__FixedAsse__CaseC__6A33F3A5] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[FixedAssets] ADD [CaseClosed] TINYINT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[FixedAssets].[CaseClosed]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'CC_UserName') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [CC_UserName] [varchar](50) NULL;
+    ALTER TABLE [dbo].[FixedAssets] ADD [CC_UserName] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[FixedAssets].[CC_UserName]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'CC_MachineName') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [CC_MachineName] [varchar](50) NULL;
+    ALTER TABLE [dbo].[FixedAssets] ADD [CC_MachineName] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[FixedAssets].[CC_MachineName]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'CC_EntryDT') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [CC_EntryDT] [datetime] NULL;
+    ALTER TABLE [dbo].[FixedAssets] ADD [CC_EntryDT] DATETIME NULL;
+    PRINT 'Added column [dbo].[FixedAssets].[CC_EntryDT]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'EntryDT') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [EntryDT] [datetime] NULL;
+    ALTER TABLE [dbo].[FixedAssets] ADD [EntryDT] DATETIME NULL;
+    PRINT 'Added column [dbo].[FixedAssets].[EntryDT]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets]', N'InActiveDT') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets] ADD [InActiveDT] [datetime] NULL;
+    ALTER TABLE [dbo].[FixedAssets] ADD [InActiveDT] DATETIME NULL;
+    PRINT 'Added column [dbo].[FixedAssets].[InActiveDT]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets_Master]', N'PercentRate') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets_Master] ADD [PercentRate] [real] NULL CONSTRAINT [DF__FixedAsse__Perce__6B2817DE] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[FixedAssets_Master] ADD [PercentRate] REAL NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[FixedAssets_Master].[PercentRate]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets_Master]', N'AccumAccNo') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets_Master] ADD [AccumAccNo] [nvarchar](510) NULL;
+    ALTER TABLE [dbo].[FixedAssets_Master] ADD [AccumAccNo] NVARCHAR(510) NULL;
+    PRINT 'Added column [dbo].[FixedAssets_Master].[AccumAccNo]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets_Master]', N'DepriciationAccNo') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets_Master] ADD [DepriciationAccNo] [nvarchar](510) NULL;
+    ALTER TABLE [dbo].[FixedAssets_Master] ADD [DepriciationAccNo] NVARCHAR(510) NULL;
+    PRINT 'Added column [dbo].[FixedAssets_Master].[DepriciationAccNo]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets_Master]', N'DepriciationMethodID') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets_Master] ADD [DepriciationMethodID] [tinyint] NULL CONSTRAINT [DF__FixedAsse__Depri__6C1C3C17] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[FixedAssets_Master] ADD [DepriciationMethodID] TINYINT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[FixedAssets_Master].[DepriciationMethodID]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets_Master]', N'Tag') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets_Master] ADD [Tag] [tinyint] NULL CONSTRAINT [DF__FixedAssets__Tag__6D106050] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[FixedAssets_Master] ADD [Tag] TINYINT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[FixedAssets_Master].[Tag]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets_Master]', N'COA_AccNo') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets_Master] ADD [COA_AccNo] [varchar](50) NULL;
+    ALTER TABLE [dbo].[FixedAssets_Master] ADD [COA_AccNo] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[FixedAssets_Master].[COA_AccNo]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets_Master]', N'DepAccNo_Dr') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets_Master] ADD [DepAccNo_Dr] [nvarchar](100) NULL;
+    ALTER TABLE [dbo].[FixedAssets_Master] ADD [DepAccNo_Dr] NVARCHAR(100) NULL;
+    PRINT 'Added column [dbo].[FixedAssets_Master].[DepAccNo_Dr]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FixedAssets_Master]', N'DepAccNo_Cr') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FixedAssets_Master] ADD [DepAccNo_Cr] [nvarchar](100) NULL;
+    ALTER TABLE [dbo].[FixedAssets_Master] ADD [DepAccNo_Cr] NVARCHAR(100) NULL;
+    PRINT 'Added column [dbo].[FixedAssets_Master].[DepAccNo_Cr]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FOrderItems]', N'IW_BatchNo') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FOrderItems] ADD [IW_BatchNo] [varchar](50) NULL;
+    ALTER TABLE [dbo].[FOrderItems] ADD [IW_BatchNo] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[FOrderItems].[IW_BatchNo]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FOrderItems]', N'IW_OrderNo') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FOrderItems] ADD [IW_OrderNo] [varchar](50) NULL;
+    ALTER TABLE [dbo].[FOrderItems] ADD [IW_OrderNo] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[FOrderItems].[IW_OrderNo]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FOrderItems]', N'Authorized') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FOrderItems] ADD [Authorized] [bit] NOT NULL CONSTRAINT [DF_FOrderItems_Authorized] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[FOrderItems] ADD [Authorized] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[FOrderItems].[Authorized]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FOrderItems]', N'AuthorizedQty') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FOrderItems] ADD [AuthorizedQty] [int] NOT NULL CONSTRAINT [DF_FOrderItems_AuthorizedQty] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[FOrderItems] ADD [AuthorizedQty] INT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[FOrderItems].[AuthorizedQty]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FOrderItems]', N'AuthorizedBy') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FOrderItems] ADD [AuthorizedBy] [varchar](50) NULL;
+    ALTER TABLE [dbo].[FOrderItems] ADD [AuthorizedBy] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[FOrderItems].[AuthorizedBy]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FOrderItems]', N'AuthorizedDT') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FOrderItems] ADD [AuthorizedDT] [datetime] NULL;
+    ALTER TABLE [dbo].[FOrderItems] ADD [AuthorizedDT] DATETIME NULL;
+    PRINT 'Added column [dbo].[FOrderItems].[AuthorizedDT]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[ForeignCustomers]', N'FC_Note_I') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[ForeignCustomers] ADD [FC_Note_I] [varchar](4000) NULL;
+    ALTER TABLE [dbo].[ForeignCustomers] ADD [FC_Note_I] VARCHAR(4000) NULL;
+    PRINT 'Added column [dbo].[ForeignCustomers].[FC_Note_I]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[ForeignCustomers]', N'FC_Note_II') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[ForeignCustomers] ADD [FC_Note_II] [varchar](4000) NULL;
+    ALTER TABLE [dbo].[ForeignCustomers] ADD [FC_Note_II] VARCHAR(4000) NULL;
+    PRINT 'Added column [dbo].[ForeignCustomers].[FC_Note_II]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[ForeignCustomers]', N'Inner_Label_Manual_I') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[ForeignCustomers] ADD [Inner_Label_Manual_I] [varchar](255) NULL;
+    ALTER TABLE [dbo].[ForeignCustomers] ADD [Inner_Label_Manual_I] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[ForeignCustomers].[Inner_Label_Manual_I]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[ForeignCustomers]', N'Inner_Label_Manual_II') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[ForeignCustomers] ADD [Inner_Label_Manual_II] [varchar](255) NULL;
+    ALTER TABLE [dbo].[ForeignCustomers] ADD [Inner_Label_Manual_II] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[ForeignCustomers].[Inner_Label_Manual_II]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[FPInvoice]', N'InvoiceTo') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[FPInvoice] ADD [InvoiceTo] [varchar](255) NULL;
+    ALTER TABLE [dbo].[FPInvoice] ADD [InvoiceTo] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[FPInvoice].[InvoiceTo]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Heads]', N'BudgetAccount_Glance') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Heads] ADD [BudgetAccount_Glance] [bit] NOT NULL CONSTRAINT [DF__Heads__BudgetAcc__619EADA4] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Heads] ADD [BudgetAccount_Glance] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Heads].[BudgetAccount_Glance]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Items]', N'Fig_No') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Items] ADD [Fig_No] [varchar](255) NULL;
+    ALTER TABLE [dbo].[Items] ADD [Fig_No] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[Items].[Fig_No]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Items]', N'Scale') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Items] ADD [Scale] [varchar](255) NULL;
+    ALTER TABLE [dbo].[Items] ADD [Scale] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[Items].[Scale]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Items]', N'Additional_Detail') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Items] ADD [Additional_Detail] [varchar](4000) NULL;
+    ALTER TABLE [dbo].[Items] ADD [Additional_Detail] VARCHAR(4000) NULL;
+    PRINT 'Added column [dbo].[Items].[Additional_Detail]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Items]', N'MakerDescription') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Items] ADD [MakerDescription] [varchar](4000) NULL;
+    ALTER TABLE [dbo].[Items] ADD [MakerDescription] VARCHAR(4000) NULL;
+    PRINT 'Added column [dbo].[Items].[MakerDescription]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Items]', N'MasterCartonTotalPcs') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Items] ADD [MasterCartonTotalPcs] [int] NOT NULL CONSTRAINT [DF_Items_MasterCartonTotalPcs] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Items] ADD [MasterCartonTotalPcs] INT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Items].[MasterCartonTotalPcs]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Items]', N'TipCap') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Items] ADD [TipCap] [varchar](1000) NULL;
+    ALTER TABLE [dbo].[Items] ADD [TipCap] VARCHAR(1000) NULL;
+    PRINT 'Added column [dbo].[Items].[TipCap]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[ItemsRMComp]', N'Functional_Status') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[ItemsRMComp] ADD [Functional_Status] [tinyint] NOT NULL CONSTRAINT [DF_ItemsRMComp_Functional_Status] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[ItemsRMComp] ADD [Functional_Status] TINYINT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[ItemsRMComp].[Functional_Status]';
+END
+GO
+IF COL_LENGTH(N'[dbo].[Leaves]', N'HalfDayType') IS NULL
+BEGIN
+    ALTER TABLE [dbo].[Leaves] ADD [HalfDayType] TINYINT NULL;
+    PRINT 'Added column [dbo].[Leaves].[HalfDayType]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Lots_List]', N'Forge_Batch_No') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Lots_List] ADD [Forge_Batch_No] [varchar](50) NULL;
+    ALTER TABLE [dbo].[Lots_List] ADD [Forge_Batch_No] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[Lots_List].[Forge_Batch_No]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Lots_List]', N'Lot_Remarks') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Lots_List] ADD [Lot_Remarks] [varchar](4000) NULL;
+    ALTER TABLE [dbo].[Lots_List] ADD [Lot_Remarks] VARCHAR(4000) NULL;
+    PRINT 'Added column [dbo].[Lots_List].[Lot_Remarks]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Makers]', N'CompanyName') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Makers] ADD [CompanyName] [varchar](255) NULL;
+    ALTER TABLE [dbo].[Makers] ADD [CompanyName] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[Makers].[CompanyName]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Makers]', N'Maker_Second_Name') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Makers] ADD [Maker_Second_Name] [varchar](255) NULL;
+    ALTER TABLE [dbo].[Makers] ADD [Maker_Second_Name] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[Makers].[Maker_Second_Name]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Makers]', N'CNIC_PDF') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Makers] ADD [CNIC_PDF] [image] NULL;
+    ALTER TABLE [dbo].[Makers] ADD [CNIC_PDF] IMAGE NULL;
+    PRINT 'Added column [dbo].[Makers].[CNIC_PDF]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Makers]', N'CNIC_PDF_FileName') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Makers] ADD [CNIC_PDF_FileName] [varchar](1000) NULL;
+    ALTER TABLE [dbo].[Makers] ADD [CNIC_PDF_FileName] VARCHAR(1000) NULL;
+    PRINT 'Added column [dbo].[Makers].[CNIC_PDF_FileName]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MaterialMovements]', N'QtyMoved') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MaterialMovements] ADD [QtyMoved] [real] NULL;
+    ALTER TABLE [dbo].[MaterialMovements] ADD [QtyMoved] REAL NULL;
+    PRINT 'Added column [dbo].[MaterialMovements].[QtyMoved]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MiscEntries_GateOut]', N'EmpID') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [EmpID] [varchar](50) NULL;
+    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [EmpID] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[MiscEntries_GateOut].[EmpID]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MiscEntries_GateOut]', N'GatePassType') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [GatePassType] [int] NULL;
+    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [GatePassType] INT NULL;
+    PRINT 'Added column [dbo].[MiscEntries_GateOut].[GatePassType]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MiscEntries_GateOut]', N'DeptID') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [DeptID] [varchar](50) NULL;
+    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [DeptID] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[MiscEntries_GateOut].[DeptID]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MiscEntries_GateOut]', N'Approved_HOD') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [Approved_HOD] [bit] NULL CONSTRAINT [DF_MiscEntries_GateOut_Approved_HOD] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [Approved_HOD] BIT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[MiscEntries_GateOut].[Approved_HOD]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MiscEntries_GateOut]', N'Approved') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [Approved] [bit] NULL CONSTRAINT [DF_MiscEntries_GateOut_Approved] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [Approved] BIT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[MiscEntries_GateOut].[Approved]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MiscEntries_GateOut]', N'Approved_Finance') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [Approved_Finance] [bit] NULL CONSTRAINT [DF_MiscEntries_GateOut_Approved_Finance] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [Approved_Finance] BIT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[MiscEntries_GateOut].[Approved_Finance]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MiscEntries_GateOut]', N'VendID') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [VendID] [int] NULL;
+    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [VendID] INT NULL;
+    PRINT 'Added column [dbo].[MiscEntries_GateOut].[VendID]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MiscEntries_GateOut]', N'VendNameManual') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [VendNameManual] [varchar](50) NULL;
+    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [VendNameManual] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[MiscEntries_GateOut].[VendNameManual]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MiscEntries_GateOut]', N'VM_AccNo') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [VM_AccNo] [varchar](50) NULL;
+    ALTER TABLE [dbo].[MiscEntries_GateOut] ADD [VM_AccNo] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[MiscEntries_GateOut].[VM_AccNo]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MiscEntries_GateOut_Details]', N'Rate') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MiscEntries_GateOut_Details] ADD [Rate] [real] NULL;
+    ALTER TABLE [dbo].[MiscEntries_GateOut_Details] ADD [Rate] REAL NULL;
+    PRINT 'Added column [dbo].[MiscEntries_GateOut_Details].[Rate]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MonthlySalaries]', N'OTHrs_Original') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MonthlySalaries] ADD [OTHrs_Original] [real] NULL;
+    ALTER TABLE [dbo].[MonthlySalaries] ADD [OTHrs_Original] REAL NULL;
+    PRINT 'Added column [dbo].[MonthlySalaries].[OTHrs_Original]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MonthlySalaries]', N'LateHrs_Original') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MonthlySalaries] ADD [LateHrs_Original] [real] NULL;
+    ALTER TABLE [dbo].[MonthlySalaries] ADD [LateHrs_Original] REAL NULL;
+    PRINT 'Added column [dbo].[MonthlySalaries].[LateHrs_Original]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MonthlySalaries]', N'OTHrs_Net') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MonthlySalaries] ADD [OTHrs_Net] [real] NULL;
+    ALTER TABLE [dbo].[MonthlySalaries] ADD [OTHrs_Net] REAL NULL;
+    PRINT 'Added column [dbo].[MonthlySalaries].[OTHrs_Net]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MonthlySalaries]', N'LateHrs_Net') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MonthlySalaries] ADD [LateHrs_Net] [real] NULL;
+    ALTER TABLE [dbo].[MonthlySalaries] ADD [LateHrs_Net] REAL NULL;
+    PRINT 'Added column [dbo].[MonthlySalaries].[LateHrs_Net]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MonthlySalaries]', N'Salary_Paid') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MonthlySalaries] ADD [Salary_Paid] [bit] NOT NULL CONSTRAINT [DF_MonthlySalaries_Salary_Paid] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[MonthlySalaries] ADD [Salary_Paid] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[MonthlySalaries].[Salary_Paid]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MonthlySalaries]', N'Salary_Paid_UserName') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MonthlySalaries] ADD [Salary_Paid_UserName] [varchar](50) NULL;
+    ALTER TABLE [dbo].[MonthlySalaries] ADD [Salary_Paid_UserName] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[MonthlySalaries].[Salary_Paid_UserName]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MonthlySalaries]', N'Salary_Paid_MachineName') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MonthlySalaries] ADD [Salary_Paid_MachineName] [varchar](50) NULL;
+    ALTER TABLE [dbo].[MonthlySalaries] ADD [Salary_Paid_MachineName] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[MonthlySalaries].[Salary_Paid_MachineName]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[MonthlySalaries]', N'Salary_Paid_DTEntry') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[MonthlySalaries] ADD [Salary_Paid_DTEntry] [datetime] NULL;
+    ALTER TABLE [dbo].[MonthlySalaries] ADD [Salary_Paid_DTEntry] DATETIME NULL;
+    PRINT 'Added column [dbo].[MonthlySalaries].[Salary_Paid_DTEntry]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[PrintSalary]', N'LateHrs_Net') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[PrintSalary] ADD [LateHrs_Net] [real] NULL;
+    ALTER TABLE [dbo].[PrintSalary] ADD [LateHrs_Net] REAL NULL;
+    PRINT 'Added column [dbo].[PrintSalary].[LateHrs_Net]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[PrintSalary]', N'LateHrs_Original') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[PrintSalary] ADD [LateHrs_Original] [real] NULL;
+    ALTER TABLE [dbo].[PrintSalary] ADD [LateHrs_Original] REAL NULL;
+    PRINT 'Added column [dbo].[PrintSalary].[LateHrs_Original]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[PrintSalary]', N'OTHrs_Net') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[PrintSalary] ADD [OTHrs_Net] [real] NULL;
+    ALTER TABLE [dbo].[PrintSalary] ADD [OTHrs_Net] REAL NULL;
+    PRINT 'Added column [dbo].[PrintSalary].[OTHrs_Net]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[PrintSalary]', N'OTHrs_Original') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[PrintSalary] ADD [OTHrs_Original] [real] NULL;
+    ALTER TABLE [dbo].[PrintSalary] ADD [OTHrs_Original] REAL NULL;
+    PRINT 'Added column [dbo].[PrintSalary].[OTHrs_Original]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Processes]', N'EstimatedMinutes') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Processes] ADD [EstimatedMinutes] [int] NOT NULL CONSTRAINT [DF_Processes_EstimatedMinutes] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Processes] ADD [EstimatedMinutes] INT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Processes].[EstimatedMinutes]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[RawMaterialIssuance]', N'Entry_Type') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[RawMaterialIssuance] ADD [Entry_Type] [tinyint] NOT NULL CONSTRAINT [DF_RawMaterialIssuance_Entry_Type] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[RawMaterialIssuance] ADD [Entry_Type] TINYINT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[RawMaterialIssuance].[Entry_Type]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[RawMaterialIssuance]', N'Vendor_AccNo') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[RawMaterialIssuance] ADD [Vendor_AccNo] [varchar](50) NULL;
+    ALTER TABLE [dbo].[RawMaterialIssuance] ADD [Vendor_AccNo] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[RawMaterialIssuance].[Vendor_AccNo]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[RawMaterialIssuance]', N'Vendor_PO_No') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[RawMaterialIssuance] ADD [Vendor_PO_No] [varchar](50) NULL;
+    ALTER TABLE [dbo].[RawMaterialIssuance] ADD [Vendor_PO_No] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[RawMaterialIssuance].[Vendor_PO_No]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[RawMaterialIssuance]', N'Vendor_VchrNo') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[RawMaterialIssuance] ADD [Vendor_VchrNo] [varchar](50) NULL;
+    ALTER TABLE [dbo].[RawMaterialIssuance] ADD [Vendor_VchrNo] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[RawMaterialIssuance].[Vendor_VchrNo]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[RawMaterialIssuance]', N'FCO_OrderNo') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[RawMaterialIssuance] ADD [FCO_OrderNo] [varchar](50) NULL;
+    ALTER TABLE [dbo].[RawMaterialIssuance] ADD [FCO_OrderNo] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[RawMaterialIssuance].[FCO_OrderNo]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[RM]', N'RM_Maker_Description') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[RM] ADD [RM_Maker_Description] [varchar](1000) NULL;
+    ALTER TABLE [dbo].[RM] ADD [RM_Maker_Description] VARCHAR(1000) NULL;
+    PRINT 'Added column [dbo].[RM].[RM_Maker_Description]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[RM]', N'Weight_Length') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[RM] ADD [Weight_Length] [varchar](255) NULL;
+    ALTER TABLE [dbo].[RM] ADD [Weight_Length] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[RM].[Weight_Length]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[RunningLots_Temp]', N'TrayNo') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[RunningLots_Temp] ADD [TrayNo] [varchar](50) NULL;
+    ALTER TABLE [dbo].[RunningLots_Temp] ADD [TrayNo] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[RunningLots_Temp].[TrayNo]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'EmpID') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [EmpID] [varchar](50) NULL;
+    ALTER TABLE [dbo].[Users] ADD [EmpID] VARCHAR(50) NULL;
+    PRINT 'Added column [dbo].[Users].[EmpID]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'IntraOfficeMainLink') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [IntraOfficeMainLink] [bit] NOT NULL CONSTRAINT [DF_Users_IntraOfficeMainLink] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [IntraOfficeMainLink] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[IntraOfficeMainLink]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'MIL_Print_Maker_Issuance_Report_Valuewise') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [MIL_Print_Maker_Issuance_Report_Valuewise] [bit] NOT NULL CONSTRAINT [DF_Users_MIL_Print_Maker_Issuance_Report_Valuewise] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [MIL_Print_Maker_Issuance_Report_Valuewise] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[MIL_Print_Maker_Issuance_Report_Valuewise]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'MIL_Print_Master_PO') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [MIL_Print_Master_PO] [bit] NOT NULL CONSTRAINT [DF_Users_MIL_Print_Master_PO] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [MIL_Print_Master_PO] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[MIL_Print_Master_PO]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'Show_Balance_Vendor_List') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [Show_Balance_Vendor_List] [bit] NOT NULL CONSTRAINT [DF_Users_Show_Balance_Vendor_List] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [Show_Balance_Vendor_List] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[Show_Balance_Vendor_List]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'Show_Values_Company_Catalog') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [Show_Values_Company_Catalog] [bit] NOT NULL CONSTRAINT [DF_Users_Show_Values_Company_Catalog] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [Show_Values_Company_Catalog] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[Show_Values_Company_Catalog]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'Show_Customer_Order_No') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [Show_Customer_Order_No] [bit] NOT NULL CONSTRAINT [DF_Users_Show_Customer_Order_No] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [Show_Customer_Order_No] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[Show_Customer_Order_No]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'SetupMainLink') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [SetupMainLink] [bit] NOT NULL CONSTRAINT [DF_Users_SetupMainLink] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [SetupMainLink] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[SetupMainLink]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'BudgetingMainLink') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [BudgetingMainLink] [bit] NULL CONSTRAINT [DF__Users__Budgeting__6E048489] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [BudgetingMainLink] BIT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[BudgetingMainLink]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'GateMainLink') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [GateMainLink] [bit] NULL CONSTRAINT [DF__Users__GateMainL__6EF8A8C2] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [GateMainLink] BIT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[GateMainLink]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'AWMGateDashboard') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [AWMGateDashboard] [bit] NOT NULL CONSTRAINT [DF__Users__AWMGateDa__6FECCCFB] DEFAULT ((1)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [AWMGateDashboard] BIT NOT NULL DEFAULT ((1)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[AWMGateDashboard]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'AWMGateIn') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [AWMGateIn] [bit] NOT NULL CONSTRAINT [DF__Users__AWMGateIn__70E0F134] DEFAULT ((1)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [AWMGateIn] BIT NOT NULL DEFAULT ((1)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[AWMGateIn]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'AWMGatePassTypes') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [AWMGatePassTypes] [bit] NOT NULL CONSTRAINT [DF__Users__AWMGatePa__71D5156D] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [AWMGatePassTypes] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[AWMGatePassTypes]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'AWMVisitors') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [AWMVisitors] [bit] NOT NULL CONSTRAINT [DF__Users__AWMVisito__72C939A6] DEFAULT ((1)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [AWMVisitors] BIT NOT NULL DEFAULT ((1)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[AWMVisitors]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'AWMUserRights') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [AWMUserRights] [bit] NOT NULL CONSTRAINT [DF__Users__AWMUserRi__73BD5DDF] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [AWMUserRights] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[AWMUserRights]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'AWMVehicleManagement') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [AWMVehicleManagement] [bit] NOT NULL CONSTRAINT [DF__Users__AWMVehicl__74B18218] DEFAULT ((1)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [AWMVehicleManagement] BIT NOT NULL DEFAULT ((1)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[AWMVehicleManagement]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'AWMMaterialInward') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [AWMMaterialInward] [bit] NOT NULL CONSTRAINT [DF__Users__AWMMateri__75A5A651] DEFAULT ((1)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [AWMMaterialInward] BIT NOT NULL DEFAULT ((1)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[AWMMaterialInward]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'AWMMaterialOutward') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [AWMMaterialOutward] [bit] NOT NULL CONSTRAINT [DF__Users__AWMMateri__7699CA8A] DEFAULT ((1)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [AWMMaterialOutward] BIT NOT NULL DEFAULT ((1)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[AWMMaterialOutward]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'GateLastLoginAt') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [GateLastLoginAt] [datetime] NULL;
+    ALTER TABLE [dbo].[Users] ADD [GateLastLoginAt] DATETIME NULL;
+    PRINT 'Added column [dbo].[Users].[GateLastLoginAt]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'GateLastLogoutAt') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [GateLastLogoutAt] [datetime] NULL;
+    ALTER TABLE [dbo].[Users] ADD [GateLastLogoutAt] DATETIME NULL;
+    PRINT 'Added column [dbo].[Users].[GateLastLogoutAt]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'GateLastSeenAt') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [GateLastSeenAt] [datetime] NULL;
+    ALTER TABLE [dbo].[Users] ADD [GateLastSeenAt] DATETIME NULL;
+    PRINT 'Added column [dbo].[Users].[GateLastSeenAt]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[Users]', N'AllowOutsideAccess') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[Users] ADD [AllowOutsideAccess] [bit] NOT NULL CONSTRAINT [DF_Users_AllowOutsideAccess] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[Users] ADD [AllowOutsideAccess] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[Users].[AllowOutsideAccess]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[VenderAssItems]', N'Remarks') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[VenderAssItems] ADD [Remarks] [varchar](255) NULL;
+    ALTER TABLE [dbo].[VenderAssItems] ADD [Remarks] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[VenderAssItems].[Remarks]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[VendIssdDetail]', N'CountedBy') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[VendIssdDetail] ADD [CountedBy] [varchar](255) NULL;
+    ALTER TABLE [dbo].[VendIssdDetail] ADD [CountedBy] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[VendIssdDetail].[CountedBy]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[VendIssdDetail_ReturnDTs_Revisions]', N'Qty_New') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[VendIssdDetail_ReturnDTs_Revisions] ADD [Qty_New] [int] NULL;
+    ALTER TABLE [dbo].[VendIssdDetail_ReturnDTs_Revisions] ADD [Qty_New] INT NULL;
+    PRINT 'Added column [dbo].[VendIssdDetail_ReturnDTs_Revisions].[Qty_New]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[VendIssdDetail_ReturnDTs_Revisions]', N'Qty_Old') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[VendIssdDetail_ReturnDTs_Revisions] ADD [Qty_Old] [int] NULL;
+    ALTER TABLE [dbo].[VendIssdDetail_ReturnDTs_Revisions] ADD [Qty_Old] INT NULL;
+    PRINT 'Added column [dbo].[VendIssdDetail_ReturnDTs_Revisions].[Qty_Old]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[VendIssdDetail_ReturnDTs_Revisions]', N'Rate_New') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[VendIssdDetail_ReturnDTs_Revisions] ADD [Rate_New] [real] NULL;
+    ALTER TABLE [dbo].[VendIssdDetail_ReturnDTs_Revisions] ADD [Rate_New] REAL NULL;
+    PRINT 'Added column [dbo].[VendIssdDetail_ReturnDTs_Revisions].[Rate_New]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[VendIssdDetail_ReturnDTs_Revisions]', N'Rate_Old') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[VendIssdDetail_ReturnDTs_Revisions] ADD [Rate_Old] [real] NULL;
+    ALTER TABLE [dbo].[VendIssdDetail_ReturnDTs_Revisions] ADD [Rate_Old] REAL NULL;
+    PRINT 'Added column [dbo].[VendIssdDetail_ReturnDTs_Revisions].[Rate_Old]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[VendIssued]', N'DTEntry') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[VendIssued] ADD [DTEntry] [datetime] NULL;
+    ALTER TABLE [dbo].[VendIssued] ADD [DTEntry] DATETIME NULL;
+    PRINT 'Added column [dbo].[VendIssued].[DTEntry]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[VendIssued]', N'MakerSignedCopyPath') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[VendIssued] ADD [MakerSignedCopyPath] [nvarchar](500) NULL;
+    ALTER TABLE [dbo].[VendIssued] ADD [MakerSignedCopyPath] NVARCHAR(500) NULL;
+    PRINT 'Added column [dbo].[VendIssued].[MakerSignedCopyPath]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[VendIssued]', N'MakerSignedCopyFileName') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[VendIssued] ADD [MakerSignedCopyFileName] [nvarchar](255) NULL;
+    ALTER TABLE [dbo].[VendIssued] ADD [MakerSignedCopyFileName] NVARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[VendIssued].[MakerSignedCopyFileName]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[VendIssued]', N'MakerSignedCopyUploadedAt') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[VendIssued] ADD [MakerSignedCopyUploadedAt] [datetime] NULL;
+    ALTER TABLE [dbo].[VendIssued] ADD [MakerSignedCopyUploadedAt] DATETIME NULL;
+    PRINT 'Added column [dbo].[VendIssued].[MakerSignedCopyUploadedAt]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[VendIssued]', N'MakerSignedCopyUploadedBy') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[VendIssued] ADD [MakerSignedCopyUploadedBy] [nvarchar](100) NULL;
+    ALTER TABLE [dbo].[VendIssued] ADD [MakerSignedCopyUploadedBy] NVARCHAR(100) NULL;
+    PRINT 'Added column [dbo].[VendIssued].[MakerSignedCopyUploadedBy]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[VendOrderDetail]', N'ItemRemarks') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[VendOrderDetail] ADD [ItemRemarks] [varchar](4000) NULL;
+    ALTER TABLE [dbo].[VendOrderDetail] ADD [ItemRemarks] VARCHAR(4000) NULL;
+    PRINT 'Added column [dbo].[VendOrderDetail].[ItemRemarks]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[VendOrders]', N'Order_Collection_By') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[VendOrders] ADD [Order_Collection_By] [varchar](255) NULL;
+    ALTER TABLE [dbo].[VendOrders] ADD [Order_Collection_By] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[VendOrders].[Order_Collection_By]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[vendRcvdDetail]', N'Not_Available_For_Billing') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[vendRcvdDetail] ADD [Not_Available_For_Billing] [bit] NOT NULL CONSTRAINT [DF_vendRcvdDetail_Not_Available_For_Billing] DEFAULT ((0)) WITH VALUES;
+    ALTER TABLE [dbo].[vendRcvdDetail] ADD [Not_Available_For_Billing] BIT NOT NULL DEFAULT ((0)) WITH VALUES;
+    PRINT 'Added column [dbo].[vendRcvdDetail].[Not_Available_For_Billing]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[VendReceived]', N'EntryDT') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[VendReceived] ADD [EntryDT] [datetime] NULL;
+    ALTER TABLE [dbo].[VendReceived] ADD [EntryDT] DATETIME NULL;
+    PRINT 'Added column [dbo].[VendReceived].[EntryDT]';
 END
 GO
 IF COL_LENGTH(N'[dbo].[VoucherInfo]', N'Handed_Over_To') IS NULL
 BEGIN
-    ALTER TABLE [dbo].[VoucherInfo] ADD [Handed_Over_To] [varchar](255) NULL;
+    ALTER TABLE [dbo].[VoucherInfo] ADD [Handed_Over_To] VARCHAR(255) NULL;
+    PRINT 'Added column [dbo].[VoucherInfo].[Handed_Over_To]';
 END
 GO
 
 -- =============================================================================
--- PHASE 4: COLUMN TYPE ALTERATIONS ON EXISTING TABLES
+-- SECTION 3: COLUMN TYPE ALIGNMENT
 -- =============================================================================
+-- 3.1 BalanceTags.Sno: int -> float NOT NULL (drop/recreate PK safely if needed)
 IF EXISTS (
-    SELECT 1
-    FROM sys.columns c
+    SELECT 1 FROM sys.columns c
     JOIN sys.types ty ON c.user_type_id = ty.user_type_id
     WHERE c.object_id = OBJECT_ID(N'[dbo].[BalanceTags]') AND c.name = N'Sno' AND ty.name <> N'float'
 )
 BEGIN
-    IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID(N'[dbo].[BalanceTags]') AND name = N'PK_BalanceTags')
-    BEGIN
-        ALTER TABLE [dbo].[BalanceTags] DROP CONSTRAINT [PK_BalanceTags];
-    END
-    ALTER TABLE [dbo].[BalanceTags] ALTER COLUMN [Sno] [float] NOT NULL;
-    IF NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID(N'[dbo].[BalanceTags]') AND type = 'PK')
-    BEGIN
-        ALTER TABLE [dbo].[BalanceTags] ADD CONSTRAINT [PK_BalanceTags] PRIMARY KEY CLUSTERED ([Sno] ASC);
-    END
+    DECLARE @pkName NVARCHAR(256);
+    SELECT @pkName = kc.name
+    FROM sys.key_constraints kc
+    WHERE kc.parent_object_id = OBJECT_ID(N'[dbo].[BalanceTags]') AND kc.type = 'PK';
+
+    IF @pkName IS NOT NULL
+        EXEC(N'ALTER TABLE [dbo].[BalanceTags] DROP CONSTRAINT [' + @pkName + N'];');
+
+    ALTER TABLE [dbo].[BalanceTags] ALTER COLUMN [Sno] FLOAT NOT NULL;
+
+    IF @pkName IS NOT NULL
+        EXEC(N'ALTER TABLE [dbo].[BalanceTags] ADD CONSTRAINT [' + @pkName + N'] PRIMARY KEY CLUSTERED ([Sno] ASC);');
+
+    PRINT 'Updated [dbo].[BalanceTags].[Sno] to FLOAT NOT NULL';
 END
 GO
+
+-- 3.2 MiscEntries_GateOut_Details.Qty: int -> real NULL
 IF EXISTS (
-    SELECT 1
-    FROM sys.columns c
+    SELECT 1 FROM sys.columns c
     JOIN sys.types ty ON c.user_type_id = ty.user_type_id
-    WHERE c.object_id = OBJECT_ID(N'[dbo].[MiscEntries_GateOut_Details]') AND c.name = N'Qty' AND (ty.name <> N'real' OR c.is_nullable = 0)
+    WHERE c.object_id = OBJECT_ID(N'[dbo].[MiscEntries_GateOut_Details]') AND c.name = N'Qty' AND ty.name <> N'real'
 )
 BEGIN
-    ALTER TABLE [dbo].[MiscEntries_GateOut_Details] ALTER COLUMN [Qty] [real] NULL;
+    ALTER TABLE [dbo].[MiscEntries_GateOut_Details] ALTER COLUMN [Qty] REAL NULL;
+    PRINT 'Updated [dbo].[MiscEntries_GateOut_Details].[Qty] to REAL NULL';
 END
 GO
 
 -- =============================================================================
--- PHASE 5: MISSING DEFAULT CONSTRAINTS, INDEXES & FOREIGN KEYS
+-- SECTION 4: FUNCTIONS (MISSING & MODIFIED)
 -- =============================================================================
-IF COL_LENGTH(N'[dbo].[VendAssItems]', N'CustCode') IS NOT NULL
-   AND NOT EXISTS (
-       SELECT 1 FROM sys.default_constraints
-       WHERE parent_object_id = OBJECT_ID(N'[dbo].[VendAssItems]')
-         AND parent_column_id = COLUMNPROPERTY(OBJECT_ID(N'[dbo].[VendAssItems]'), N'CustCode', 'ColumnId')
-   )
-BEGIN
-    ALTER TABLE [dbo].[VendAssItems] ADD CONSTRAINT [DF_VendAssItems_CustCode] DEFAULT ('Stock') FOR [CustCode];
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[vendRcvdDetail]') AND name = N'IX_vendRcvdDetail_RefID_ItemCode')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_vendRcvdDetail_RefID_ItemCode] ON [dbo].[vendRcvdDetail] ([RefID] ASC, [ItemCode] ASC) INCLUDE ([EntryID], [RecieptID], [LotNo], [OrderNo], [RcvdQty], [Wastage], [LostQty], [ReWorkQty], [ReWorkLot], [IssQty], [Opening_RefID], [Issue_RefID]);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[VendReceived]') AND name = N'IX_VendReceived_DT')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_VendReceived_DT] ON [dbo].[VendReceived] ([DT] ASC) INCLUDE ([EntryID], [VendID], [ProcessID], [Issuance_RefID], [EmpID], [UserID]);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[VendReceived_Employees]') AND name = N'IX_VendReceived_Employees_VR_RefID')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_VendReceived_Employees_VR_RefID] ON [dbo].[VendReceived_Employees] ([VR_RefID] ASC, [EmpID] ASC);
-END
-GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[Vouchers]') AND name = N'IX_Vouchers_AccNo_SNo')
-BEGIN
-    CREATE NONCLUSTERED INDEX [IX_Vouchers_AccNo_SNo] ON [dbo].[Vouchers] ([Accno] ASC, [VDate] ASC) INCLUDE ([Debit], [Credit], [balance]);
-END
-GO
-IF OBJECT_ID(N'[dbo].[AnnouncementAcknowledgments]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[Announcements]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_AnnouncementAcknowledgments_Announcements' AND parent_object_id = OBJECT_ID(N'[dbo].[AnnouncementAcknowledgments]'))
-BEGIN
-    ALTER TABLE [dbo].[AnnouncementAcknowledgments] WITH CHECK ADD CONSTRAINT [FK_AnnouncementAcknowledgments_Announcements] FOREIGN KEY ([AnnouncementId]) REFERENCES [dbo].[Announcements] ([Id]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[AnnouncementAcknowledgments] CHECK CONSTRAINT [FK_AnnouncementAcknowledgments_Announcements];
-END
-GO
-IF OBJECT_ID(N'[dbo].[AnnouncementAttachments]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[Announcements]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_AnnouncementAttachments_Announcements' AND parent_object_id = OBJECT_ID(N'[dbo].[AnnouncementAttachments]'))
-BEGIN
-    ALTER TABLE [dbo].[AnnouncementAttachments] WITH CHECK ADD CONSTRAINT [FK_AnnouncementAttachments_Announcements] FOREIGN KEY ([AnnouncementId]) REFERENCES [dbo].[Announcements] ([Id]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[AnnouncementAttachments] CHECK CONSTRAINT [FK_AnnouncementAttachments_Announcements];
-END
-GO
-IF OBJECT_ID(N'[dbo].[ApprovalRequestAttachments]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[ApprovalRequests]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_ApprovalRequestAttachments_ApprovalRequests' AND parent_object_id = OBJECT_ID(N'[dbo].[ApprovalRequestAttachments]'))
-BEGIN
-    ALTER TABLE [dbo].[ApprovalRequestAttachments] WITH CHECK ADD CONSTRAINT [FK_ApprovalRequestAttachments_ApprovalRequests] FOREIGN KEY ([ApprovalRequestId]) REFERENCES [dbo].[ApprovalRequests] ([Id]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[ApprovalRequestAttachments] CHECK CONSTRAINT [FK_ApprovalRequestAttachments_ApprovalRequests];
-END
-GO
-IF OBJECT_ID(N'[dbo].[ApprovalRequestHistories]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[ApprovalRequests]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_ApprovalRequestHistories_ApprovalRequests' AND parent_object_id = OBJECT_ID(N'[dbo].[ApprovalRequestHistories]'))
-BEGIN
-    ALTER TABLE [dbo].[ApprovalRequestHistories] WITH CHECK ADD CONSTRAINT [FK_ApprovalRequestHistories_ApprovalRequests] FOREIGN KEY ([ApprovalRequestId]) REFERENCES [dbo].[ApprovalRequests] ([Id]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[ApprovalRequestHistories] CHECK CONSTRAINT [FK_ApprovalRequestHistories_ApprovalRequests];
-END
-GO
-IF OBJECT_ID(N'[dbo].[ApprovalRequests]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[WorkflowTemplates]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_ApprovalRequests_WorkflowTemplates' AND parent_object_id = OBJECT_ID(N'[dbo].[ApprovalRequests]'))
-BEGIN
-    ALTER TABLE [dbo].[ApprovalRequests] WITH CHECK ADD CONSTRAINT [FK_ApprovalRequests_WorkflowTemplates] FOREIGN KEY ([WorkflowTemplateId]) REFERENCES [dbo].[WorkflowTemplates] ([Id]);
-    ALTER TABLE [dbo].[ApprovalRequests] CHECK CONSTRAINT [FK_ApprovalRequests_WorkflowTemplates];
-END
-GO
-IF OBJECT_ID(N'[dbo].[ChannelMembers]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[Channels]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_ChannelMembers_Channels' AND parent_object_id = OBJECT_ID(N'[dbo].[ChannelMembers]'))
-BEGIN
-    ALTER TABLE [dbo].[ChannelMembers] WITH CHECK ADD CONSTRAINT [FK_ChannelMembers_Channels] FOREIGN KEY ([ChannelId]) REFERENCES [dbo].[Channels] ([Id]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[ChannelMembers] CHECK CONSTRAINT [FK_ChannelMembers_Channels];
-END
-GO
-IF OBJECT_ID(N'[dbo].[Items_Parts]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[Items]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Items_Parts_Items' AND parent_object_id = OBJECT_ID(N'[dbo].[Items_Parts]'))
-BEGIN
-    ALTER TABLE [dbo].[Items_Parts] WITH NOCHECK ADD CONSTRAINT [FK_Items_Parts_Items] FOREIGN KEY ([ItemID]) REFERENCES [dbo].[Items] ([ItemID]) ON DELETE CASCADE ON UPDATE CASCADE;
-END
-GO
-IF OBJECT_ID(N'[dbo].[MeetingParticipants]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[Meetings]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_MeetingParticipants_Meetings' AND parent_object_id = OBJECT_ID(N'[dbo].[MeetingParticipants]'))
-BEGIN
-    ALTER TABLE [dbo].[MeetingParticipants] WITH CHECK ADD CONSTRAINT [FK_MeetingParticipants_Meetings] FOREIGN KEY ([MeetingId]) REFERENCES [dbo].[Meetings] ([Id]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[MeetingParticipants] CHECK CONSTRAINT [FK_MeetingParticipants_Meetings];
-END
-GO
-IF OBJECT_ID(N'[dbo].[MessageAttachments]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[Messages]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_MessageAttachments_Messages' AND parent_object_id = OBJECT_ID(N'[dbo].[MessageAttachments]'))
-BEGIN
-    ALTER TABLE [dbo].[MessageAttachments] WITH CHECK ADD CONSTRAINT [FK_MessageAttachments_Messages] FOREIGN KEY ([MessageId]) REFERENCES [dbo].[Messages] ([Id]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[MessageAttachments] CHECK CONSTRAINT [FK_MessageAttachments_Messages];
-END
-GO
-IF OBJECT_ID(N'[dbo].[Messages]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[Channels]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Messages_Channels' AND parent_object_id = OBJECT_ID(N'[dbo].[Messages]'))
-BEGIN
-    ALTER TABLE [dbo].[Messages] WITH CHECK ADD CONSTRAINT [FK_Messages_Channels] FOREIGN KEY ([ChannelId]) REFERENCES [dbo].[Channels] ([Id]) ON DELETE SET NULL;
-    ALTER TABLE [dbo].[Messages] CHECK CONSTRAINT [FK_Messages_Channels];
-END
-GO
-IF OBJECT_ID(N'[dbo].[Messages]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[Messages]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Messages_ParentMessage' AND parent_object_id = OBJECT_ID(N'[dbo].[Messages]'))
-BEGIN
-    ALTER TABLE [dbo].[Messages] WITH CHECK ADD CONSTRAINT [FK_Messages_ParentMessage] FOREIGN KEY ([ParentMessageId]) REFERENCES [dbo].[Messages] ([Id]);
-    ALTER TABLE [dbo].[Messages] CHECK CONSTRAINT [FK_Messages_ParentMessage];
-END
-GO
-IF OBJECT_ID(N'[dbo].[MinuteAttachments]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[MinuteApprovals]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_MinuteAttachments_MinuteApprovals' AND parent_object_id = OBJECT_ID(N'[dbo].[MinuteAttachments]'))
-BEGIN
-    ALTER TABLE [dbo].[MinuteAttachments] WITH CHECK ADD CONSTRAINT [FK_MinuteAttachments_MinuteApprovals] FOREIGN KEY ([MinuteApprovalId]) REFERENCES [dbo].[MinuteApprovals] ([Id]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[MinuteAttachments] CHECK CONSTRAINT [FK_MinuteAttachments_MinuteApprovals];
-END
-GO
-IF OBJECT_ID(N'[dbo].[MinuteWorkflowHistories]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[MinuteApprovals]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_MinuteWorkflowHistories_MinuteApprovals' AND parent_object_id = OBJECT_ID(N'[dbo].[MinuteWorkflowHistories]'))
-BEGIN
-    ALTER TABLE [dbo].[MinuteWorkflowHistories] WITH CHECK ADD CONSTRAINT [FK_MinuteWorkflowHistories_MinuteApprovals] FOREIGN KEY ([MinuteApprovalId]) REFERENCES [dbo].[MinuteApprovals] ([Id]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[MinuteWorkflowHistories] CHECK CONSTRAINT [FK_MinuteWorkflowHistories_MinuteApprovals];
-END
-GO
-IF OBJECT_ID(N'[dbo].[PPC_Order_Item_Planning]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[FCustomerOrders]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_PpcItemPlanning_OrderNo' AND parent_object_id = OBJECT_ID(N'[dbo].[PPC_Order_Item_Planning]'))
-BEGIN
-    ALTER TABLE [dbo].[PPC_Order_Item_Planning] WITH CHECK ADD CONSTRAINT [FK_PpcItemPlanning_OrderNo] FOREIGN KEY ([OrderNo]) REFERENCES [dbo].[FCustomerOrders] ([OrderNo]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[PPC_Order_Item_Planning] CHECK CONSTRAINT [FK_PpcItemPlanning_OrderNo];
-END
-GO
-IF OBJECT_ID(N'[dbo].[ProcessGroup_Hub_Supervisors]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[Hub_Names]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_PG_HubSupervisors_HubNames' AND parent_object_id = OBJECT_ID(N'[dbo].[ProcessGroup_Hub_Supervisors]'))
-BEGIN
-    ALTER TABLE [dbo].[ProcessGroup_Hub_Supervisors] WITH CHECK ADD CONSTRAINT [FK_PG_HubSupervisors_HubNames] FOREIGN KEY ([Hub_Name]) REFERENCES [dbo].[Hub_Names] ([Hub_Name]) ON UPDATE CASCADE;
-    ALTER TABLE [dbo].[ProcessGroup_Hub_Supervisors] CHECK CONSTRAINT [FK_PG_HubSupervisors_HubNames];
-END
-GO
-IF OBJECT_ID(N'[dbo].[ProcessGroup_Hub_Supervisors]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[ProcessGroups]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_PG_HubSupervisors_ProcessGroups' AND parent_object_id = OBJECT_ID(N'[dbo].[ProcessGroup_Hub_Supervisors]'))
-BEGIN
-    ALTER TABLE [dbo].[ProcessGroup_Hub_Supervisors] WITH CHECK ADD CONSTRAINT [FK_PG_HubSupervisors_ProcessGroups] FOREIGN KEY ([GroupID]) REFERENCES [dbo].[ProcessGroups] ([EntryID]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[ProcessGroup_Hub_Supervisors] CHECK CONSTRAINT [FK_PG_HubSupervisors_ProcessGroups];
-END
-GO
-IF OBJECT_ID(N'[dbo].[ProcessGroup_Hub_Supervisors]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[Users]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_PG_HubSupervisors_Users' AND parent_object_id = OBJECT_ID(N'[dbo].[ProcessGroup_Hub_Supervisors]'))
-BEGIN
-    ALTER TABLE [dbo].[ProcessGroup_Hub_Supervisors] WITH CHECK ADD CONSTRAINT [FK_PG_HubSupervisors_Users] FOREIGN KEY ([UserID]) REFERENCES [dbo].[Users] ([UserID]);
-    ALTER TABLE [dbo].[ProcessGroup_Hub_Supervisors] CHECK CONSTRAINT [FK_PG_HubSupervisors_Users];
-END
-GO
-IF OBJECT_ID(N'[dbo].[Task_Assignees]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[TaskItems]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Task_Assignees_TaskItems' AND parent_object_id = OBJECT_ID(N'[dbo].[Task_Assignees]'))
-BEGIN
-    ALTER TABLE [dbo].[Task_Assignees] WITH CHECK ADD CONSTRAINT [FK_Task_Assignees_TaskItems] FOREIGN KEY ([TaskID]) REFERENCES [dbo].[TaskItems] ([Id]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[Task_Assignees] CHECK CONSTRAINT [FK_Task_Assignees_TaskItems];
-END
-GO
-IF OBJECT_ID(N'[dbo].[Task_Assignees]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[Users]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Task_Assignees_Users' AND parent_object_id = OBJECT_ID(N'[dbo].[Task_Assignees]'))
-BEGIN
-    ALTER TABLE [dbo].[Task_Assignees] WITH CHECK ADD CONSTRAINT [FK_Task_Assignees_Users] FOREIGN KEY ([UserID]) REFERENCES [dbo].[Users] ([UserID]);
-    ALTER TABLE [dbo].[Task_Assignees] CHECK CONSTRAINT [FK_Task_Assignees_Users];
-END
-GO
-IF OBJECT_ID(N'[dbo].[Task_Roles]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[TaskItems]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Task_Roles_TaskItems' AND parent_object_id = OBJECT_ID(N'[dbo].[Task_Roles]'))
-BEGIN
-    ALTER TABLE [dbo].[Task_Roles] WITH CHECK ADD CONSTRAINT [FK_Task_Roles_TaskItems] FOREIGN KEY ([TaskID]) REFERENCES [dbo].[TaskItems] ([Id]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[Task_Roles] CHECK CONSTRAINT [FK_Task_Roles_TaskItems];
-END
-GO
-IF OBJECT_ID(N'[dbo].[TaskAttachments]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[TaskItems]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_TaskAttachments_TaskItems' AND parent_object_id = OBJECT_ID(N'[dbo].[TaskAttachments]'))
-BEGIN
-    ALTER TABLE [dbo].[TaskAttachments] WITH CHECK ADD CONSTRAINT [FK_TaskAttachments_TaskItems] FOREIGN KEY ([TaskId]) REFERENCES [dbo].[TaskItems] ([Id]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[TaskAttachments] CHECK CONSTRAINT [FK_TaskAttachments_TaskItems];
-END
-GO
-IF OBJECT_ID(N'[dbo].[TaskComments]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[TaskItems]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_TaskComments_TaskItems' AND parent_object_id = OBJECT_ID(N'[dbo].[TaskComments]'))
-BEGIN
-    ALTER TABLE [dbo].[TaskComments] WITH CHECK ADD CONSTRAINT [FK_TaskComments_TaskItems] FOREIGN KEY ([TaskId]) REFERENCES [dbo].[TaskItems] ([Id]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[TaskComments] CHECK CONSTRAINT [FK_TaskComments_TaskItems];
-END
-GO
-IF OBJECT_ID(N'[dbo].[Users_User_Roles]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[User_Roles]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Users_User_Roles_User_Roles' AND parent_object_id = OBJECT_ID(N'[dbo].[Users_User_Roles]'))
-BEGIN
-    ALTER TABLE [dbo].[Users_User_Roles] WITH CHECK ADD CONSTRAINT [FK_Users_User_Roles_User_Roles] FOREIGN KEY ([User_Role]) REFERENCES [dbo].[User_Roles] ([User_Role]) ON DELETE CASCADE ON UPDATE CASCADE;
-    ALTER TABLE [dbo].[Users_User_Roles] CHECK CONSTRAINT [FK_Users_User_Roles_User_Roles];
-END
-GO
-IF OBJECT_ID(N'[dbo].[Users_User_Roles]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[Users]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Users_User_Roles_Users' AND parent_object_id = OBJECT_ID(N'[dbo].[Users_User_Roles]'))
-BEGIN
-    ALTER TABLE [dbo].[Users_User_Roles] WITH CHECK ADD CONSTRAINT [FK_Users_User_Roles_Users] FOREIGN KEY ([UserID]) REFERENCES [dbo].[Users] ([UserID]) ON DELETE CASCADE ON UPDATE CASCADE;
-    ALTER TABLE [dbo].[Users_User_Roles] CHECK CONSTRAINT [FK_Users_User_Roles_Users];
-END
-GO
-IF OBJECT_ID(N'[dbo].[WorkflowExemptRoles]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[WorkflowConfigurations]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_WorkflowExemptRoles_Config' AND parent_object_id = OBJECT_ID(N'[dbo].[WorkflowExemptRoles]'))
-BEGIN
-    ALTER TABLE [dbo].[WorkflowExemptRoles] WITH CHECK ADD CONSTRAINT [FK_WorkflowExemptRoles_Config] FOREIGN KEY ([WorkflowCode]) REFERENCES [dbo].[WorkflowConfigurations] ([WorkflowCode]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[WorkflowExemptRoles] CHECK CONSTRAINT [FK_WorkflowExemptRoles_Config];
-END
-GO
-IF OBJECT_ID(N'[dbo].[WorkflowSteps]', N'U') IS NOT NULL
-   AND OBJECT_ID(N'[dbo].[WorkflowTemplates]', N'U') IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_WorkflowSteps_WorkflowTemplates' AND parent_object_id = OBJECT_ID(N'[dbo].[WorkflowSteps]'))
-BEGIN
-    ALTER TABLE [dbo].[WorkflowSteps] WITH CHECK ADD CONSTRAINT [FK_WorkflowSteps_WorkflowTemplates] FOREIGN KEY ([WorkflowTemplateId]) REFERENCES [dbo].[WorkflowTemplates] ([Id]) ON DELETE CASCADE;
-    ALTER TABLE [dbo].[WorkflowSteps] CHECK CONSTRAINT [FK_WorkflowSteps_WorkflowTemplates];
-END
-GO
-
--- =============================================================================
--- PHASE 6: FUNCTIONS, VIEWS & STORED PROCEDURES
--- =============================================================================
+-- [MISSING] Function [dbo].[F_CustomInvoice_HSCodes]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[fn_IsLotPendingDeletion]') AND type IN (N'FN', N'IF', N'TF'))
-BEGIN
-    DROP FUNCTION [dbo].[fn_IsLotPendingDeletion];
-END
+CREATE OR ALTER FUNCTION [dbo].[F_CustomInvoice_HSCodes] (@CustomInvoice as Varchar(50))  
+RETURNS Varchar(1000) AS
+
+Begin
+Declare @HSCodes As Varchar(1000)
+Set @HSCodes=''
+Declare @Temp As Varchar(255)
+Declare Abc Cursor For Select Distinct HSCode From VrptCustomInvoiceDetail Where CustomInvoice=@CustomInvoice
+Open Abc
+
+Fetch Next From Abc Into @Temp
+While @@Fetch_Status=0
+	Begin
+		Set @HSCodes=@HSCodes + ',' + @Temp
+		Fetch Next From Abc Into @Temp
+	End
+	IF LEN(@HSCodes)>0 
+		Set @HSCodes = Right(@HSCodes,Len(@HSCodes)-1)
+Close Abc
+Deallocate Abc
+
+Return @HSCodes
+
+End
 GO
 
-CREATE   FUNCTION [dbo].[fn_IsLotPendingDeletion] (@LotNo VARCHAR(50), @VRD_EntryID BIGINT = 0)
+-- [MISSING] Function [dbo].[fn_IsLotPendingDeletion]
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER FUNCTION [dbo].[fn_IsLotPendingDeletion] (@LotNo VARCHAR(50), @VRD_EntryID BIGINT = 0)
 RETURNS BIT
 AS
 BEGIN
@@ -2921,25 +2924,16 @@ BEGIN
         RETURN 1;
     RETURN 0;
 END
-
 GO
+
+-- [MISSING] Function [dbo].[FSundayOTHrs_BZeeshan]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[FSundayOTHrs_BZeeshan]') AND type IN (N'FN', N'IF', N'TF'))
-BEGIN
-    DROP FUNCTION [dbo].[FSundayOTHrs_BZeeshan];
-END
-GO
-
 -- ====================================================================================================
 -- PART 4: USER-DEFINED FUNCTIONS
 -- ====================================================================================================
-CREATE   FUNCTION [dbo].[FSundayOTHrs_BZeeshan](@ParDate datetime)
+CREATE OR ALTER FUNCTION [dbo].[FSundayOTHrs_BZeeshan](@ParDate datetime)
 RETURNS TABLE AS  
 RETURN(
 SELECT EmpID--, SUM(CASE WHEN PayableHrs>8 THEN 8 ELSE ROUND(PayableHrs,1) END) AS SundayOTHrs
@@ -2947,27 +2941,17 @@ SELECT EmpID--, SUM(CASE WHEN PayableHrs>8 THEN 8 ELSE ROUND(PayableHrs,1) END) 
 FROM VEmpTimes2
 WHERE (MONTH(dt) = MONTH(@ParDate) AND YEAR(DT) = YEAR(@ParDate) AND DT <=@ParDATE )  AND DATENAME(WEEKDAY,DT)='Sunday'
 GROUP BY EmpID)
-
 GO
+
+-- [MISSING] Function [dbo].[Get_FixedAssets_Adjustment]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Get_FixedAssets_Adjustment]') AND type IN (N'FN', N'IF', N'TF'))
-BEGIN
-    DROP FUNCTION [dbo].[Get_FixedAssets_Adjustment];
-END
-GO
-
-
 -- ------------------------------------------------------------------------------
 -- 4. STORED PROCEDURES
 -- ------------------------------------------------------------------------------
 
-CREATE   FUNCTION [dbo].[Get_FixedAssets_Adjustment] (@AssetID AS INT,@DT AS DATETIME)  
+CREATE OR ALTER FUNCTION [dbo].[Get_FixedAssets_Adjustment] (@AssetID AS INT,@DT AS DATETIME)  
 	RETURNS REAL AS
 	BEGIN
 		DECLARE @ReturnVal REAL
@@ -2978,27 +2962,18 @@ CREATE   FUNCTION [dbo].[Get_FixedAssets_Adjustment] (@AssetID AS INT,@DT AS DAT
 
 		RETURN @ReturnVal
 	END
-
 GO
+
+-- [MISSING] Function [dbo].[GetItem_Previous_Next_ProcessID_TblFn]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[GetItem_Previous_Next_ProcessID_TblFn]') AND type IN (N'FN', N'IF', N'TF'))
-BEGIN
-    DROP FUNCTION [dbo].[GetItem_Previous_Next_ProcessID_TblFn];
-END
-GO
-
 -- =============================================
 -- Author:		<Author,,Name>
 -- Create date: <Create Date,,>
 -- Description:	<Description,,>
 -- =============================================
-CREATE   FUNCTION GetItem_Previous_Next_ProcessID_TblFn(@ProcessID INT)
+CREATE OR ALTER FUNCTION GetItem_Previous_Next_ProcessID_TblFn(@ProcessID INT)
 
 RETURNS TABLE 
 AS
@@ -3012,23 +2987,14 @@ RETURN
 		FROM ItemProcesses --WHERE ProcessID=@ProcessID
 		) T1 WHERE Current_ProcessID=@ProcessID
 )
-
 GO
+
+-- [MODIFIED] Function [dbo].[GetNextAccno]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[GetNextAccno]') AND type IN (N'FN', N'IF', N'TF'))
-BEGIN
-    DROP FUNCTION [dbo].[GetNextAccno];
-END
-GO
-
 -- 7. Ensure GetNextAccno function handles alphabetical and numeric account prefixes safely
-CREATE   FUNCTION [dbo].[GetNextAccno](@AccountName AS VARCHAR(255),@AccType AS VARCHAR(50),@ParentAccount As Varchar(255)=NULL,@IsParent As BIT=0)
+CREATE OR ALTER FUNCTION [dbo].[GetNextAccno](@AccountName AS VARCHAR(255),@AccType AS VARCHAR(50),@ParentAccount As Varchar(255)=NULL,@IsParent As BIT=0)
 RETURNS VARCHAR(255) AS  
 BEGIN
 DECLARE @AccNo AS VARCHAR(255)
@@ -3054,22 +3020,13 @@ ELSE
 	END
 RETURN @AccNo
 END
-
 GO
+
+-- [MISSING] Function [dbo].[GetNextVchrNo]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[GetNextVchrNo]') AND type IN (N'FN', N'IF', N'TF'))
-BEGIN
-    DROP FUNCTION [dbo].[GetNextVchrNo];
-END
-GO
-
-CREATE   FUNCTION [dbo].[GetNextVchrNo](@DT DATETIME,@VchrType VARCHAR(50))
+CREATE OR ALTER FUNCTION [dbo].[GetNextVchrNo](@DT DATETIME,@VchrType VARCHAR(50))
 
 RETURNS VARCHAR(255) AS  
 	BEGIN
@@ -3083,27 +3040,17 @@ RETURNS VARCHAR(255) AS
 	
 	RETURN @VchrType+'-'+FORMAT(@DT,'yyMMdd')+'-'+FORMAT(@NewVchrNo,'000')
 END
-
-
 GO
+
+-- [MISSING] Function [dbo].[GetTransactionValue]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[GetTransactionValue]') AND type IN (N'FN', N'IF', N'TF'))
-BEGIN
-    DROP FUNCTION [dbo].[GetTransactionValue];
-END
-GO
-
 -- ------------------------------------------------------------------------------
 -- 2. SCALAR FUNCTIONS
 -- ------------------------------------------------------------------------------
 
-CREATE   FUNCTION [dbo].[GetTransactionValue] (@AccNo AS VARCHAR(50),@DTFrom DATETIME,@DTTo DATETIME)  
+CREATE OR ALTER FUNCTION [dbo].[GetTransactionValue] (@AccNo AS VARCHAR(50),@DTFrom DATETIME,@DTTo DATETIME)  
 RETURNS INT AS
 BEGIN
     DECLARE @Balance INT;
@@ -3113,22 +3060,13 @@ BEGIN
       AND LEFT(AccNo, LEN(@AccNo)) = @AccNo;
     RETURN ISNULL(@Balance, 0);
 END
-
 GO
+
+-- [MISSING] Function [dbo].[Invoice_DispatchListNos_Fn]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Invoice_DispatchListNos_Fn]') AND type IN (N'FN', N'IF', N'TF'))
-BEGIN
-    DROP FUNCTION [dbo].[Invoice_DispatchListNos_Fn];
-END
-GO
-
-CREATE   FUNCTION [dbo].[Invoice_DispatchListNos_Fn] (@InvoiceNo VARCHAR(50))
+CREATE OR ALTER FUNCTION [dbo].[Invoice_DispatchListNos_Fn] (@InvoiceNo VARCHAR(50))
 RETURNS VARCHAR(1000) AS
 
 BEGIN
@@ -3155,22 +3093,13 @@ DEALLOCATE Abc
 RETURN @ReturnStr
 
 END
-
 GO
+
+-- [MISSING] Function [dbo].[Lot_State_For_Inner_Labels_F]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Lot_State_For_Inner_Labels_F]') AND type IN (N'FN', N'IF', N'TF'))
-BEGIN
-    DROP FUNCTION [dbo].[Lot_State_For_Inner_Labels_F];
-END
-GO
-
-CREATE   FUNCTION [dbo].[Lot_State_For_Inner_Labels_F] (@EntryID AS INT,@ShowAll AS BIT=0)
+CREATE OR ALTER FUNCTION [dbo].[Lot_State_For_Inner_Labels_F] (@EntryID AS INT,@ShowAll AS BIT=0)
 RETURNS VARCHAR(1000) AS
 
 BEGIN
@@ -3218,22 +3147,13 @@ DEALLOCATE myCursor
 RETURN @Desc
 
 END
-
 GO
+
+-- [MISSING] Function [dbo].[RunningLots]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[RunningLots]') AND type IN (N'FN', N'IF', N'TF'))
-BEGIN
-    DROP FUNCTION [dbo].[RunningLots];
-END
-GO
-
-CREATE   FUNCTION [dbo].[RunningLots] (@OrderNo AS VARCHAR (255),@ItemID AS VARCHAR (255))
+CREATE OR ALTER FUNCTION [dbo].[RunningLots] (@OrderNo AS VARCHAR (255),@ItemID AS VARCHAR (255))
 RETURNS VARCHAR(1000) AS
 
 BEGIN
@@ -3260,22 +3180,13 @@ DEALLOCATE Abc
 RETURN @ReturnStr
 
 END
-
 GO
+
+-- [MODIFIED] Function [dbo].[VendReceived_Employees_F]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VendReceived_Employees_F]') AND type IN (N'FN', N'IF', N'TF'))
-BEGIN
-    DROP FUNCTION [dbo].[VendReceived_Employees_F];
-END
-GO
-
-CREATE   FUNCTION [dbo].[VendReceived_Employees_F] (@EntryID INT)
+CREATE OR ALTER FUNCTION [dbo].[VendReceived_Employees_F] (@EntryID INT)
 RETURNS VARCHAR(1000)
 AS
 BEGIN
@@ -3291,26 +3202,20 @@ BEGIN
 
     RETURN ISNULL(@ReturnStr, '');
 END
-
 GO
+
+-- =============================================================================
+-- SECTION 5: VIEWS (MISSING & MODIFIED - DEPENDENCY ORDERED)
+-- =============================================================================
+-- [MODIFIED] View [dbo].[VAccounts]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VAccounts]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VAccounts];
-END
-GO
-
 -- ------------------------------------------------------------------------------
 -- 3. VIEWS DEFINITIONS (CREATE OR ALTER)
 -- ------------------------------------------------------------------------------
 
-CREATE   VIEW [dbo].[VAccounts]
+CREATE OR ALTER VIEW [dbo].[VAccounts]
 AS
 SELECT  dbo.Heads.Head AS MainHead
         ,dbo.Accounts.AccNo,dbo.Accounts.AccTitle,dbo.Accounts.Active,dbo.Accounts.Balance,dbo.Accounts.ComputerName,dbo.Accounts.CreateDT
@@ -3322,24 +3227,13 @@ FROM dbo.Accounts
 INNER JOIN dbo.Heads ON dbo.Accounts.Type = dbo.Heads.code 
 LEFT OUTER JOIN dbo.Accounts mainAccounts ON dbo.Accounts.SubAccOf = mainAccounts.AccNo
 LEFT OUTER JOIN dbo.VAccountGroupsForExpenseReport ON dbo.Accounts.AccNo = dbo.VAccountGroupsForExpenseReport.AccNo;
-
 GO
+
+-- [MODIFIED] View [dbo].[VChqLedger]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VChqLedger]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VChqLedger];
-END
-GO
-
-
-
-CREATE   VIEW [dbo].[VChqLedger]
+CREATE OR ALTER VIEW [dbo].[VChqLedger]
 AS
 
 SELECT        dbo.Cheque.SNo, dbo.Cheque.CDate, dbo.Cheque.AccNo, dbo.Cheque.Description, dbo.Cheque.Amount, dbo.Cheque.BankID, 
@@ -3359,23 +3253,49 @@ LEFT JOIN dbo.BankList ON dbo.BankList.BankID = dbo.BankAccounts.BankID
 LEFT JOIN dbo.Accounts AS Accounts_1 ON dbo.BankAccounts.AccNo = Accounts_1.AccNo
 LEFT JOIN dbo.Vouchers ON dbo.Cheque.BankAccNo=Vouchers.AccNo AND dbo.Cheque.SNo=dbo.Vouchers.CSNo
 LEFT JOIN dbo.VoucherInfo ON Vouchers.VchrNO=VoucherInfo.VchrNo
-                         
-
 GO
+
+-- [MODIFIED] View [dbo].[VVendIssdDetail_ForRunningLots]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
+CREATE OR ALTER VIEW [dbo].[VVendIssdDetail_ForRunningLots]
+AS
+SELECT        dbo.VendIssued.VendID, dbo.VendIssued.DT, dbo.VendIssued.UserID, dbo.VendIssued.ProcessID, dbo.VendIssdDetail.EntryID, dbo.VendIssdDetail.RefID, 
+                         dbo.VendIssdDetail.RecieptID, dbo.VendIssdDetail.ItemCode, dbo.VendIssdDetail.Rate, dbo.VendIssdDetail.IssQty, dbo.VendIssdDetail.RcvdQty, 
+                         dbo.VendIssdDetail.LotNo, dbo.VendIssdDetail.ReqAuth, dbo.VendIssdDetail.OrderNo, dbo.VendIssdDetail.RcvProcessID, dbo.VendIssdDetail.Rcvd_RefID, 
+                         dbo.VendIssdDetail.ReWorkLot, dbo.VendIssdDetail.Repair_RefID, dbo.VendIssued.RecieptID AS MainRecieptID, dbo.Processes.Description, dbo.Processes.Code, 
+                         dbo.ItemProcesses.SNO, dbo.VendIssued.Closed, dbo.VendIssdDetail.ReturnDT, dbo.VendIssued.MasterPONo, dbo.FCustomerOrders.InternalRefNo
+                         ,dbo.VendIssued.IssEmpID
+FROM            dbo.VendIssued INNER JOIN
+                         dbo.VendIssdDetail ON dbo.VendIssued.EntryID = dbo.VendIssdDetail.RefID INNER JOIN
+                         dbo.Processes ON dbo.VendIssued.ProcessID = dbo.Processes.ProcessID INNER JOIN
+                         dbo.FCustomerOrders ON dbo.VendIssdDetail.OrderNo = dbo.FCustomerOrders.OrderNo LEFT OUTER JOIN
+                         dbo.ItemProcesses ON dbo.VendIssued.ProcessID = dbo.ItemProcesses.ProcessID AND dbo.VendIssdDetail.ItemCode = dbo.ItemProcesses.ItemID
+GO
 
+-- [MODIFIED] View [dbo].[VVendRcvdDetail_Simple]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VClosedLots_Simple_Main]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VClosedLots_Simple_Main];
-END
+CREATE OR ALTER VIEW [dbo].[VVendRcvdDetail_Simple]
+AS
+SELECT dbo.vendRcvdDetail.ItemCode, dbo.vendRcvdDetail.LotNo, dbo.vendRcvdDetail.OrderNo, dbo.Processes.Description, dbo.vendRcvdDetail.RcvdQty, dbo.vendRcvdDetail.IssQty, dbo.vendRcvdDetail.ProcessID, dbo.Processes.Code, dbo.ItemProcesses.SNO, dbo.vendRcvdDetail.Issue_RefID, dbo.vendRcvdDetail.EntryID, dbo.vendRcvdDetail.Wastage, dbo.vendRcvdDetail.ReWorkQty, 
+         dbo.vendRcvdDetail.Opening_RefID, dbo.Items.GroupID, CAST(CONVERT(Varchar(10), dbo.VendReceived.DT, 1) AS DATETIME) AS DT, dbo.VendReceived.VendID, dbo.vendRcvdDetail.ReWorkLot, dbo.FCustomerOrders.InternalRefNo, dbo.FCustomerOrders.CustCode, dbo.VendReceived.OverTime, dbo.vendRcvdDetail.RefID, dbo.VendReceived.Issuance_RefID,
+         dbo.vendRcvdDetail.NextProcessID
+FROM  dbo.vendRcvdDetail INNER JOIN
+         dbo.Processes ON dbo.vendRcvdDetail.ProcessID = dbo.Processes.ProcessID LEFT OUTER JOIN
+         dbo.ItemProcesses ON dbo.vendRcvdDetail.ProcessID = dbo.ItemProcesses.ProcessID AND dbo.vendRcvdDetail.ItemCode = dbo.ItemProcesses.ItemID INNER JOIN
+         dbo.Items ON dbo.vendRcvdDetail.ItemCode = dbo.Items.ItemID INNER JOIN
+         dbo.VendReceived ON dbo.vendRcvdDetail.RefID = dbo.VendReceived.EntryID INNER JOIN
+         dbo.FCustomerOrders ON dbo.vendRcvdDetail.OrderNo = dbo.FCustomerOrders.OrderNo
 GO
 
-CREATE   VIEW [dbo].[VClosedLots_Simple_Main]
+-- [MISSING] View [dbo].[VClosedLots_Simple_Main]
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER VIEW [dbo].[VClosedLots_Simple_Main]
 AS
 SELECT        DISTINCT T1.ItemCode, T1.OrderNo, T1.LotNo
 FROM            (SELECT        ItemCode, LotNo, OrderNo, Description, IssQty - RcvdQty AS Qty, ProcessID, VendID, ReWorkLot, DT, 0 AS LotType,0 AS VRD_EntryID
@@ -3396,65 +3316,37 @@ WHERE        (T1.LotNo IN
                              (SELECT        LotNo
                                FROM            dbo.Lots_Closed))
 --ORDER BY T1.ProcessID
-
 GO
+
+-- [MISSING] View [dbo].[VCustomInvoiceDetail_From_PList_Total]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VCustomInvoiceDetail_From_PList_Total]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VCustomInvoiceDetail_From_PList_Total];
-END
-GO
-
-CREATE   VIEW dbo.VCustomInvoiceDetail_From_PList_Total
+CREATE OR ALTER VIEW dbo.VCustomInvoiceDetail_From_PList_Total
 AS
 SELECT     CustomInvoice, OrderNo, CompItemID, SUM(Qty) AS TotalQty
 FROM        dbo.VCustomInvoiceDetail_From_PList
 GROUP BY CustomInvoice, OrderNo, CompItemID
-
 GO
+
+-- [MISSING] View [dbo].[VCustomPList_Itemwise]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VCustomPList_Itemwise]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VCustomPList_Itemwise];
-END
-GO
-
-CREATE   VIEW [dbo].[VCustomPList_Itemwise]
+CREATE OR ALTER VIEW [dbo].[VCustomPList_Itemwise]
 AS
 SELECT     TOP (100) PERCENT MIN(CartonFrom) AS FromCartonNo, MAX(CartonTo) AS ToCartonNo, CustomInvoice, OrderItemID, SUM(Qty) AS Expr1, COUNT(*) AS Tots
 FROM        dbo.CustomPList
 --WHERE     (CustomInvoice = '2322311')
 GROUP BY CustomInvoice, OrderItemID
 ORDER BY FromCartonNo
-
 GO
+
+-- [MODIFIED] View [dbo].[VDispatchList]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VDispatchList]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VDispatchList];
-END
-GO
-
-
-CREATE VIEW [dbo].[VDispatchList]
+CREATE OR ALTER VIEW [dbo].[VDispatchList]
 AS
 SELECT dbo.DispatchList.DispatchListNo, dbo.DispatchList.DT, CASE WHEN NewFormat = 1 THEN T2.TotalCartons ELSE T1.TotalCartons END AS TotalCartons, dbo.DispatchList.EntryID, dbo.DispatchList.NewFormat, dbo.DispatchList.Finalyzed, dbo.DispatchList.FinalyzedDT, dbo.DispatchList.FinalyzedUserName, dbo.DispatchList.FinalyzedMachineName, dbo.DispatchList.CustCode, 
          T2.TotalQty
@@ -3468,22 +3360,13 @@ FROM  dbo.DispatchList LEFT OUTER JOIN
             FROM  dbo.DispatchListDetail_Inners INNER JOIN
                      dbo.DispatchListDetails_Adv AS DispatchListDetails_Adv_1 ON DispatchListDetails_Adv_1.EntryID = dbo.DispatchListDetail_Inners.RefID
             GROUP BY DispatchListDetails_Adv_1.RefID) AS T2 ON dbo.DispatchList.EntryID = T2.RefID
-
 GO
+
+-- [MISSING] View [dbo].[VEmpOTHrs_New]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VEmpOTHrs_New]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VEmpOTHrs_New];
-END
-GO
-
-CREATE   VIEW [dbo].[VEmpOTHrs_New]
+CREATE OR ALTER VIEW [dbo].[VEmpOTHrs_New]
 AS
 SELECT     EmpID, DT, SUM(PayableHrs) AS ValidOTHrs
 FROM         dbo.EmpTimes
@@ -3496,22 +3379,35 @@ FROM         dbo.EmpTimes
 WHERE (DateName(WeekDay,DT)<>'Sunday')
 AND DT IN (select DT FROM Holidays)
 GROUP BY EmpID, DT
-
 GO
+
+-- [MODIFIED] View [dbo].[VEmpTimes2]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
+CREATE OR ALTER VIEW [dbo].[VEmpTimes2]
+AS
+SELECT     TOP 100 PERCENT dbo.Employees.empid, dbo.Employees.deptid, dbo.Employees.name, dbo.Employees.fname, dbo.Employees.Rel, dbo.Employees.Active, 
+                      dbo.VEmpDailyEntries.DT, EmpTimes_1.InTime AS FirstInTime, EmpTimes_1.OutTime AS FirstOutTime, EmpTimes_2.InTime AS SecondInTime, 
+                      EmpTimes_2.OutTime AS SecondOutTime, EmpTimes_3.InTime AS OTInTime, EmpTimes_3.OutTime AS OTOutTime, dbo.VEmpDailyEntries.FirstEntryID, 
+                      ISNULL(EmpTimes_1.Hrs, 0) + ISNULL(EmpTimes_2.Hrs, 0) AS Hrs, ISNULL(EmpTimes_1.PayableHrs, 0) + ISNULL(EmpTimes_2.PayableHrs, 0) AS PayableHrs, 
+                      ISNULL(EmpTimes_3.Hrs, 0) AS OTHrs, dbo.VEmpDailyEntries.TotalEntries, dbo.VEmpDailyEntries.SecondEntryID, dbo.VEmpDailyEntries.OverTimeEntryID, 
+                      dbo.VEmpSettings.LunchInTime, dbo.VEmpSettings.LunchOutTime,AttendanceSheet.LateHours
+FROM         dbo.VEmpDailyEntries INNER JOIN
+                      dbo.Employees ON dbo.VEmpDailyEntries.EmpID = dbo.Employees.empid LEFT OUTER JOIN
+                      dbo.VEmpSettings ON dbo.Employees.empid = dbo.VEmpSettings.empid LEFT OUTER JOIN
+                      dbo.VEmpPayableHrs EmpTimes_1 ON dbo.VEmpDailyEntries.FirstEntryID = EmpTimes_1.EntryID LEFT OUTER JOIN
+                      dbo.VEmpPayableHrs EmpTimes_2 ON dbo.VEmpDailyEntries.SecondEntryID = EmpTimes_2.EntryID LEFT OUTER JOIN
+                      dbo.VEmpPayableHrsOverTime EmpTimes_3 ON dbo.VEmpDailyEntries.OverTimeEntryID = EmpTimes_3.EntryID
+					  INNER JOIN AttendanceSheet ON EmpTimes_1.EmpID=AttendanceSheet.EmpID AND EmpTimes_1.DT=AttendanceSheet.DT
+ORDER BY dbo.Employees.empid
+GO
 
+-- [MISSING] View [dbo].[VEmpProductivityReport_Production_New]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VEmpProductivityReport_Production_New]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VEmpProductivityReport_Production_New];
-END
-GO
-
-CREATE   VIEW [dbo].[VEmpProductivityReport_Production_New]
+CREATE OR ALTER VIEW [dbo].[VEmpProductivityReport_Production_New]
 AS
 SELECT dbo.Employees.empid, dbo.Employees.name, dbo.vendRcvdDetail.ItemCode, dbo.Items.ItemName, VEmpTimes2.DT, dbo.Processes.Description, dbo.VendReceived.ProcessID, ROUND(dbo.vendRcvdDetail.RcvdQty / TCount.EmpCount, 0) AS RcvdQty, 0 AS Type, CAST(CONVERT(VARCHAR(50), dbo.VendReceived.DT, 6) AS DATETIME) AS DTOnly, dbo.vendRcvdDetail.LotNo, 
          dbo.Departments.name AS Dname, TEmpTarget.Qty, dbo.VendReceived.OverTime, dbo.Employees.deptid, TEmpTargetOT.OTQty, TRegularGroupTargets.Qty AS GroupTargetQtyRegular, TOTGroupTargets.Qty AS GroupTargetQtyOverTime, TOTGroupTargets.GroupAvgOT, TRegularGroupTargets.GroupAvgRegular,
@@ -3548,60 +3444,146 @@ FROM VEmpTimes2 LEFT JOIN
             WHERE (OverTime = 1)
             GROUP BY EmpID) AS TOTGroupTargets ON dbo.Employees.empid = TOTGroupTargets.EmpID
 --WHERE VEmpTimes2.DT=VendReceived.DT
-
 GO
+
+-- [MODIFIED] View [dbo].[VItems]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VEmpTimes2]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VEmpTimes2];
-END
-GO
-
-
-CREATE VIEW [dbo].[VEmpTimes2]
+CREATE OR ALTER VIEW [dbo].[VItems]
 AS
-SELECT     TOP 100 PERCENT dbo.Employees.empid, dbo.Employees.deptid, dbo.Employees.name, dbo.Employees.fname, dbo.Employees.Rel, dbo.Employees.Active, 
-                      dbo.VEmpDailyEntries.DT, EmpTimes_1.InTime AS FirstInTime, EmpTimes_1.OutTime AS FirstOutTime, EmpTimes_2.InTime AS SecondInTime, 
-                      EmpTimes_2.OutTime AS SecondOutTime, EmpTimes_3.InTime AS OTInTime, EmpTimes_3.OutTime AS OTOutTime, dbo.VEmpDailyEntries.FirstEntryID, 
-                      ISNULL(EmpTimes_1.Hrs, 0) + ISNULL(EmpTimes_2.Hrs, 0) AS Hrs, ISNULL(EmpTimes_1.PayableHrs, 0) + ISNULL(EmpTimes_2.PayableHrs, 0) AS PayableHrs, 
-                      ISNULL(EmpTimes_3.Hrs, 0) AS OTHrs, dbo.VEmpDailyEntries.TotalEntries, dbo.VEmpDailyEntries.SecondEntryID, dbo.VEmpDailyEntries.OverTimeEntryID, 
-                      dbo.VEmpSettings.LunchInTime, dbo.VEmpSettings.LunchOutTime,AttendanceSheet.LateHours
-FROM         dbo.VEmpDailyEntries INNER JOIN
-                      dbo.Employees ON dbo.VEmpDailyEntries.EmpID = dbo.Employees.empid LEFT OUTER JOIN
-                      dbo.VEmpSettings ON dbo.Employees.empid = dbo.VEmpSettings.empid LEFT OUTER JOIN
-                      dbo.VEmpPayableHrs EmpTimes_1 ON dbo.VEmpDailyEntries.FirstEntryID = EmpTimes_1.EntryID LEFT OUTER JOIN
-                      dbo.VEmpPayableHrs EmpTimes_2 ON dbo.VEmpDailyEntries.SecondEntryID = EmpTimes_2.EntryID LEFT OUTER JOIN
-                      dbo.VEmpPayableHrsOverTime EmpTimes_3 ON dbo.VEmpDailyEntries.OverTimeEntryID = EmpTimes_3.EntryID
-					  INNER JOIN AttendanceSheet ON EmpTimes_1.EmpID=AttendanceSheet.EmpID AND EmpTimes_1.DT=AttendanceSheet.DT
-ORDER BY dbo.Employees.empid
-
-
+SELECT dbo.Items.CreateDT, dbo.Items.CatID, dbo.Items.ItemID, dbo.Items.ItemName, dbo.Items.Unit, dbo.Items.Type, dbo.Items.ItemSize, dbo.Items.SizeUnit, dbo.Items.ItemUsage, dbo.Items.Attributes, dbo.Items.FinQuality, dbo.Items.SteelUsed, dbo.Items.Gage, dbo.Items.PacknLabel, dbo.Items.AssetAccNo, dbo.Items.SaleAccNo, dbo.Items.SRTAccNo, dbo.Items.FOB, dbo.Items.CIFSea, 
+         dbo.Items.CIFAir, dbo.Items.CnFSea, dbo.Items.CnFAir, dbo.Items.ExWorks, dbo.Items.CnISea, dbo.Items.CnIAir, dbo.Items.ItemCurr, dbo.Items.UnitWeight, dbo.Items.ForgingWeight, dbo.Items.WasteVisible, dbo.Items.FinishedWeight, dbo.Items.InActive, dbo.Items.ItemPic, dbo.Items.RevID, dbo.Items.GroupID, dbo.Items.PlantRate, dbo.Items.SnaffRate, dbo.Items.StampRate, 
+         dbo.Items.ReorderPoint, dbo.Items.FinishDescription1, dbo.Items.FinishDescription2, dbo.Items.MakerDescription1, dbo.Items.MakerDescription2, dbo.Items.Tagging, dbo.Items.EAN128, dbo.Items.CustomDescription, dbo.Items.ItemColor, dbo.Items.PackingInstructions, dbo.Items.MasterCartonL, dbo.Items.MasterCartonW, dbo.Items.MasterCartonH, dbo.Items.SmallCartonL, 
+         dbo.Items.SmallCartonW, dbo.Items.SmallCartonH, dbo.Items.PolyBag, dbo.Items.FixedPackingUnit, dbo.VItemWithStocks.TotalFinishedStock AS InHand, dbo.Items.OpenBal, dbo.Items.ItemNameUrdu, dbo.Items.PriceForCost, dbo.Items.TechnicalDrawing, dbo.Items.TipSize, dbo.Items.MinLevel, dbo.Items.MaxLevel, dbo.Items.ReOrderLevel, dbo.Items.ItemType, dbo.Items.FOBTop, 
+         dbo.Items.CIFSeaTop, dbo.Items.CIFAirTop, dbo.Items.CnFSeaTop, dbo.Items.CnFAirTop, dbo.Items.ExWorksTop, dbo.Items.CnISeaTop, dbo.Items.CnIAirTop, dbo.Items.GTINBarcodeNo, dbo.Items.Description, dbo.Items.UMDNSCode, dbo.Items.FDAListingNo, dbo.Items.FDAProductCode, dbo.Items.EuropeanRegNo, dbo.Items.FDA510K, dbo.Items.ItemMaxLotSize, 
+         dbo.Items.ItemLotSizeBuffer, dbo.Items.ReadyFinishPrice, dbo.Items.FillingPrice, dbo.Items.MainGroupID, dbo.Items.Sample, dbo.Items.Type AS Typ1, Accounts_3.AccTitle AS AssetAccNoText, Accounts_1.AccTitle AS SaleAccNoText, Accounts_2.AccTitle AS SRTAccNoText, dbo.SteelGages.Gage AS SteelGage, dbo.SteelTypes.SteelType, dbo.ItemGroups.Description AS ItemGroup, 
+         dbo.ItemGroups.GrpColor, dbo.ItemCatagories.Description AS Category, dbo.ItemGroupsMain.MainGroupName, dbo.Items.SmallBoxPcs, dbo.Items.MasterCartonSmallBoxes, dbo.Items.AvailableForECommerce, dbo.Items.PicForECommerce, dbo.Items.DescriptionForECommerce, dbo.Items.PriceForECommerce, dbo.Items.GroupIDForECommerce, 
+         dbo.ItemGroups_ECommerce.ECommerceGroupName, dbo.Items.POInustructions, dbo.Items.SFDA_Name, dbo.Items.SFDA_No, dbo.Items.SFDA_Listing, dbo.Items.HRC_From, dbo.Items.HRC_To,
+         dbo.Items.Fig_No, dbo.Items.Scale, dbo.Items.Additional_Detail, dbo.SteelGages.GageUnit, dbo.Items.MakerDescription
+         ,0 AS Parts
+         ,dbo.Items.MasterCartonTotalPcs,dbo.Items.TipCap
+FROM  dbo.SteelTypes RIGHT OUTER JOIN
+         dbo.Items INNER JOIN
+         dbo.ItemCatagories ON dbo.Items.CatID = dbo.ItemCatagories.CatID LEFT OUTER JOIN
+         dbo.ItemGroups_ECommerce ON dbo.Items.GroupIDForECommerce = dbo.ItemGroups_ECommerce.ID LEFT OUTER JOIN
+         dbo.ItemGroupsMain ON dbo.Items.MainGroupID = dbo.ItemGroupsMain.MainGroupID LEFT OUTER JOIN
+         dbo.ItemGroups ON dbo.Items.GroupID = dbo.ItemGroups.ID ON dbo.SteelTypes.SteelID = dbo.Items.SteelUsed LEFT OUTER JOIN
+         dbo.SteelGages ON dbo.Items.Gage = dbo.SteelGages.GageID LEFT OUTER JOIN
+         dbo.Accounts AS Accounts_2 ON dbo.Items.SRTAccNo = Accounts_2.AccNo LEFT OUTER JOIN
+         dbo.Accounts AS Accounts_1 ON dbo.Items.SaleAccNo = Accounts_1.AccNo LEFT OUTER JOIN
+         dbo.Accounts AS Accounts_3 ON dbo.Items.AssetAccNo = Accounts_3.AccNo LEFT OUTER JOIN
+         dbo.VItemWithStocks ON dbo.Items.ItemID = dbo.VItemWithStocks.ItemID
 GO
+
+-- [MODIFIED] View [dbo].[VVenders]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
+CREATE OR ALTER VIEW [dbo].[VVenders]
+AS
+SELECT        dbo.Venders.VendID, dbo.Venders.AccNo, dbo.Venders.Phone1, dbo.Venders.Phone2, dbo.Venders.Phone3, dbo.Venders.Fax1, dbo.Venders.Fax2, dbo.Venders.Address, dbo.Venders.ContactPerson, dbo.Venders.CPhone, 
+                         dbo.Venders.CEmail, dbo.Venders.Mobile, dbo.Venders.ImportVender, dbo.Venders.MakerNo, dbo.Venders.BankAccNo, dbo.Venders.ProcessID, dbo.Venders.VenderNameUrdu, dbo.Venders.VenderDescription, 
+                         dbo.Venders.VenderPic, dbo.Venders.VenderSig, dbo.Accounts.Balance, dbo.Accounts.openbal, dbo.Accounts.opendate, dbo.Accounts.AccTitle, dbo.Accounts.Active, dbo.Venders.MakerNo AS MKNo, dbo.Accounts.SubAccOf
+FROM            dbo.Venders INNER JOIN
+                         dbo.Accounts ON dbo.Venders.AccNo = dbo.Accounts.AccNo
+GO
 
+-- [MODIFIED] View [dbo].[VMaterialLocationWiseStatus]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VFCustomerCatalog_Ex]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VFCustomerCatalog_Ex];
-END
+CREATE OR ALTER VIEW [dbo].[VMaterialLocationWiseStatus]
+AS
+SELECT     dbo.MaterialLocationwiseStatus.EntryID, dbo.MaterialLocationwiseStatus.Rcvd_RefID, dbo.MaterialLocationwiseStatus.Shelf_RefID, dbo.MaterialLocationwiseStatus.QtyPlaced, dbo.MaterialLocationwiseStatus.QtyIssued, dbo.VendRcvdDetailPO.MaterialID, 
+                  dbo.MaterialLocationwiseStatus.SheetsPlaced, dbo.MaterialLocationwiseStatus.SheetsIssued, dbo.RM.RMName, dbo.VVenders.AccTitle, dbo.VendRcvdDetailPO.QtyRcvd, dbo.MaterialLocationwiseStatus.BatchNo, dbo.MaterialLocationwiseStatus.LotNo, 
+                  dbo.VStoreShelfs.StoreName, dbo.VStoreShelfs.RackNo, dbo.VStoreShelfs.ShelfNo, dbo.VendRcvdDetailPO.RcvID, dbo.VendRcvdDetailPO.PORefNo, dbo.VendRcvd.RcvDate, dbo.MaterialLocationwiseStatus.Mill_Certificate_No, dbo.VVenders.AccNo, dbo.RM.Pic, 
+                  dbo.RM.Unit, dbo.RM.GroupID, dbo.RM.RMID1, dbo.RM.TechnicalDrawing, dbo.MaterialLocationwiseStatus.UserName, dbo.MaterialLocationwiseStatus.MachineName, dbo.VVenders.VendID, dbo.VVenders.VenderDescription, dbo.VVenders.ContactPerson, 
+                  dbo.VVenders.CPhone
+FROM        dbo.MaterialLocationwiseStatus INNER JOIN
+                  dbo.VendRcvdDetailPO ON dbo.MaterialLocationwiseStatus.Rcvd_RefID = dbo.VendRcvdDetailPO.EntryID INNER JOIN
+                  dbo.RM ON dbo.VendRcvdDetailPO.MaterialID = dbo.RM.RMID1 INNER JOIN
+                  dbo.VendRcvd ON dbo.VendRcvdDetailPO.RcvID = dbo.VendRcvd.RcvID INNER JOIN
+                  dbo.VStoreShelfs ON dbo.MaterialLocationwiseStatus.Shelf_RefID = dbo.VStoreShelfs.EntryID LEFT OUTER JOIN
+                  dbo.VVenders ON dbo.VendRcvd.VendID = dbo.VVenders.AccNo
 GO
 
+-- [MODIFIED] View [dbo].[VRM]
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+-- ====================================================================================================
+-- PART 3: PREREQUISITE SYNCHRONIZED VIEWS
+-- ====================================================================================================
 
+CREATE OR ALTER VIEW [dbo].[VRM]
+AS
+SELECT        ISNULL(dbo.VRMAvgRate.AvgRate, 0) AS AvgRate, dbo.RMGroups.Description AS GroupName, dbo.RMGroups.GrpColor AS GroupColor, dbo.RM.RMID, dbo.RM.GroupID, dbo.RM.RMID1, dbo.RM.RMName, dbo.RM.Unit, 
+                         dbo.RM.RMSize, dbo.RM.SizeUnit, dbo.RM.Rate, dbo.RM.RMUsage, dbo.RM.AssetAccNo, dbo.RM.SaleAccNo, dbo.RM.SRTAccNo, dbo.RM.InActive, dbo.RM.ReorderPoint, dbo.RM.MinLevel, dbo.RM.MaxLevel, 
+                         dbo.RM.OpeningStock, dbo.RM.Description, dbo.RM.MaterialCode, dbo.RM.TechnicalDrawing, dbo.RM.Pic, dbo.RM.AnnealingStock, dbo.RM.MachiningStock, dbo.RM.MakerRate, dbo.RM.UrduName, Tab1.QtyInStock, 
+                         dbo.RM.RequiresMaleGrinding, dbo.RM.MaleGrindingStock, dbo.RMGroupIDsForForging.Group_ID AS ForgingGroupID, Tab1.SheetsInStock, dbo.RM.Returnable, dbo.RM.Sampling, dbo.RM.RM_Maker_Description, 
+                         dbo.RM.Weight_Length
+FROM            dbo.RM LEFT OUTER JOIN
+                         dbo.RMGroupIDsForForging ON dbo.RM.GroupID = dbo.RMGroupIDsForForging.Group_ID LEFT OUTER JOIN
+                         dbo.RMGroups ON dbo.RM.GroupID = dbo.RMGroups.ID LEFT OUTER JOIN
+                         dbo.VRMAvgRate ON dbo.RM.RMID = dbo.VRMAvgRate.RMID LEFT OUTER JOIN
+                             (SELECT        MaterialID, SUM(QtyPlaced - QtyIssued) AS QtyInStock, SUM(ISNULL(SheetsPlaced, 0) - ISNULL(SheetsIssued, 0)) AS SheetsInStock
+                               FROM            dbo.VMaterialLocationWiseStatus
+                               GROUP BY MaterialID) AS Tab1 ON dbo.RM.RMID1 = Tab1.MaterialID
+GO
 
+-- [MODIFIED] View [dbo].[VRunningLots_Simple_Main]
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER VIEW [dbo].[VRunningLots_Simple_Main]
+AS
+SELECT        TOP (100) PERCENT T1.ItemCode, T1.LotNo, T1.OrderNo, T1.Description, T1.Qty, T1.ProcessID, T1.VendID, T1.ReWorkLot, dbo.VLotWithR2InDate.DT AS R2InDT, dbo.VItemPolishingProcessSNo.PolishingItemSNo, 
+                         dbo.ItemProcesses.SNO, T1.DT, T1.LotType,T1.VRD_EntryID,T1.Lot_Available_On_ProcessID
+                         ,T1.IssEmpID
+FROM            (SELECT        ItemCode, LotNo, OrderNo, Description, IssQty - RcvdQty AS Qty, ProcessID, VendID, ReWorkLot, DT, 0 AS LotType,0 AS VRD_EntryID,RcvProcessID AS Lot_Available_On_ProcessID
+                                ,dbo.VVendIssdDetail_ForRunningLots.IssEmpID
+                          FROM            dbo.VVendIssdDetail_ForRunningLots
+                          WHERE        (LotNo <> '0') AND (IssQty - RcvdQty > 0) AND (EntryID NOT IN
+                                                        (SELECT        Issue_RefID
+                                                          FROM            dbo.VendRcvdDetail))
+                          UNION
+                          SELECT        ItemCode, LotNo, OrderNo, Description, RcvdQty - IssQty - ISNULL(Wastage, 0) - ISNULL(ReWorkQty, 0) AS Qty, ProcessID, VendID, ReWorkLot, DT, 1 AS LotType,dbo.VVendRcvdDetail_Simple.EntryID AS VRD_EntryID,NextProcessID  AS Lot_Available_On_ProcessID
+                                ,'' AS IssEmpID
+                          FROM            dbo.VVendRcvdDetail_Simple
+                          WHERE        (LotNo <> '0') AND (RcvdQty - IssQty - ISNULL(Wastage, 0) - ISNULL(ReWorkQty, 0) > 0) AND (EntryID NOT IN
+                                                       (SELECT        Rcvd_RefID
+                                                         FROM            dbo.VendIssdDetail)) AND (ISNULL(Opening_RefID, 0) = 0)) AS T1 LEFT OUTER JOIN
+                         dbo.VLotWithR2InDate ON T1.LotNo = dbo.VLotWithR2InDate.LotNo LEFT OUTER JOIN
+                         dbo.VItemPolishingProcessSNo ON T1.ItemCode = dbo.VItemPolishingProcessSNo.ItemCode LEFT OUTER JOIN
+                         dbo.ItemProcesses ON T1.ItemCode = dbo.ItemProcesses.ItemID AND dbo.ItemProcesses.ProcessID = T1.ProcessID
+WHERE        (T1.LotNo NOT IN
+                             (SELECT        LotNo
+                               FROM            dbo.Lots_Closed))
+ORDER BY T1.ProcessID
+GO
 
+-- [MODIFIED] View [dbo].[VRunningLots_Simple]
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER VIEW [dbo].[VRunningLots_Simple]
+AS
+SELECT        dbo.VRunningLots_Simple_Main.ItemCode, dbo.VRunningLots_Simple_Main.LotNo, dbo.VRunningLots_Simple_Main.OrderNo, dbo.VRunningLots_Simple_Main.Description, dbo.VRunningLots_Simple_Main.Qty, 
+                         dbo.VRunningLots_Simple_Main.ProcessID, dbo.VRunningLots_Simple_Main.VendID, dbo.VRunningLots_Simple_Main.ReWorkLot, dbo.VRunningLots_Simple_Main.R2InDT, dbo.VRunningLots_Simple_Main.PolishingItemSNo, 
+                         dbo.VRunningLots_Simple_Main.SNO, dbo.VRunningLots_Simple_Main.DT, T1.LotNo AS Expr1, T1.MaxSno, dbo.VRunningLots_Simple_Main.LotType,dbo.VRunningLots_Simple_Main.VRD_EntryID
+                         ,dbo.VRunningLots_Simple_Main.IssEmpID
+FROM            dbo.VRunningLots_Simple_Main LEFT OUTER JOIN
+                             (SELECT        LotNo, MAX(SNO) AS MaxSno
+                               FROM            dbo.VRunningLots_Simple_Main AS VRunningLots_Simple_Main_1
+                               GROUP BY LotNo) AS T1 ON dbo.VRunningLots_Simple_Main.LotNo = T1.LotNo AND dbo.VRunningLots_Simple_Main.SNO = T1.MaxSno
+GO
 
-
-CREATE   VIEW [dbo].[VFCustomerCatalog_Ex]
+-- [MISSING] View [dbo].[VFCustomerCatalog_Ex]
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER VIEW [dbo].[VFCustomerCatalog_Ex]
 AS
 SELECT     dbo.FCustomerCatalog.EntryID, dbo.FCustomerCatalog.CustCode, dbo.FCustomerCatalog.Country, dbo.FCustomerCatalog.ItemID, dbo.FCustomerCatalog.Unit, 
                       dbo.FCustomerCatalog.CompItemID, dbo.FCustomerCatalog.Description, dbo.FCustomerCatalog.FOB, dbo.FCustomerCatalog.CnFAir, dbo.FCustomerCatalog.CnFSea, 
@@ -3626,23 +3608,13 @@ FROM         dbo.FCustomerCatalog INNER JOIN
 					  LEFT JOIN (SELECT ItemID,SUM(VRM.QtyInStock) AS QtyInStock FROM VRM
 									INNER JOIN ItemsRMComp ON VRM.RMID=ItemsRMComp.RMID
 									INNER JOIN RMGroupIDsForForging ON VRM.GroupID=RMGroupIDsForForging.Group_ID GROUP BY ItemID) TForging ON dbo.VItems.ItemID=TForging.ItemID
-
 GO
+
+-- [MODIFIED] View [dbo].[VFCustomers]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VFCustomers]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VFCustomers];
-END
-GO
-
-
-CREATE VIEW [dbo].[VFCustomers]
+CREATE OR ALTER VIEW [dbo].[VFCustomers]
 AS
 SELECT        dbo.ForeignCustomers.CustCode, dbo.ForeignCustomers.Country, dbo.ForeignCustomers.Name, dbo.ForeignCustomers.Address, dbo.ForeignCustomers.FakeAddress, dbo.ForeignCustomers.Phone1, 
                          dbo.ForeignCustomers.Phone2, dbo.ForeignCustomers.Phone3, dbo.ForeignCustomers.Email1, dbo.ForeignCustomers.Email2, dbo.ForeignCustomers.Fax1, dbo.ForeignCustomers.Fax2, dbo.ForeignCustomers.Fax3, 
@@ -3659,46 +3631,27 @@ SELECT        dbo.ForeignCustomers.CustCode, dbo.ForeignCustomers.Country, dbo.F
                          dbo.ForeignCustomers.FC_Note_I, dbo.ForeignCustomers.FC_Note_II, dbo.ForeignCustomers.Inner_Label_Manual_I, dbo.ForeignCustomers.Inner_Label_Manual_II
 FROM            dbo.ForeignCustomers LEFT OUTER JOIN
                          dbo.VPorts ON dbo.ForeignCustomers.DefaultPort = dbo.VPorts.PortID
-
-
 GO
+
+-- [MISSING] View [dbo].[VFOrderItems_Lots]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VFOrderItems_Lots]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VFOrderItems_Lots];
-END
-GO
-
-CREATE   VIEW [dbo].[VFOrderItems_Lots]
+CREATE OR ALTER VIEW [dbo].[VFOrderItems_Lots]
 AS
 SELECT        CustCode, Country, OrderNo, InternalRefNo, CompItemCode, DeliveryDT, Qty, ShippedQty, DeliveryStatus, ItemName, ID, DT, ItemCode, Description, Packaging, OrderDeliveryDT, Quality, ItemQuality, GroupID, Remarks, SortNo, 
                          Price, Item_Finishing_Type, dbo.RunningLots(OrderNo, CompItemCode) AS Lot_Processes
 FROM            dbo.VFOrderItems
-
 GO
+
+-- [MISSING] View [dbo].[VFOrderItems_PTC]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VFOrderItems_PTC]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VFOrderItems_PTC];
-END
-GO
-
 -- ====================================================================================================
 -- PART 5: VIEWS
 -- ====================================================================================================
-CREATE   VIEW dbo.VFOrderItems_PTC
+CREATE OR ALTER VIEW dbo.VFOrderItems_PTC
 AS
 SELECT DISTINCT dbo.FOrderItems.OrderNo, dbo.FOrderItems.ItemCode, T2.PTC
 FROM        dbo.FOrderItems LEFT OUTER JOIN
@@ -3707,25 +3660,16 @@ FROM        dbo.FOrderItems LEFT OUTER JOIN
                                              (SELECT     MAX(EntryID) AS MAXEntryID
                                               FROM        dbo.vendRcvdDetail WITH (NOLOCK)
                                               GROUP BY LotNo) AS T1 ON dbo.vendRcvdDetail.EntryID = T1.MAXEntryID) AS T2 ON dbo.FOrderItems.OrderNo = T2.OrderNo AND dbo.FOrderItems.ItemCode = T2.ItemCode
-
 GO
+
+-- [MODIFIED] View [dbo].[VFOrderList]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VFOrderList]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VFOrderList];
-END
-GO
-
 -- -------------------------------------------------------------
 -- Update VFOrderList to include TotalAuthorizedArticles & TotalPendingArticles
 -- -------------------------------------------------------------
-CREATE   VIEW [dbo].[VFOrderList]
+CREATE OR ALTER VIEW [dbo].[VFOrderList]
 AS
 SELECT     dbo.FCustomerOrders.OrderNo, dbo.FCustomerOrders.DT, dbo.FCustomerOrders.CustCode, dbo.FCustomerOrders.Country, dbo.F_OrderAmt(dbo.FCustomerOrders.OrderNo, 0) AS OrderAmt, 
                       dbo.ForeignCustomers.Curr, dbo.VFOrderTotalQty.TotalInvQty, dbo.VFOrderTotalQty.TotalOrderQty, dbo.FCustomerOrders.DeliveryDT, dbo.FCustomerOrders.CompanyRefID, 
@@ -3765,23 +3709,32 @@ FROM         dbo.FCustomerOrders INNER JOIN
                           (SELECT     OrderNo, SUM(Qty) AS TotalPlannedQty
                             FROM          dbo.OrderPlanningDetails
                             GROUP BY OrderNo) AS T1 ON dbo.FCustomerOrders.OrderNo = T1.OrderNo
-
 GO
+
+-- [MODIFIED] View [dbo].[VFProformaList]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
+CREATE OR ALTER VIEW [dbo].[VFProformaList]
+AS
+SELECT     dbo.ForeignCustomers.Curr, dbo.FPInvoice.PInvoice, dbo.FPInvoice.DT, dbo.ForeignCustomers.CustCode, dbo.ForeignCustomers.Country, 
+                      dbo.F_ProformaAmt(dbo.FPInvoice.PInvoice) AS ProformaAmt, dbo.ForeignCustomers.Name, dbo.FPInvoice.CompanyRefID, dbo.Companies.CompanyName, 
+                      dbo.F_ProformaOrders(dbo.FPInvoice.PInvoice) AS Orders, TabOCs.ChargesAmt, dbo.F_ProformaInternalOrders(dbo.FPInvoice.PInvoice) AS InternalOrders, 
+                      dbo.FPInvoice.AdvanceDescription, dbo.FPInvoice.AdvanceAmount
+                      ,dbo.FPInvoice.DiscountAmount,dbo.FPInvoice.Insurance_Freight_Amount,dbo.FPInvoice.Insurance_Freight_Amount_II,dbo.FPInvoice.DiscountPer
+FROM         dbo.FPInvoice INNER JOIN
+                      dbo.ForeignCustomers ON dbo.FPInvoice.CustCode = dbo.ForeignCustomers.CustCode AND dbo.FPInvoice.Country = dbo.ForeignCustomers.Country INNER JOIN
+                      dbo.Companies ON dbo.FPInvoice.CompanyRefID = dbo.Companies.EntryID LEFT OUTER JOIN
+                          (SELECT     PInvoice, SUM(ChargesAmt) AS ChargesAmt
+                             FROM         FPInvoiceOtherCharges
+                             GROUP BY PInvoice) TabOCs ON dbo.FPInvoice.PInvoice = TabOCs.PInvoice
+GO
 
+-- [MISSING] View [dbo].[VGatePass_Return_Details]
 SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER OFF;
+SET QUOTED_IDENTIFIER ON;
 GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VGatePass_Return_Details]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VGatePass_Return_Details];
-END
-GO
-
-
-CREATE     VIEW [dbo].[VGatePass_Return_Details]
+CREATE OR ALTER VIEW [dbo].[VGatePass_Return_Details]
 AS
 SELECT     dbo.GatePass_Return_Details.EntryID, dbo.GatePass_Return_Details.MEGO_RefID, dbo.GatePass_Return_Details.Detail, 
                       dbo.GatePass_Return_Details.Unit, dbo.GatePass_Return_Details.Packing, dbo.GatePass_Return_Details.Qty, ISNULL(T1.QtyRcvd, 0) 
@@ -3790,67 +3743,99 @@ FROM         dbo.GatePass_Return_Details LEFT OUTER JOIN
                           (SELECT     ME_GO_D_RefID, SUM(QtyRcvd) AS QtyRcvd
                              FROM         dbo.GatePass_Return_Receiving_Detail
                              GROUP BY ME_GO_D_RefID) AS T1 ON dbo.GatePass_Return_Details.EntryID = T1.ME_GO_D_RefID
-
 GO
+
+-- [MODIFIED] View [dbo].[VMakers]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
+CREATE OR ALTER VIEW [dbo].[VMakers]
+AS
+SELECT        dbo.Makers.VendID, dbo.Makers.VendID1, CASE WHEN dbo.Accounts.AccTitle IS NULL THEN VenderName ELSE Accounts.AccTitle END AS VenderName, dbo.Makers.Phone1, dbo.Makers.Phone2, dbo.Makers.Fax1, 
+                         dbo.Makers.Address, dbo.Makers.ContactPerson, dbo.Makers.CPhone, dbo.Makers.CEmail, dbo.Makers.Mobile, dbo.Makers.NICNo, dbo.Makers.NTNNo, dbo.Makers.RefBy, dbo.Makers.RefByFName, dbo.Makers.RefByPhone1, 
+                         dbo.Makers.RefByPhone2, dbo.Makers.RefByAddress, dbo.Makers.TimeLimit, dbo.Makers.MaxLimit, dbo.Makers.AccNo, dbo.Makers.VendType, dbo.Makers.PhaseID, dbo.Makers.SubVendType, dbo.Makers.Planter, 
+                         dbo.Makers.Snaffer, dbo.Makers.Stamper, dbo.Makers.Experience, dbo.Makers.OtherCompany1, dbo.Makers.OtherCompany2, dbo.Makers.OpenBal, dbo.Makers.Active, dbo.Makers.OwnRepair, dbo.Makers.RepairVend, 
+                         dbo.Makers.RepairDedRate, dbo.Makers.MakerNameUrdu, dbo.Makers.BankAccNo, dbo.Accounts.AccTitle, dbo.Processes.Description, dbo.Makers.VenderName AS MakerName, dbo.Makers.MakerType, dbo.Accounts.Balance, 
+                         dbo.Makers.VendPic, dbo.Makers.VendThumb, dbo.Makers.AuthRequired, dbo.Makers.ExcessQtyPercentage, dbo.Makers.MaximumRcvingsAgainstPO, dbo.Makers.ShowRateOnPO, dbo.Makers.PaymentTerms, 
+                         dbo.Accounts.SubAccOf, dbo.Makers.MakerCapacity, dbo.Makers.CompanyName, dbo.Makers.Maker_Second_Name
+						 ,dbo.Makers.CNIC_PDF_FileName
+FROM            dbo.Makers LEFT OUTER JOIN
+                         dbo.Accounts ON dbo.Makers.AccNo = dbo.Accounts.AccNo LEFT OUTER JOIN
+                         dbo.Processes ON dbo.Makers.PhaseID = dbo.Processes.ProcessID
+GO
 
+-- [MODIFIED] View [dbo].[VVendersAndMakers]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VGateRcvdByPO]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VGateRcvdByPO];
-END
+CREATE OR ALTER VIEW [dbo].[VVendersAndMakers]
+AS
+SELECT        T1.VendID, T1.AccNo, T1.AccTitle, T1.Phone1, T1.Phone2, T1.Fax1, T1.Address, T1.Active, T1.Vender, T1.MakerNo, T1.SubAccOf, dbo.Accounts.AccTitle AS AccTitle_Parent
+FROM            (SELECT        VendID, AccNo, AccTitle, Phone1, Phone2, Fax1, Address, Active, 1 AS Vender, MakerNo, SubAccOf
+                          FROM            dbo.VVenders
+                          UNION
+                          SELECT        VendID, AccNo, AccTitle, Phone1, Phone2, Fax1, Address, Active, 0 AS Vender, VendID1, SubAccOf
+                          FROM            dbo.VMakers) AS T1 INNER JOIN
+                         dbo.Accounts ON T1.SubAccOf = dbo.Accounts.AccNo
 GO
 
-CREATE   VIEW dbo.VGateRcvdByPO
+-- [MISSING] View [dbo].[VGatePass_Return]
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER VIEW [dbo].[VGatePass_Return]
+AS
+SELECT        dbo.GatePass_Return.EntryID, dbo.GatePass_Return.GatePassNo, dbo.GatePass_Return.DT, dbo.GatePass_Return.PersonName, dbo.GatePass_Return.VehicleNo, 
+              dbo.GatePass_Return.Description, dbo.GatePass_Return.UserName, dbo.GatePass_Return.MachineName, dbo.GatePass_Return.DTEntry, 
+              CAST(CONVERT(VARCHAR(50), dbo.GatePass_Return.DT, 6) AS DATETIME) AS OnlyDT, dbo.GatePass_Return.SenderName, dbo.GatePass_Return.Returnable, 
+              dbo.GatePass_Return.IssdTo, dbo.GatePass_Return.GatePassType, dbo.GatePass_Return.ReturnDT, T1.TotalQty, T1.TotalQtyRcvd, 
+              dbo.GatePass_Return.DeptID_From, dbo.GatePass_Return.DeptID_To, dbo.Departments.name AS DeptName_From, 
+              CASE WHEN DeptID_To = '0' THEN 'Outdoor Issuance' ELSE Departments_1.name END AS DeptName_To, dbo.GatePass_Return.VendID, 
+              dbo.VVendersAndMakers.AccTitle AS Name, 
+              dbo.GatePass_Return.ApprovedBy_Name, dbo.GatePass_Return.ApprovedBy_Designation,
+              dbo.GatePass_Return.VM_AccNo
+FROM          dbo.Departments RIGHT OUTER JOIN
+              dbo.GatePass_Return LEFT OUTER JOIN
+              dbo.VVendersAndMakers ON dbo.GatePass_Return.VM_AccNo = dbo.VVendersAndMakers.AccNo LEFT OUTER JOIN
+              dbo.Departments AS Departments_1 ON dbo.GatePass_Return.DeptID_To = Departments_1.deptid ON 
+              dbo.Departments.deptid = dbo.GatePass_Return.DeptID_From LEFT OUTER JOIN
+              (SELECT MEGO_RefID, SUM(Qty) AS TotalQty, SUM(TotalQtyRcvd) AS TotalQtyRcvd
+               FROM dbo.VGatePass_Return_Details
+               GROUP BY MEGO_RefID) AS T1 ON dbo.GatePass_Return.EntryID = T1.MEGO_RefID;
+GO
+
+-- [MISSING] View [dbo].[VGateRcvdByPO]
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER VIEW dbo.VGateRcvdByPO
 AS
 SELECT PORefNo, WORef, MaterialID, SUM(ISNULL(QtyRcvd, 0) - ISNULL(QtyReturned, 0)) AS TotalGateRcvd
 FROM dbo.VendRcvdDetailPO
 WHERE (ISNULL(Checked, 0) = 0)
 GROUP BY PORefNo, WORef, MaterialID;
-
 GO
+
+-- [MISSING] View [dbo].[VGateRcvdByWO]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VGateRcvdByWO]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VGateRcvdByWO];
-END
-GO
-
-CREATE   VIEW dbo.VGateRcvdByWO
+CREATE OR ALTER VIEW dbo.VGateRcvdByWO
 AS
 SELECT WORef, MaterialID, SUM(ISNULL(QtyRcvd, 0) - ISNULL(QtyReturned, 0)) AS TotalGateRcvd
 FROM dbo.VendRcvdDetailPO
 WHERE (ISNULL(Checked, 0) = 0)
 GROUP BY WORef, MaterialID;
-
 GO
+
+-- [MISSING] View [dbo].[VHubSupervisors]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VHubSupervisors]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VHubSupervisors];
-END
-GO
-
 -- ====================================================================================================
 -- [45/49] SCRIPT: 26-09-26-15-VHubSupervisors.sql
 -- ====================================================================================================
-CREATE   VIEW [dbo].[VHubSupervisors]
+CREATE OR ALTER VIEW [dbo].[VHubSupervisors]
 AS
 SELECT 
     s1.GroupID,
@@ -3864,126 +3849,90 @@ SELECT
     ).value('.', 'NVARCHAR(MAX)'), 1, 2, '') AS Supervisors
 FROM dbo.ProcessGroup_Hub_Supervisors s1
 GROUP BY s1.GroupID, s1.Hub_Name
-
 GO
+
+-- [MISSING] View [dbo].[VItem_RunningLots]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VItem_RunningLots]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VItem_RunningLots];
-END
-GO
-
-CREATE   VIEW dbo.VItem_RunningLots
+CREATE OR ALTER VIEW dbo.VItem_RunningLots
 AS
 SELECT     ItemCode, COUNT(*) AS RunningLots, SUM(Qty) AS Qty
 FROM        dbo.VRunningLots
 GROUP BY ItemCode
-
 GO
+
+-- [MISSING] View [dbo].[VItemOpenPOs_itemwise]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VItemOpenPOs_itemwise]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VItemOpenPOs_itemwise];
-END
-GO
-
-CREATE   VIEW [dbo].[VItemOpenPOs_itemwise]
+CREATE OR ALTER VIEW [dbo].[VItemOpenPOs_itemwise]
 AS
 SELECT ItemCode,SUM(Qty) AS OpenPOQty FROM VItemOpenPOs GROUP BY ItemCode
-
 GO
+
+-- [MISSING] View [dbo].[VItems_Parts]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VItems]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VItems];
-END
-GO
-
-
-
-CREATE   VIEW [dbo].[VItems]
-AS
-SELECT dbo.Items.CreateDT, dbo.Items.CatID, dbo.Items.ItemID, dbo.Items.ItemName, dbo.Items.Unit, dbo.Items.Type, dbo.Items.ItemSize, dbo.Items.SizeUnit, dbo.Items.ItemUsage, dbo.Items.Attributes, dbo.Items.FinQuality, dbo.Items.SteelUsed, dbo.Items.Gage, dbo.Items.PacknLabel, dbo.Items.AssetAccNo, dbo.Items.SaleAccNo, dbo.Items.SRTAccNo, dbo.Items.FOB, dbo.Items.CIFSea, 
-         dbo.Items.CIFAir, dbo.Items.CnFSea, dbo.Items.CnFAir, dbo.Items.ExWorks, dbo.Items.CnISea, dbo.Items.CnIAir, dbo.Items.ItemCurr, dbo.Items.UnitWeight, dbo.Items.ForgingWeight, dbo.Items.WasteVisible, dbo.Items.FinishedWeight, dbo.Items.InActive, dbo.Items.ItemPic, dbo.Items.RevID, dbo.Items.GroupID, dbo.Items.PlantRate, dbo.Items.SnaffRate, dbo.Items.StampRate, 
-         dbo.Items.ReorderPoint, dbo.Items.FinishDescription1, dbo.Items.FinishDescription2, dbo.Items.MakerDescription1, dbo.Items.MakerDescription2, dbo.Items.Tagging, dbo.Items.EAN128, dbo.Items.CustomDescription, dbo.Items.ItemColor, dbo.Items.PackingInstructions, dbo.Items.MasterCartonL, dbo.Items.MasterCartonW, dbo.Items.MasterCartonH, dbo.Items.SmallCartonL, 
-         dbo.Items.SmallCartonW, dbo.Items.SmallCartonH, dbo.Items.PolyBag, dbo.Items.FixedPackingUnit, dbo.VItemWithStocks.TotalFinishedStock AS InHand, dbo.Items.OpenBal, dbo.Items.ItemNameUrdu, dbo.Items.PriceForCost, dbo.Items.TechnicalDrawing, dbo.Items.TipSize, dbo.Items.MinLevel, dbo.Items.MaxLevel, dbo.Items.ReOrderLevel, dbo.Items.ItemType, dbo.Items.FOBTop, 
-         dbo.Items.CIFSeaTop, dbo.Items.CIFAirTop, dbo.Items.CnFSeaTop, dbo.Items.CnFAirTop, dbo.Items.ExWorksTop, dbo.Items.CnISeaTop, dbo.Items.CnIAirTop, dbo.Items.GTINBarcodeNo, dbo.Items.Description, dbo.Items.UMDNSCode, dbo.Items.FDAListingNo, dbo.Items.FDAProductCode, dbo.Items.EuropeanRegNo, dbo.Items.FDA510K, dbo.Items.ItemMaxLotSize, 
-         dbo.Items.ItemLotSizeBuffer, dbo.Items.ReadyFinishPrice, dbo.Items.FillingPrice, dbo.Items.MainGroupID, dbo.Items.Sample, dbo.Items.Type AS Typ1, Accounts_3.AccTitle AS AssetAccNoText, Accounts_1.AccTitle AS SaleAccNoText, Accounts_2.AccTitle AS SRTAccNoText, dbo.SteelGages.Gage AS SteelGage, dbo.SteelTypes.SteelType, dbo.ItemGroups.Description AS ItemGroup, 
-         dbo.ItemGroups.GrpColor, dbo.ItemCatagories.Description AS Category, dbo.ItemGroupsMain.MainGroupName, dbo.Items.SmallBoxPcs, dbo.Items.MasterCartonSmallBoxes, dbo.Items.AvailableForECommerce, dbo.Items.PicForECommerce, dbo.Items.DescriptionForECommerce, dbo.Items.PriceForECommerce, dbo.Items.GroupIDForECommerce, 
-         dbo.ItemGroups_ECommerce.ECommerceGroupName, dbo.Items.POInustructions, dbo.Items.SFDA_Name, dbo.Items.SFDA_No, dbo.Items.SFDA_Listing, dbo.Items.HRC_From, dbo.Items.HRC_To,
-         dbo.Items.Fig_No, dbo.Items.Scale, dbo.Items.Additional_Detail, dbo.SteelGages.GageUnit, dbo.Items.MakerDescription
-         ,0 AS Parts
-         ,dbo.Items.MasterCartonTotalPcs,dbo.Items.TipCap
-FROM  dbo.SteelTypes RIGHT OUTER JOIN
-         dbo.Items INNER JOIN
-         dbo.ItemCatagories ON dbo.Items.CatID = dbo.ItemCatagories.CatID LEFT OUTER JOIN
-         dbo.ItemGroups_ECommerce ON dbo.Items.GroupIDForECommerce = dbo.ItemGroups_ECommerce.ID LEFT OUTER JOIN
-         dbo.ItemGroupsMain ON dbo.Items.MainGroupID = dbo.ItemGroupsMain.MainGroupID LEFT OUTER JOIN
-         dbo.ItemGroups ON dbo.Items.GroupID = dbo.ItemGroups.ID ON dbo.SteelTypes.SteelID = dbo.Items.SteelUsed LEFT OUTER JOIN
-         dbo.SteelGages ON dbo.Items.Gage = dbo.SteelGages.GageID LEFT OUTER JOIN
-         dbo.Accounts AS Accounts_2 ON dbo.Items.SRTAccNo = Accounts_2.AccNo LEFT OUTER JOIN
-         dbo.Accounts AS Accounts_1 ON dbo.Items.SaleAccNo = Accounts_1.AccNo LEFT OUTER JOIN
-         dbo.Accounts AS Accounts_3 ON dbo.Items.AssetAccNo = Accounts_3.AccNo LEFT OUTER JOIN
-         dbo.VItemWithStocks ON dbo.Items.ItemID = dbo.VItemWithStocks.ItemID
-
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VItems_Parts]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VItems_Parts];
-END
-GO
-CREATE VIEW [dbo].[VItems_Parts]
+CREATE OR ALTER VIEW [dbo].[VItems_Parts]
 AS
 SELECT dbo.Items_Parts.EntryID, dbo.Items_Parts.ItemID, dbo.Items_Parts.ItemID_Part, dbo.Items_Parts.Qty, dbo.Items_Parts.ProcessID, dbo.Items.ItemName, T1.ItemName AS ItemName_Part, dbo.Processes.Description
 FROM  dbo.Items_Parts INNER JOIN
          dbo.Items ON dbo.Items.ItemID = dbo.Items_Parts.ItemID INNER JOIN
          dbo.Items AS T1 ON dbo.Items_Parts.ItemID_Part = T1.ItemID INNER JOIN
          dbo.Processes ON dbo.Items_Parts.ProcessID = dbo.Processes.ProcessID
-
 GO
+
+-- [MODIFIED] View [dbo].[VVendRcvdDetail]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
+CREATE OR ALTER VIEW [dbo].[VVendRcvdDetail]
+AS
+SELECT     dbo.VendReceived.DT, dbo.VendReceived.VendID, dbo.VendRcvdDetail.RcvdQty - dbo.VendRcvdDetail.Wastage - ISNULL(dbo.VendRcvdDetail.RcvRepairQty, 0) 
+                      - dbo.VendRcvdDetail.IssQty AS IssuableQty, dbo.VendReceived.UserID, dbo.VItems1.CompleteItemName AS ItemDescription, dbo.VendReceived.Issuance_RefID, 
+                      dbo.VendReceived.ProcessID AS MainProcessID, dbo.VendAssItems.Unit, dbo.VItems1.ForgingWeight, 
+                      CASE WHEN VendAssItems.UNIT = 'Kgs' THEN (RcvdWeight - ((RcvdWeight / dbo.VendRcvdDetail.RcvdQty) * (Wastage + LostQty))) 
+                      * VendIssdDetail.Rate ELSE VendIssdDetail.Rate * (dbo.VendRcvdDetail.RcvdQty - Wastage - LostQty) END AS RcvdValue, 
+                      (CASE WHEN dbo.VendRcvdDetail.RcvdQty = 0 THEN 0 ELSE RcvdWeight / dbo.VendRcvdDetail.RcvdQty END) * dbo.VendRcvdDetail.LostQty AS LostQtyWeight, 
+                      (CASE WHEN dbo.VendRcvdDetail.RcvdQty = 0 THEN 0 ELSE RcvdWeight / dbo.VendRcvdDetail.RcvdQty END) * dbo.VendRcvdDetail.Wastage AS WasteQtyWeight, 
+                      dbo.VendIssdDetail.Rate AS IssRate, CAST(CONVERT(VARCHAR(50), dbo.VendReceived.DT, 6) AS DATETIME) AS OnlyDT, dbo.Processes.BillingProcessID, 
+                      dbo.Makers.VenderName, dbo.Processes.Code, dbo.Processes.Description, dbo.VItems1.ItemName, dbo.VItems1.ItemSize, dbo.VItems1.SizeUnit, 
+                      dbo.VItems1.TipSize, dbo.VendIssued.RecieptID AS MainRecieptID, dbo.VendReceived.EmpID, 
+                      dbo.Employees.name + ' ' + dbo.Employees.Rel + ' ' + dbo.Employees.fname AS EmployeeName, dbo.ItemProcesses.SNO AS ItemSNo, 
+                      ItemBillingProcess.SNO AS BillingProcessSNo, dbo.VendReceived.EntryID AS ReceivedEntryID, dbo.VendRcvdDetail.EntryID, dbo.VendRcvdDetail.RefID, 
+                      dbo.VendRcvdDetail.ItemCode, dbo.VendRcvdDetail.RecieptID, dbo.VendRcvdDetail.RcvdQty, dbo.VendRcvdDetail.Wastage, dbo.VendRcvdDetail.Rate, 
+                      dbo.VendRcvdDetail.LotNo, dbo.VendRcvdDetail.ReqAuth, dbo.VendRcvdDetail.RcvRepairQty, dbo.VendRcvdDetail.IssRepairQty, dbo.VendRcvdDetail.NextProcessID, 
+                      dbo.VendRcvdDetail.LostQty, dbo.VendRcvdDetail.OrderNo, dbo.VendRcvdDetail.CountedBy, dbo.VendRcvdDetail.Issue_RefID, dbo.VendRcvdDetail.ProcessID, 
+                      dbo.VendRcvdDetail.RcvdWeight, dbo.VendRcvdDetail.RepairAmt, dbo.VendRcvdDetail.Opening_RefID, dbo.VendRcvdDetail.ReWorkQty, 
+                      dbo.VendRcvdDetail.ReWorkLot, dbo.VendRcvdDetail.Repair_RefID, dbo.VendRcvdDetail.Insp_EmpID, dbo.VendRcvdDetail.Audited, dbo.VendRcvdDetail.IssQty, 
+                      dbo.VendAssItems.Rate AS VAIRate
+                      ,VendIssdDetail.Rate * (dbo.VendRcvdDetail.RcvdQty) AS RcvdValue_For_Billing
+FROM         dbo.VendReceived INNER JOIN
+                      dbo.VendRcvdDetail ON dbo.VendReceived.EntryID = dbo.VendRcvdDetail.RefID INNER JOIN
+                      dbo.VItems1 ON dbo.VendRcvdDetail.ItemCode = dbo.VItems1.ItemID 
+					  LEFT JOIN FCustomerOrders ON VendRcvdDetail.OrderNo=FCustomerOrders.OrderNo
+                      LEFT OUTER JOIN dbo.VendAssItems ON dbo.VendRcvdDetail.ItemCode = dbo.VendAssItems.ItemID AND dbo.VendReceived.VendID = dbo.VendAssItems.VendID AND dbo.VendRcvdDetail.ProcessID = dbo.VendAssItems.ProcessID  AND dbo.FCustomerOrders.CustCode=dbo.VendAssItems.CustCode
+                      INNER JOIN dbo.VendIssdDetail ON dbo.VendIssdDetail.EntryID = dbo.VendRcvdDetail.Issue_RefID INNER JOIN
+                      dbo.Processes ON dbo.VendRcvdDetail.ProcessID = dbo.Processes.ProcessID LEFT OUTER JOIN
+                      dbo.ItemProcesses ON dbo.VendRcvdDetail.ItemCode = dbo.ItemProcesses.ItemID AND 
+                      dbo.VendRcvdDetail.ProcessID = dbo.ItemProcesses.ProcessID LEFT OUTER JOIN
+                      dbo.ItemProcesses AS ItemBillingProcess ON dbo.Processes.BillingProcessID = ItemBillingProcess.ProcessID AND 
+                      dbo.VendRcvdDetail.ItemCode = ItemBillingProcess.ItemID INNER JOIN
+                      dbo.Makers ON dbo.VendReceived.VendID = dbo.Makers.VendID INNER JOIN
+                      dbo.VendIssued ON dbo.VendIssdDetail.RefID = dbo.VendIssued.EntryID LEFT OUTER JOIN
+                      dbo.Employees ON dbo.VendReceived.EmpID = dbo.Employees.empid LEFT OUTER JOIN
+                          (SELECT     VRD_From_RefID, SUM(SplitQty) AS SplitQtyForRcvdQty
+                             FROM         dbo.LotTransferDetails
+                             GROUP BY VRD_From_RefID) AS TSplitQtyForRcvdQty ON dbo.VendRcvdDetail.EntryID = TSplitQtyForRcvdQty.VRD_From_RefID
+GO
 
+-- [MODIFIED] View [dbo].[VItems_StockReport]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VItems_StockReport]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VItems_StockReport];
-END
-GO
-
-
-
-
-CREATE VIEW [dbo].[VItems_StockReport]
+CREATE OR ALTER VIEW [dbo].[VItems_StockReport]
 AS
 SELECT        dbo.VItems.CatID, dbo.VItems.ItemID, dbo.VItems.ItemName, dbo.VItems.Unit, dbo.VItems.Type, dbo.VItems.ItemSize, dbo.VItems.SizeUnit, dbo.VItems.ItemUsage, dbo.VItems.FinQuality, dbo.VItems.ItemGroup, 
                          dbo.VItems.InActive, TSF.SFStock, TForging.ForgingStock, dbo.VItems.MinLevel, dbo.VItems.MaxLevel, dbo.VItems.ReOrderLevel, TFinished.InHand, TRunning.InProductionQty, dbo.VStoreShelfs.ShelfNo, TFinished.Shelf_RefID, 
@@ -4009,22 +3958,13 @@ FROM            dbo.VStoreShelfs RIGHT OUTER JOIN
                                 GROUP BY dbo.VRunningLots_Simple_PHF.ItemCode) AS TRunning ON dbo.VItems.ItemID = TRunning.ItemCode
 LEFT JOIN (SELECT ItemCode,MAX(IssRate) As MaxRate FROM VVendRcvdDetail GROUP BY ItemCode) TMakerPO ON 
 VItems.ItemID=TMakerPO.ItemCode
-
 GO
+
+-- [MISSING] View [dbo].[VItems_StockReport_New]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VItems_StockReport_New]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VItems_StockReport_New];
-END
-GO
-
-CREATE   VIEW [dbo].[VItems_StockReport_New]
+CREATE OR ALTER VIEW [dbo].[VItems_StockReport_New]
 AS
 SELECT     dbo.VItems.CatID, dbo.VItems.ItemID, dbo.VItems.ItemName, dbo.VItems.Unit, dbo.VItems.Type, dbo.VItems.ItemSize, dbo.VItems.SizeUnit, dbo.VItems.ItemUsage, dbo.VItems.FinQuality, dbo.VItems.ItemGroup, dbo.VItems.InActive, TSF.SFStock, 
                   TForging.ForgingStock, dbo.VItems.MinLevel, dbo.VItems.MaxLevel, dbo.VItems.ReOrderLevel, TFinished.InHand, TRunning.InProductionQty, dbo.VStoreShelfs.ShelfNo, TFinished.Shelf_RefID, dbo.VStoreShelfs.RackNo, dbo.VStoreShelfs.StoreName, 
@@ -4048,22 +3988,13 @@ FROM        dbo.VStoreShelfs RIGHT OUTER JOIN
                        GROUP BY dbo.VRunningLots_Simple_PHF.ItemCode) AS TRunning ON dbo.VItems.ItemID = TRunning.ItemCode
 
 WHERE TFinished.InHand>0
-
 GO
+
+-- [MODIFIED] View [dbo].[VItemsRMComp]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VItemsRMComp]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VItemsRMComp];
-END
-GO
-
-CREATE VIEW [dbo].[VItemsRMComp]
+CREATE OR ALTER VIEW [dbo].[VItemsRMComp]
 AS
 SELECT        dbo.ItemsRMComp.EntryID, dbo.ItemsRMComp.ItemID, dbo.ItemsRMComp.RMID, dbo.ItemsRMComp.Qty, dbo.ItemsRMComp.ProcessID, dbo.VRM.RMName AS Description, dbo.Processes.Description AS ProcDesc, 
                          dbo.VRM.Description AS GroupDescription, dbo.Items.ItemName, dbo.VRM.RMID1, dbo.VRM.GroupID, dbo.VRM.QtyInStock,dbo.ItemsRMComp.Functional_Status
@@ -4072,22 +4003,13 @@ FROM            dbo.ItemsRMComp INNER JOIN
                          dbo.VRM ON dbo.ItemsRMComp.RMID = dbo.VRM.RMID INNER JOIN
                          dbo.Items ON dbo.ItemsRMComp.ItemID = dbo.Items.ItemID LEFT OUTER JOIN
                          dbo.Processes ON dbo.ItemsRMComp.ProcessID = dbo.Processes.ProcessID
-
 GO
+
+-- [MISSING] View [dbo].[VItemsRMCompWithLocationWiseStatus]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VItemsRMCompWithLocationWiseStatus]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VItemsRMCompWithLocationWiseStatus];
-END
-GO
-
-CREATE   VIEW [dbo].[VItemsRMCompWithLocationWiseStatus]
+CREATE OR ALTER VIEW [dbo].[VItemsRMCompWithLocationWiseStatus]
 AS
 SELECT        dbo.ItemsRMComp.EntryID, dbo.ItemsRMComp.ItemID, dbo.ItemsRMComp.RMID, dbo.ItemsRMComp.Qty, dbo.ItemsRMComp.ProcessID, dbo.VRM.RMName AS Description, dbo.Processes.Description AS ProcDesc, 
                          dbo.VRM.Description AS GroupDescription, dbo.Items.ItemName, dbo.VRM.RMID1, dbo.VRM.GroupID, 
@@ -4100,23 +4022,13 @@ FROM            dbo.ItemsRMComp INNER JOIN
                          dbo.Items ON dbo.ItemsRMComp.ItemID = dbo.Items.ItemID LEFT OUTER JOIN
                          dbo.Processes ON dbo.ItemsRMComp.ProcessID = dbo.Processes.ProcessID
 						 LEFT OUTER JOIN VMaterialLocationWiseStatus ON VRM.RMID1=VMaterialLocationWiseStatus.MaterialID
-
 GO
+
+-- [MODIFIED] View [dbo].[VItemsWithLotWiseStock]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VItemsWithLotWiseStock]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VItemsWithLotWiseStock];
-END
-GO
-
-
-CREATE VIEW [dbo].[VItemsWithLotWiseStock]
+CREATE OR ALTER VIEW [dbo].[VItemsWithLotWiseStock]
 AS
 SELECT dbo.VStoreShelfs.StoreName, dbo.VStoreShelfs.RackNo, dbo.VStoreShelfs.ShelfNo, T1.ItemID, T1.LotNo, T1.RcvdQty - ISNULL(T1.IssdQty, 0) AS NetQty, T1.Shelf_RefID, T1.Remarks, dbo.VStoreShelfs.Store_RefID, T1.EntryID
     ,CASE WHEN ISNULL(Lots_List.Batch_No,'')='' THEN 'No-Batch' ELSE ISNULL(Lots_List.Batch_No,'') END  AS Batch_No,ISNULL(Lots_List.Mill_Certificate_No,'') AS Mill_Certificate_No
@@ -4131,22 +4043,28 @@ FROM  dbo.VStoreShelfs INNER JOIN
                         FROM  dbo.IssItemsSimpleDetail
                         GROUP BY RCV_ISD_RefID) AS T1_1 ON dbo.RcvItemsSimpleDetail.EntryID = T1_1.RCV_ISD_RefID) AS T1 ON T1.Shelf_RefID = dbo.VStoreShelfs.EntryID
                         LEFT OUTER JOIN Lots_List ON T1.LotNo=Lots_List.LotNo
-
 GO
+
+-- [MODIFIED] View [dbo].[VRcvitemsSimpleDetail_Placement]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
+CREATE OR ALTER VIEW [dbo].[VRcvitemsSimpleDetail_Placement]
+AS
+SELECT        dbo.RcvItemsSimpleDetail.ItemID, dbo.RcvItemsSimpleDetail_Placement.Shelf_RefID, dbo.RcvItemsSimpleDetail_Placement.RcvdQty, dbo.RcvItemsSimpleDetail_Placement.IssdQty, 
+                         dbo.RcvItemsSimpleDetail_Placement.EntryID, dbo.RcvItemsSimpleDetail_Placement.RISD_RefID, dbo.RcvItemsSimpleDetail_Placement.Remarks, dbo.RcvItemsSimpleDetail.Sample_Type, 
+                         dbo.RcvItemsSimple.CustCode, dbo.VStoreShelfs.StoreName, dbo.VStoreShelfs.RackNo, dbo.VStoreShelfs.ShelfNo, dbo.RcvItemsSimpleDetail.TTRFLD_RefID
+FROM            dbo.RcvItemsSimpleDetail INNER JOIN
+                         dbo.RcvItemsSimpleDetail_Placement ON dbo.RcvItemsSimpleDetail.EntryID = dbo.RcvItemsSimpleDetail_Placement.RISD_RefID INNER JOIN
+                         dbo.RcvItemsSimple ON dbo.RcvItemsSimpleDetail.RcvNo = dbo.RcvItemsSimple.RcvNo LEFT OUTER JOIN
+         dbo.VStoreShelfs ON dbo.RcvItemsSimpleDetail_Placement.Shelf_RefID = dbo.VStoreShelfs.EntryID
+GO
 
+-- [MISSING] View [dbo].[VItemsWithShelfWiseStock_Old]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VItemsWithShelfWiseStock_Old]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VItemsWithShelfWiseStock_Old];
-END
-GO
-
-CREATE   VIEW [dbo].[VItemsWithShelfWiseStock_Old]
+CREATE OR ALTER VIEW [dbo].[VItemsWithShelfWiseStock_Old]
 AS
 SELECT dbo.VStoreShelfs.StoreName, dbo.VStoreShelfs.RackNo, dbo.VStoreShelfs.ShelfNo, T1.ItemID, T1.RcvdQty - ISNULL(T1.IssdQty, 0) AS NetQty, T1.Shelf_RefID, T2.Remarks, dbo.VStoreShelfs.Store_RefID
 FROM  dbo.VStoreShelfs INNER JOIN
@@ -4167,25 +4085,16 @@ FROM  dbo.VStoreShelfs INNER JOIN
                         FROM  dbo.VRcvitemsSimpleDetail_Placement AS VRcvitemsSimpleDetail_Placement_1
                         GROUP BY ItemID, Shelf_RefID) AS TMax ON dbo.VRcvitemsSimpleDetail_Placement.EntryID = TMax.MaxEntryID) AS T2 ON T1.ItemID = T2.ItemID AND T1.Shelf_RefID = T2.Shelf_RefID
 WHERE (T1.RcvdQty - ISNULL(T1.IssdQty, 0) > 0)
-
 GO
+
+-- [MODIFIED] View [dbo].[VLedger]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VLedger]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VLedger];
-END
-GO
-
 -- ====================================================================================================
 -- [15/49] SCRIPT: 19-07-26-11-VLedger.sql
 -- ====================================================================================================
-CREATE   VIEW [dbo].[VLedger] AS
+CREATE OR ALTER VIEW [dbo].[VLedger] AS
 WITH ChequeMapping AS (
     -- This isolates the VchrNo and finds the single populated CSNo, ignoring the NULLs
     SELECT 
@@ -4232,23 +4141,13 @@ WHERE v.SNo NOT IN (
     FROM dbo.ADVSno 
     WHERE AccNo = v.Accno
 );
-
-
 GO
+
+-- [MISSING] View [dbo].[VLedger_Original]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VLedger_Original]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VLedger_Original];
-END
-GO
-
-CREATE   VIEW [dbo].[VLedger_Original]
+CREATE OR ALTER VIEW [dbo].[VLedger_Original]
 AS
 SELECT     dbo.Vouchers.SNo, dbo.Vouchers.VDate, dbo.Vouchers.VchrNo, dbo.Vouchers.Accno, dbo.Accounts.AccTitle, dbo.Vouchers.Description, dbo.Vouchers.Debit, dbo.Vouchers.Credit, dbo.Vouchers.balance, dbo.Vouchers.CSNo, dbo.Vouchers.DpstSlip, 
                   dbo.VoucherInfo.UserName, dbo.VoucherInfo.MachineName, dbo.VoucherInfo.DT, dbo.Cheque.chequeno, dbo.Cheque.chequeDate, dbo.Accounts.SubAccOf, dbo.Cheque.chequeType, dbo.VoucherInfo.Handed_Over_To, dbo.Cheque.Payee
@@ -4260,22 +4159,13 @@ WHERE     (dbo.Vouchers.SNo NOT IN
                       (SELECT     Sno
                        FROM        dbo.ADVSno
                        WHERE     (AccNo = dbo.Vouchers.Accno)))
-
 GO
+
+-- [MISSING] View [dbo].[VLot_With_ForgeBatchNo]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VLot_With_ForgeBatchNo]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VLot_With_ForgeBatchNo];
-END
-GO
-
-CREATE   VIEW [dbo].[VLot_With_ForgeBatchNo]
+CREATE OR ALTER VIEW [dbo].[VLot_With_ForgeBatchNo]
 AS
 SELECT dbo.vendRcvdDetail.LotNo, dbo.VendRcvdDetailPO.RcvID
 FROM  dbo.VendIssdDetail INNER JOIN
@@ -4286,42 +4176,24 @@ FROM  dbo.VendIssdDetail INNER JOIN
          dbo.MaterialLocationwiseStatus ON dbo.RMID_MLS_Details.MLS_RefID = dbo.MaterialLocationwiseStatus.EntryID INNER JOIN
          dbo.VendRcvdDetailPO ON dbo.MaterialLocationwiseStatus.Rcvd_RefID = dbo.VendRcvdDetailPO.EntryID INNER JOIN
          dbo.vendRcvdDetail ON dbo.VendIssdDetail.EntryID = dbo.vendRcvdDetail.Issue_RefID
-
 GO
+
+-- [MISSING] View [dbo].[VLot_With_TrayNo]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VLot_With_TrayNo]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VLot_With_TrayNo];
-END
-GO
-
-CREATE   VIEW [dbo].[VLot_With_TrayNo]
+CREATE OR ALTER VIEW [dbo].[VLot_With_TrayNo]
 AS
 SELECT dbo.vendRcvdDetail.LotNo, dbo.VendRcvdDetail_QC_Report.TrayNo
 FROM  dbo.VendRcvdDetail_QC_Report INNER JOIN
          dbo.vendRcvdDetail ON dbo.VendRcvdDetail_QC_Report.VRD_RefID = dbo.vendRcvdDetail.EntryID
-
 GO
+
+-- [MISSING] View [dbo].[VLots_With_SOADetails]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VLots_With_SOADetails]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VLots_With_SOADetails];
-END
-GO
-
-CREATE   VIEW [dbo].[VLots_With_SOADetails]
+CREATE OR ALTER VIEW [dbo].[VLots_With_SOADetails]
 AS
 SELECT        TLots.LotNo, dbo.RcvItemsSimpleDetail.LotNo_Manual AS LotNo_SOA, dbo.Lots_List.Batch_No AS BatchNo_SOA, dbo.Lots_List.Mill_Certificate_No AS Mil_Certificate_No_SOA, 
                          dbo.StockOrderAdjustmentsDetail.Qty AS Qty_SOA
@@ -4332,23 +4204,13 @@ FROM            dbo.StockOrderAdjustments INNER JOIN
                          dbo.StockOrderAdjustmentsDetail ON dbo.StockOrderAdjustments.EntryID = dbo.StockOrderAdjustmentsDetail.SOA_RefID INNER JOIN
                          dbo.RcvItemsSimpleDetail ON dbo.StockOrderAdjustmentsDetail.RCV_ISD_RefID = dbo.RcvItemsSimpleDetail.EntryID INNER JOIN
                          dbo.Lots_List ON dbo.RcvItemsSimpleDetail.LotNo_Manual = dbo.Lots_List.LotNo
-
 GO
+
+-- [MODIFIED] View [dbo].[VMakerAdvancesLedger]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VMakerAdvancesLedger]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VMakerAdvancesLedger];
-END
-GO
-
-
-CREATE VIEW [dbo].[VMakerAdvancesLedger]
+CREATE OR ALTER VIEW [dbo].[VMakerAdvancesLedger]
 AS
 SELECT VendID,T1.* FROM
 (SELECT EntryID,AccNo,DT,Description,Amount,AccVoucherNo,DAmount,'' AS Remarks FROM MakerAdvances
@@ -4356,46 +4218,24 @@ UNION
 SELECT MakerAmtCleared.EntryID,MakerAmtCleared.AccNo,MakerAmtCleared.DT,'Deduction in Bill',-AmtClrd,MakerAmtCleared.VchrNo,0 AS DAmount,MakerLoanClearance_Manual.Remarks FROM MakerAmtCleared
 LEFT JOIN MakerLoanClearance_Manual ON MakerAmtCleared.EntryID=MakerLoanClearance_Manual.MPB_STD_EntryID
 ) T1 INNER JOIN Makers ON T1.AccNo=Makers.AccNo
-
-
-
-
 GO
+
+-- [MISSING] View [dbo].[VMakerBalance_Long]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VMakerBalance_Long]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VMakerBalance_Long];
-END
-GO
-
-CREATE   VIEW dbo.VMakerBalance_Long
+CREATE OR ALTER VIEW dbo.VMakerBalance_Long
 AS
 SELECT     AccNo, SUM(Amount) AS Balance
 FROM        dbo.VMakerAdvancesLedger
 GROUP BY AccNo
-
 GO
+
+-- [MISSING] View [dbo].[VMakerBilling_Receivings_Hidden]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VMakerBilling_Receivings_Hidden]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VMakerBilling_Receivings_Hidden];
-END
-GO
-
-
-CREATE VIEW [dbo].[VMakerBilling_Receivings_Hidden]
+CREATE OR ALTER VIEW [dbo].[VMakerBilling_Receivings_Hidden]
 AS
 SELECT        dbo.MakerBilling_Receivings_Hidden.EntryID, dbo.MakerBilling_Receivings_Hidden.VRD_RefID, dbo.VVendReceivingList_Simple.DT, dbo.VVendReceivingList_Simple.ProcessID, dbo.VVendReceivingList_Simple.ItemCode, 
                          dbo.VVendReceivingList_Simple.RcvdQty, dbo.VVendReceivingList_Simple.VenderName, dbo.VVendReceivingList_Simple.VendID1, dbo.VVendReceivingList_Simple.OnlyDT, dbo.VVendReceivingList_Simple.Description, 
@@ -4403,79 +4243,81 @@ SELECT        dbo.MakerBilling_Receivings_Hidden.EntryID, dbo.MakerBilling_Recei
                          dbo.VVendReceivingList_Simple.ItemSize, dbo.VVendReceivingList_Simple.SizeUnit, dbo.VVendReceivingList_Simple.Type, dbo.VVendReceivingList_Simple.CustCode, dbo.VVendReceivingList_Simple.VendID
 FROM            dbo.MakerBilling_Receivings_Hidden INNER JOIN
                          dbo.VVendReceivingList_Simple ON dbo.MakerBilling_Receivings_Hidden.VRD_RefID = dbo.VVendReceivingList_Simple.VRD_EntryID
-
 GO
+
+-- [MODIFIED] View [dbo].[VMaterialsForPlacement]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VMakers]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VMakers];
-END
-GO
-
-CREATE   VIEW [dbo].[VMakers]
+CREATE OR ALTER VIEW [dbo].[VMaterialsForPlacement]
 AS
-SELECT        dbo.Makers.VendID, dbo.Makers.VendID1, CASE WHEN dbo.Accounts.AccTitle IS NULL THEN VenderName ELSE Accounts.AccTitle END AS VenderName, dbo.Makers.Phone1, dbo.Makers.Phone2, dbo.Makers.Fax1, 
-                         dbo.Makers.Address, dbo.Makers.ContactPerson, dbo.Makers.CPhone, dbo.Makers.CEmail, dbo.Makers.Mobile, dbo.Makers.NICNo, dbo.Makers.NTNNo, dbo.Makers.RefBy, dbo.Makers.RefByFName, dbo.Makers.RefByPhone1, 
-                         dbo.Makers.RefByPhone2, dbo.Makers.RefByAddress, dbo.Makers.TimeLimit, dbo.Makers.MaxLimit, dbo.Makers.AccNo, dbo.Makers.VendType, dbo.Makers.PhaseID, dbo.Makers.SubVendType, dbo.Makers.Planter, 
-                         dbo.Makers.Snaffer, dbo.Makers.Stamper, dbo.Makers.Experience, dbo.Makers.OtherCompany1, dbo.Makers.OtherCompany2, dbo.Makers.OpenBal, dbo.Makers.Active, dbo.Makers.OwnRepair, dbo.Makers.RepairVend, 
-                         dbo.Makers.RepairDedRate, dbo.Makers.MakerNameUrdu, dbo.Makers.BankAccNo, dbo.Accounts.AccTitle, dbo.Processes.Description, dbo.Makers.VenderName AS MakerName, dbo.Makers.MakerType, dbo.Accounts.Balance, 
-                         dbo.Makers.VendPic, dbo.Makers.VendThumb, dbo.Makers.AuthRequired, dbo.Makers.ExcessQtyPercentage, dbo.Makers.MaximumRcvingsAgainstPO, dbo.Makers.ShowRateOnPO, dbo.Makers.PaymentTerms, 
-                         dbo.Accounts.SubAccOf, dbo.Makers.MakerCapacity, dbo.Makers.CompanyName, dbo.Makers.Maker_Second_Name
-						 ,dbo.Makers.CNIC_PDF_FileName
-FROM            dbo.Makers LEFT OUTER JOIN
-                         dbo.Accounts ON dbo.Makers.AccNo = dbo.Accounts.AccNo LEFT OUTER JOIN
-                         dbo.Processes ON dbo.Makers.PhaseID = dbo.Processes.ProcessID
-
+SELECT
+    dbo.VendRcvd.VendID,
+    dbo.VendRcvdDetailPO.RcvID,
+    dbo.VendRcvdDetailPO.MaterialID,
+    dbo.VRMAndItemsUnioned.RMName,
+    dbo.VRMAndItemsUnioned.Unit,
+    dbo.VendRcvdDetailPO.EntryID,
+    ISNULL(TabPlaced.QtyPlaced, 0) AS QtyPlaced,
+    dbo.VVendersAndMakers.AccTitle,
+    dbo.VendRcvd.RcvDate,
+    ISNULL(dbo.VendRcvdDetailPO.QtyRcvd, 0) - ISNULL(TabRej.QtyRejected, 0) + ISNULL(dbo.VendRcvdDetailPO.ExtraQtyRcvd, 0) AS QtyPassed,
+    dbo.VendOrderDetail.Qty * dbo.VendOrderDetail.Rate AS Rate,
+    dbo.VendRcvdDetailPO.PORefNo,
+    dbo.VRMAndItemsUnioned.RMID1,
+    dbo.VendRcvdDetailPO.Sheets - ISNULL(TabRej.SheetsRejected, 0) AS Sheets,
+    ISNULL(TabPlaced.SheetsPlaced, 0) AS SheetsPlaced,
+    TabRej.QtyRejected,
+    TabRej.SheetsRejected,
+    dbo.VRMAndItemsUnioned.Sample,
+    dbo.VendOrderDetail.CCItem,
+    dbo.RcvItemsSimpleDetail.EntryID AS RISD_EntryID
+FROM dbo.VendRcvd
+INNER JOIN dbo.VendRcvdDetailPO
+    ON dbo.VendRcvd.RcvID = dbo.VendRcvdDetailPO.RcvID
+INNER JOIN dbo.VRMAndItemsUnioned
+    ON dbo.VendRcvdDetailPO.MaterialID = dbo.VRMAndItemsUnioned.RMID1
+INNER JOIN dbo.VendOrderDetail
+    ON dbo.VendRcvdDetailPO.PORefNo = dbo.VendOrderDetail.OrderNo
+   AND dbo.VendRcvdDetailPO.MaterialID = dbo.VendOrderDetail.RMID
+   AND dbo.VRMAndItemsUnioned.CCItem = dbo.VendOrderDetail.CCItem
+INNER JOIN dbo.VendOrders
+    ON dbo.VendOrderDetail.OrderNo = dbo.VendOrders.OrderNo
+INNER JOIN dbo.VVendersAndMakers
+    ON dbo.VendRcvd.VendID = dbo.VVendersAndMakers.AccNo
+LEFT OUTER JOIN dbo.RcvItemsSimpleDetail
+    ON dbo.VendRcvdDetailPO.EntryID = dbo.RcvItemsSimpleDetail.VRDPO_RefID
+LEFT OUTER JOIN (
+    SELECT
+        m.Rcvd_RefID,
+        SUM(ISNULL(m.QtyPlaced, 0)) AS QtyPlaced,
+        SUM(ISNULL(m.SheetsPlaced, 0)) AS SheetsPlaced
+    FROM dbo.MaterialLocationwiseStatus m
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM dbo.MaterialMovements mm
+        WHERE mm.MLS_To_RefID = m.EntryID
+    )
+    GROUP BY m.Rcvd_RefID
+) AS TabPlaced
+    ON dbo.VendRcvdDetailPO.EntryID = TabPlaced.Rcvd_RefID
+LEFT OUTER JOIN (
+    SELECT
+        VRDPO_RefID,
+        SUM(QtyRejected) AS QtyRejected,
+        SUM(SheetsRejected) AS SheetsRejected
+    FROM dbo.VendRcvdDetailPO_Rejection_Detail
+    GROUP BY VRDPO_RefID
+) AS TabRej
+    ON dbo.VendRcvdDetailPO.EntryID = TabRej.VRDPO_RefID
+WHERE (dbo.VendRcvd.RcvID NOT IN (SELECT RcvID FROM dbo.RcvIDsToIgnoreForPlacement));
 GO
+
+-- [MISSING] View [dbo].[VMiscEntries_GateInTemp]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VMaterialLocationWiseStatus]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VMaterialLocationWiseStatus];
-END
-GO
-
-
-CREATE VIEW [dbo].[VMaterialLocationWiseStatus]
-AS
-SELECT     dbo.MaterialLocationwiseStatus.EntryID, dbo.MaterialLocationwiseStatus.Rcvd_RefID, dbo.MaterialLocationwiseStatus.Shelf_RefID, dbo.MaterialLocationwiseStatus.QtyPlaced, dbo.MaterialLocationwiseStatus.QtyIssued, dbo.VendRcvdDetailPO.MaterialID, 
-                  dbo.MaterialLocationwiseStatus.SheetsPlaced, dbo.MaterialLocationwiseStatus.SheetsIssued, dbo.RM.RMName, dbo.VVenders.AccTitle, dbo.VendRcvdDetailPO.QtyRcvd, dbo.MaterialLocationwiseStatus.BatchNo, dbo.MaterialLocationwiseStatus.LotNo, 
-                  dbo.VStoreShelfs.StoreName, dbo.VStoreShelfs.RackNo, dbo.VStoreShelfs.ShelfNo, dbo.VendRcvdDetailPO.RcvID, dbo.VendRcvdDetailPO.PORefNo, dbo.VendRcvd.RcvDate, dbo.MaterialLocationwiseStatus.Mill_Certificate_No, dbo.VVenders.AccNo, dbo.RM.Pic, 
-                  dbo.RM.Unit, dbo.RM.GroupID, dbo.RM.RMID1, dbo.RM.TechnicalDrawing, dbo.MaterialLocationwiseStatus.UserName, dbo.MaterialLocationwiseStatus.MachineName, dbo.VVenders.VendID, dbo.VVenders.VenderDescription, dbo.VVenders.ContactPerson, 
-                  dbo.VVenders.CPhone
-FROM        dbo.MaterialLocationwiseStatus INNER JOIN
-                  dbo.VendRcvdDetailPO ON dbo.MaterialLocationwiseStatus.Rcvd_RefID = dbo.VendRcvdDetailPO.EntryID INNER JOIN
-                  dbo.RM ON dbo.VendRcvdDetailPO.MaterialID = dbo.RM.RMID1 INNER JOIN
-                  dbo.VendRcvd ON dbo.VendRcvdDetailPO.RcvID = dbo.VendRcvd.RcvID INNER JOIN
-                  dbo.VStoreShelfs ON dbo.MaterialLocationwiseStatus.Shelf_RefID = dbo.VStoreShelfs.EntryID LEFT OUTER JOIN
-                  dbo.VVenders ON dbo.VendRcvd.VendID = dbo.VVenders.AccNo
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER OFF;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VMiscEntries_GateInTemp]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VMiscEntries_GateInTemp];
-END
-GO
-
-CREATE   VIEW [dbo].[VMiscEntries_GateInTemp] AS 
+CREATE OR ALTER VIEW [dbo].[VMiscEntries_GateInTemp] AS 
 SELECT m.EntryID, m.GatePassNo, m.DT, m.PersonName, m.VehicleNo, m.Description, m.UserName, m.MachineName, 
 m.DTEntry, CAST(CONVERT(VARCHAR(50), m.DT, 6) AS DATETIME) AS OnlyDT, m.EmpID, emp.Name AS EmpName, m.GatePassType, m.GatePassType2, 
 m.DeptID, d.name AS DeptName, m.VendID, vm.AccTitle AS Name, m.VendNameManual, m.VM_AccNo, ISNULL(m.Approved_HOD, 0) AS Approved_HOD
@@ -4483,22 +4325,13 @@ m.DeptID, d.name AS DeptName, m.VendID, vm.AccTitle AS Name, m.VendNameManual, m
 LEFT OUTER JOIN dbo.Departments d ON m.DeptID = d.deptid 
 LEFT OUTER JOIN dbo.Employees emp ON m.EmpID = emp.EmpID 
 LEFT OUTER JOIN dbo.VVendersAndMakers vm ON m.VM_AccNo = vm.AccNo;
-
 GO
+
+-- [MODIFIED] View [dbo].[VMiscEntries_GateOut]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VMiscEntries_GateOut]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VMiscEntries_GateOut];
-END
-GO
-
-CREATE   VIEW dbo.VMiscEntries_GateOut
+CREATE OR ALTER VIEW dbo.VMiscEntries_GateOut
 AS
 SELECT 
     m.EntryID, 
@@ -4523,22 +4356,13 @@ SELECT
     ISNULL(m.Approved_Finance, 0) AS Approved_Finance
 FROM dbo.MiscEntries_GateOut m
 LEFT OUTER JOIN dbo.VVendersAndMakers vm ON m.VM_AccNo = vm.AccNo;
-
 GO
+
+-- [MODIFIED] View [dbo].[VMonthlySalaries]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VMonthlySalaries]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VMonthlySalaries];
-END
-GO
-
-CREATE   VIEW [dbo].[VMonthlySalaries]
+CREATE OR ALTER VIEW [dbo].[VMonthlySalaries]
 AS
 SELECT        dbo.MonthlySalaries.EntryID, dbo.MonthlySalaries.EmpID, dbo.MonthlySalaries.DT, dbo.MonthlySalaries.IsForSA, dbo.MonthlySalaries.BSal, dbo.MonthlySalaries.Rate, dbo.MonthlySalaries.ADays, dbo.MonthlySalaries.AAmt, 
                          dbo.MonthlySalaries.AAllow, dbo.MonthlySalaries.AAllowAmt, dbo.MonthlySalaries.SDays, dbo.MonthlySalaries.SAmt, dbo.MonthlySalaries.Leaves, dbo.MonthlySalaries.LeaveAmt, dbo.MonthlySalaries.OHrs, 
@@ -4557,23 +4381,13 @@ FROM            dbo.MonthlySalaries INNER JOIN
                          dbo.VEmp ON dbo.MonthlySalaries.EmpID = dbo.VEmp.empid INNER JOIN
                          dbo.Departments ON dbo.MonthlySalaries.DeptID = dbo.Departments.deptid
 						 LEFT JOIN dbo.SalaryAlreadyPaid ON dbo.MonthlySalaries.EmpID=dbo.SalaryAlreadyPaid.EmpID AND dbo.MonthlySalaries.DT=dbo.SalaryAlreadyPaid.ForMonth
-
 GO
+
+-- [MODIFIED] View [dbo].[VPaySlip]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VPaySlip]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VPaySlip];
-END
-GO
-
-
-CREATE VIEW [dbo].[VPaySlip]
+CREATE OR ALTER VIEW [dbo].[VPaySlip]
 AS
 SELECT        dbo.Departments.deptid, dbo.Departments.name AS DeptName, dbo.Employees.empid, dbo.Employees.name, dbo.Employees.Rel, dbo.Employees.fname, dbo.PrintSalary.BSal, dbo.PrintSalary.Rate, dbo.PrintSalary.ADays, 
                          dbo.PrintSalary.AAmt, dbo.PrintSalary.SDays, dbo.PrintSalary.SAmt, dbo.PrintSalary.OHrs, dbo.PrintSalary.OAmt, dbo.PrintSalary.LHrs, dbo.PrintSalary.LAmt, dbo.PrintSalary.Total, dbo.PrintSalary.Tax, dbo.PrintSalary.NetTtl, 
@@ -4589,22 +4403,13 @@ FROM            dbo.Departments INNER JOIN
                          dbo.PrintSalary INNER JOIN
                          dbo.Employees ON dbo.PrintSalary.EmpID = dbo.Employees.empid ON dbo.Departments.deptid = dbo.PrintSalary.DeptID INNER JOIN
                          dbo.VEmpSettings ON dbo.Employees.empid = dbo.VEmpSettings.empid
-
 GO
+
+-- [MODIFIED] View [dbo].[VProcesses]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VProcesses]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VProcesses];
-END
-GO
-
-    CREATE   VIEW dbo.VProcesses
+CREATE OR ALTER VIEW dbo.VProcesses
     AS
     SELECT     dbo.Processes.ProcessID, dbo.Processes.SNO, dbo.Processes.Description, dbo.Processes.Supervisor, dbo.Processes.Operation, dbo.Processes.AuthRequired, 
                           dbo.Processes.Code, dbo.Processes.ProcessNameUrdu, dbo.Processes.Insp_RefID, dbo.Processes.Fix_Maker_RefID, dbo.Makers.VenderName, 
@@ -4615,22 +4420,13 @@ GO
     FROM         dbo.Processes LEFT OUTER JOIN
                           dbo.InspectionProcesses ON dbo.Processes.Insp_RefID = dbo.InspectionProcesses.EntryID LEFT OUTER JOIN
                           dbo.Makers ON dbo.Processes.Fix_Maker_RefID = dbo.Makers.VendID
-    
 GO
+
+-- [MODIFIED] View [dbo].[VRawMaterialIssuanceList]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VRawMaterialIssuanceList]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VRawMaterialIssuanceList];
-END
-GO
-
-CREATE   VIEW [dbo].[VRawMaterialIssuanceList]
+CREATE OR ALTER VIEW [dbo].[VRawMaterialIssuanceList]
 AS
 SELECT        dbo.RawMaterialIssuance.IssNo, dbo.RawMaterialIssuance.DT, dbo.RawMaterialIssuance.EntryDT, dbo.RawMaterialIssuance.UserName, dbo.RawMaterialIssuance.ComputerName, dbo.RawMaterialIssuance.VI_RefID, 
                          dbo.RawMaterialIssuance.IssdToEmpID, dbo.RawMaterialIssuance.VchrNo, dbo.RawMaterialIssuance.VO_OrderNo, dbo.RawMaterialIssuance.AuthorizedByEmpID, dbo.RawMaterialIssuance.EntryID, 
@@ -4652,78 +4448,12 @@ FROM            dbo.Makers RIGHT OUTER JOIN
                                GROUP BY IssNo) AS TInner1 ON dbo.RawMaterialIssuance.IssNo = TInner1.IssNo
 LEFT JOIN VVendersAndMakers ON dbo.RawMaterialIssuance.Vendor_AccNo=VVendersAndMakers.AccNo
 GO
+
+-- [MODIFIED] View [dbo].[VRMWithRMOpenPOs]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VRcvitemsSimpleDetail_Placement]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VRcvitemsSimpleDetail_Placement];
-END
-GO
-
-
-CREATE VIEW [dbo].[VRcvitemsSimpleDetail_Placement]
-AS
-SELECT        dbo.RcvItemsSimpleDetail.ItemID, dbo.RcvItemsSimpleDetail_Placement.Shelf_RefID, dbo.RcvItemsSimpleDetail_Placement.RcvdQty, dbo.RcvItemsSimpleDetail_Placement.IssdQty, 
-                         dbo.RcvItemsSimpleDetail_Placement.EntryID, dbo.RcvItemsSimpleDetail_Placement.RISD_RefID, dbo.RcvItemsSimpleDetail_Placement.Remarks, dbo.RcvItemsSimpleDetail.Sample_Type, 
-                         dbo.RcvItemsSimple.CustCode, dbo.VStoreShelfs.StoreName, dbo.VStoreShelfs.RackNo, dbo.VStoreShelfs.ShelfNo, dbo.RcvItemsSimpleDetail.TTRFLD_RefID
-FROM            dbo.RcvItemsSimpleDetail INNER JOIN
-                         dbo.RcvItemsSimpleDetail_Placement ON dbo.RcvItemsSimpleDetail.EntryID = dbo.RcvItemsSimpleDetail_Placement.RISD_RefID INNER JOIN
-                         dbo.RcvItemsSimple ON dbo.RcvItemsSimpleDetail.RcvNo = dbo.RcvItemsSimple.RcvNo LEFT OUTER JOIN
-         dbo.VStoreShelfs ON dbo.RcvItemsSimpleDetail_Placement.Shelf_RefID = dbo.VStoreShelfs.EntryID
-
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VRM]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VRM];
-END
-GO
--- ====================================================================================================
--- PART 3: PREREQUISITE SYNCHRONIZED VIEWS
--- ====================================================================================================
-
-CREATE   VIEW [dbo].[VRM]
-AS
-SELECT        ISNULL(dbo.VRMAvgRate.AvgRate, 0) AS AvgRate, dbo.RMGroups.Description AS GroupName, dbo.RMGroups.GrpColor AS GroupColor, dbo.RM.RMID, dbo.RM.GroupID, dbo.RM.RMID1, dbo.RM.RMName, dbo.RM.Unit, 
-                         dbo.RM.RMSize, dbo.RM.SizeUnit, dbo.RM.Rate, dbo.RM.RMUsage, dbo.RM.AssetAccNo, dbo.RM.SaleAccNo, dbo.RM.SRTAccNo, dbo.RM.InActive, dbo.RM.ReorderPoint, dbo.RM.MinLevel, dbo.RM.MaxLevel, 
-                         dbo.RM.OpeningStock, dbo.RM.Description, dbo.RM.MaterialCode, dbo.RM.TechnicalDrawing, dbo.RM.Pic, dbo.RM.AnnealingStock, dbo.RM.MachiningStock, dbo.RM.MakerRate, dbo.RM.UrduName, Tab1.QtyInStock, 
-                         dbo.RM.RequiresMaleGrinding, dbo.RM.MaleGrindingStock, dbo.RMGroupIDsForForging.Group_ID AS ForgingGroupID, Tab1.SheetsInStock, dbo.RM.Returnable, dbo.RM.Sampling, dbo.RM.RM_Maker_Description, 
-                         dbo.RM.Weight_Length
-FROM            dbo.RM LEFT OUTER JOIN
-                         dbo.RMGroupIDsForForging ON dbo.RM.GroupID = dbo.RMGroupIDsForForging.Group_ID LEFT OUTER JOIN
-                         dbo.RMGroups ON dbo.RM.GroupID = dbo.RMGroups.ID LEFT OUTER JOIN
-                         dbo.VRMAvgRate ON dbo.RM.RMID = dbo.VRMAvgRate.RMID LEFT OUTER JOIN
-                             (SELECT        MaterialID, SUM(QtyPlaced - QtyIssued) AS QtyInStock, SUM(ISNULL(SheetsPlaced, 0) - ISNULL(SheetsIssued, 0)) AS SheetsInStock
-                               FROM            dbo.VMaterialLocationWiseStatus
-                               GROUP BY MaterialID) AS Tab1 ON dbo.RM.RMID1 = Tab1.MaterialID
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VRMWithRMOpenPOs]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VRMWithRMOpenPOs];
-END
-GO
-
-CREATE   VIEW [dbo].[VRMWithRMOpenPOs]
+CREATE OR ALTER VIEW [dbo].[VRMWithRMOpenPOs]
 AS
 SELECT        dbo.VRM.AvgRate, dbo.VRM.GroupName, dbo.VRM.GroupColor, dbo.VRM.RMID, dbo.VRM.GroupID, dbo.VRM.RMID1, dbo.VRM.RMName, dbo.VRM.RMSize, dbo.VRM.SizeUnit, dbo.VRM.Unit, dbo.VRM.Rate, 
                          dbo.VRM.RMUsage, dbo.VRM.AssetAccNo, dbo.VRM.SaleAccNo, dbo.VRM.SRTAccNo, dbo.VRM.InActive, dbo.VRM.ReorderPoint, dbo.VRM.MinLevel, dbo.VRM.MaxLevel, dbo.VRM.OpeningStock, 
@@ -4734,21 +4464,13 @@ FROM            dbo.VRM LEFT OUTER JOIN
                              (SELECT        RMID1, SUM(QtyToRcv) AS OpenPOsQty
                                FROM            dbo.VVendOrdersToRcv
                                GROUP BY RMID1) AS TOpenPos ON dbo.VRM.RMID1 = TOpenPos.RMID1
-
 GO
+
+-- [MODIFIED] View [dbo].[VrptCustomInvoiceDetail]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VrptCustomInvoiceDetail]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VrptCustomInvoiceDetail];
-END
-GO
-CREATE   VIEW [dbo].[VrptCustomInvoiceDetail]
+CREATE OR ALTER VIEW [dbo].[VrptCustomInvoiceDetail]
 AS
 SELECT dbo.FOrderItems.ID, dbo.FOrderItems.ItemCode, dbo.FCustomerCatalog.Description, dbo.FCustomerCatalog.ItemID, dbo.FCustomerCatalog.CompItemID, dbo.ForeignCustomers.Curr, dbo.FCustomerCatalog.Unit, dbo.ForeignCustomers.Name, dbo.ForeignCustomers.Address, dbo.FOrderItems.OrderNo, dbo.ForeignCustomers.Cont1name, dbo.ForeignCustomers.DTFormat, 
          dbo.FCustomerCatalog.PackingMode, dbo.VItems1.CompleteItemName, dbo.FProformaOrders.Qty AS ProformaQty, dbo.ForeignCustomers.FakeAddress, dbo.ItemCatagories.Description AS ItemCatagory, dbo.ItemCatagories.SRONo, dbo.FCustomerOrders.DeliveryDT, dbo.FProformaOrders.EntryID, dbo.FCustomerOrders.DT, dbo.VItems1.ItemGroup, 
@@ -4768,23 +4490,13 @@ FROM  dbo.VItems1 INNER JOIN
          dbo.FCustomerCatalog ON dbo.CustomInvoice.CustCode = dbo.FCustomerCatalog.CustCode AND dbo.CustomInvoice.Country = dbo.FCustomerCatalog.Country ON dbo.ForeignCustomers.CustCode = dbo.CustomInvoice.CustCode AND dbo.ForeignCustomers.Country = dbo.CustomInvoice.Country ON dbo.CustomInvoiceItems.RefID = dbo.FProformaOrders.EntryID AND 
          dbo.CustomInvoiceItems.CustomInvoice = dbo.CustomInvoice.CustomInvoice ON dbo.VItems1.ItemID = dbo.FOrderItems.CompItemCode AND dbo.VItems1.ItemID = dbo.FCustomerCatalog.CompItemID INNER JOIN
          dbo.ItemCatagories ON dbo.VItems1.CatID = dbo.ItemCatagories.CatID
-
 GO
+
+-- [MODIFIED] View [dbo].[VrptOrders]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VrptOrders]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VrptOrders];
-END
-GO
-
-
-CREATE VIEW [dbo].[VrptOrders]
+CREATE OR ALTER VIEW [dbo].[VrptOrders]
 AS
 SELECT dbo.FOrderItems.ID, dbo.FOrderItems.ItemCode, dbo.FOrderItems.Price, dbo.FOrderItems.Qty, dbo.FOrderItems.Qty - ISNULL(TProforma.ProformaUsedQty, 0) AS InvQty, dbo.Items.ItemName, dbo.FCustomerCatalog.Description, dbo.FCustomerCatalog.ItemID, dbo.FCustomerCatalog.CompItemID, dbo.ForeignCustomers.Curr, dbo.FCustomerCatalog.Unit, 
          dbo.ForeignCustomers.Name, dbo.ForeignCustomers.Address, dbo.FOrderItems.CustomPrice, dbo.Items.CustomDescription, dbo.Items.ItemSize, dbo.Items.SizeUnit, dbo.SteelTypes.SteelType, dbo.SteelGages.Gage, dbo.Items.ItemColor, dbo.FCustomerCatalog.BarcodeNo, dbo.FCustomerCatalog.PackingMode, dbo.Items.MasterCartonL, dbo.Items.MasterCartonW, 
@@ -4819,22 +4531,13 @@ FROM  dbo.FCustomerOrders INNER JOIN
                      dbo.FProformaOrders AS FProformaOrders_1 ON dbo.CustomInvoiceItems.RefID = FProformaOrders_1.EntryID
             WHERE (dbo.CustomInvoice.GatePassDT IS NOT NULL)
             GROUP BY FProformaOrders_1.OrderEntryID) AS Shipped ON dbo.FOrderItems.ID = Shipped.OrderEntryID
-
 GO
+
+-- [MODIFIED] View [dbo].[VrptOrders_ForProduction_Simple]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VrptOrders_ForProduction_Simple]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VrptOrders_ForProduction_Simple];
-END
-GO
-
-CREATE   VIEW [dbo].[VrptOrders_ForProduction_Simple]
+CREATE OR ALTER VIEW [dbo].[VrptOrders_ForProduction_Simple]
 AS
 SELECT TFOrderItems.ItemCode, TFOrderItems.Qty, dbo.FCustomerOrders.OrderNo, dbo.FCustomerOrders.DT, dbo.FCustomerOrders.TradeTerms, dbo.FCustomerOrders.CustCode, dbo.FCustomerOrders.Country, dbo.FCustomerOrders.PartialShipment, dbo.FCustomerOrders.PaymentTerms, dbo.FCustomerOrders.TransShipment, dbo.FCustomerOrders.Packaging, 
          dbo.FCustomerOrders.DeliveryDT, dbo.FCustomerOrders.BatchNo, dbo.FCustomerOrders.CompanyRefID, dbo.FCustomerOrders.StampDT, 
@@ -4862,22 +4565,199 @@ FROM  dbo.FCustomerOrders INNER JOIN
             GROUP BY FOrderItems_1.OrderNo, dbo.ItemsSets.Set_ItemID, FOrderItems_1.CompItemCode, FOrderItems_1.ItemCode, FOrderItems_1.DeliveryDT,
 			FOrderItems_1.Stamps,FOrderItems_1.IW_BatchNo,Quality,IW_OrderNo,DeliveryDT,Remarks
 			) AS TFOrderItems ON dbo.FCustomerOrders.OrderNo = TFOrderItems.OrderNo
-
 GO
+
+-- [MODIFIED] View [dbo].[VRunningLots_POI]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
+CREATE OR ALTER VIEW [dbo].[VRunningLots_POI]
+AS
+SELECT
+    TUnion.StartDT,
+    TUnion.LotNo,
+    TUnion.ItemCode,
+    TUnion.Qty,
+    TUnion.Description,
+    TUnion.LastProcessDays,
+    TUnion.OrderNo,
+    TUnion.Remarks,
+    TUnion.DT,
+    TUnion.ProcessID,
+    TUnion.ReWorkLot,
+    Items_1.GroupID,
+    FCustomerOrders_1.CustCode,
+    FCustomerOrders_1.Country,
+    TRunning.TLRunning,
+    TRunning.TLRunning AS TLRunning_Order,
+    TSF.R1,
+    TSF.R2,
+    TPack.PackStock,
+    Items_1.ItemName,
+    VUnshippedOrderItemList_1.OrderNo AS UnShipped_OrderNo,
+    TUnion.EntryType,
+    TUnion.POIRemarks,
+    TUnion.OpenPOQty,
+    TUnion.VendID,
+    TUnion.R1 AS RunningLots_R1,
+    TLOrder.TLUnShippedQty,
+    TLot_Wastage.Lot_Wastage_Qty,
+    VUnshippedOrderItemList_1.Price,
+    VUnshippedOrderItemList_1.PriceForCost,
+    FOrderItems.Price AS FOI_Price,
+    dbo.ForeignCustomers.Curr,
+    TTray.TrayNo,
+    TUnion.MasterPONo,
+    FOrderItems.DeliveryDT AS ItemDeliveryDT,
+    dbo.ProcessGroupsProcesses.Hub_Name,
+    TUnion.TrayNo AS Lot_TrayNo,
+    TDispatch.Qty AS DispatchQty,
+    FOrderItems.OrderQty
+FROM
+(
+    SELECT
+        ISNULL(T1.StartDT, T2.StartDT) AS StartDT,
+        VRL.LotNo,
+        VRL.ItemCode,
+        VRL.Qty,
+        VRL.Description,
+        DATEDIFF(day, VRL.DT, GETDATE()) AS LastProcessDays,
+        VRL.OrderNo,
+        '' AS Remarks,
+        VRL.DT,
+        VRL.ProcessID,
+        VRL.ReWorkLot,
+        0 AS EntryType,
+        dbo.POI_Remarks.Remarks AS POIRemarks,
+        0 AS OpenPOQty,
+        VRL.VendID,
+        CASE WHEN VRL.SNO <= VRL.PolishingItemSNo THEN 1 ELSE 0 END AS R1,
+        dbo.VLotsWithMasterPONo.MasterPONo,
+        QC.TrayNo
+    FROM dbo.VRunningLots_Simple AS VRL WITH (NOLOCK)
+    INNER JOIN dbo.Items AS I_RL ON VRL.ItemCode = I_RL.ItemID
+    LEFT OUTER JOIN dbo.VendRcvdDetail_QC_Report AS QC WITH (NOLOCK) ON VRL.VRD_EntryID = QC.VRD_RefID
+    LEFT OUTER JOIN dbo.POI_Remarks ON VRL.LotNo = dbo.POI_Remarks.LotNo
+    LEFT OUTER JOIN dbo.VLotsWithMasterPONo ON VRL.LotNo = dbo.VLotsWithMasterPONo.LotNo
+    OUTER APPLY (
+        SELECT MIN(vr.DT) AS StartDT
+        FROM dbo.vendRcvdDetail AS vrd
+        INNER JOIN dbo.VendReceived AS vr ON vr.EntryID = vrd.RefID
+        WHERE vrd.LotNo = VRL.LotNo
+    ) AS T1
+    OUTER APPLY (
+        SELECT MIN(vi.DT) AS StartDT
+        FROM dbo.VendIssdDetail AS vid
+        INNER JOIN dbo.VendIssued AS vi ON vi.EntryID = vid.RefID
+        WHERE vid.LotNo = VRL.LotNo
+    ) AS T2
 
+    UNION ALL
+
+    SELECT
+        u.DT,
+        '' AS LotNo,
+        u.CompItemCode,
+        u.OrderQty - u.ShippedQty - ISNULL(T1_1.RLQty, 0) AS Qty,
+        '' AS Description,
+        0 AS LastProcessDays,
+        u.OrderNo,
+        u.Remarks,
+        u.DT AS Expr1,
+        0 AS ProcessID,
+        0 AS ReWorkLot,
+        1 AS EntryType,
+        POI_Remarks_1.Remarks AS POIRemarks,
+        TOpenPOs.OpenPOQty,
+        0 AS VendID,
+        0 AS R1,
+        TOpenPOs.MasterPONo,
+        '' AS TrayNo
+    FROM dbo.VUnshippedOrderItemList AS u
+    LEFT OUTER JOIN dbo.POI_Remarks AS POI_Remarks_1
+        ON u.OrderNo = POI_Remarks_1.OrderNo
+       AND u.CompItemCode = POI_Remarks_1.ItemCode
+    OUTER APPLY (
+        SELECT SUM(op.Qty) AS OpenPOQty, MAX(op.MasterPONo) AS MasterPONo
+        FROM dbo.VItemOpenPOs AS op
+        WHERE op.OrderNo = u.OrderNo
+          AND op.ItemCode = u.CompItemCode
+    ) AS TOpenPOs
+    OUTER APPLY (
+        SELECT SUM(vrl3.Qty) AS RLQty
+        FROM dbo.VRunningLots_Simple AS vrl3 WITH (NOLOCK)
+        WHERE vrl3.OrderNo = u.OrderNo
+          AND vrl3.ItemCode = u.CompItemCode
+    ) AS T1_1
+) AS TUnion
+INNER JOIN dbo.Items AS Items_1 ON TUnion.ItemCode = Items_1.ItemID
+INNER JOIN (
+    SELECT OrderNo, CompItemCode, MAX(Price) AS Price, MAX(DeliveryDT) AS DeliveryDT, SUM(Qty) AS OrderQty
+    FROM dbo.FOrderItems
+    GROUP BY OrderNo, CompItemCode
+) AS FOrderItems ON TUnion.ItemCode = FOrderItems.CompItemCode AND TUnion.OrderNo = FOrderItems.OrderNo
+LEFT OUTER JOIN dbo.FCustomerOrders AS FCustomerOrders_1 ON FCustomerOrders_1.OrderNo = TUnion.OrderNo
+LEFT OUTER JOIN dbo.ForeignCustomers
+    ON dbo.ForeignCustomers.CustCode = FCustomerOrders_1.CustCode
+   AND dbo.ForeignCustomers.Country = FCustomerOrders_1.Country
+LEFT OUTER JOIN dbo.VUnshippedOrderItemList AS VUnshippedOrderItemList_1
+    ON TUnion.ItemCode = VUnshippedOrderItemList_1.CompItemCode
+   AND TUnion.OrderNo = VUnshippedOrderItemList_1.OrderNo
+LEFT OUTER JOIN dbo.ItemProcessGroups ON TUnion.ItemCode = dbo.ItemProcessGroups.ItemID
+LEFT OUTER JOIN dbo.ProcessGroupsProcesses
+    ON dbo.ItemProcessGroups.PG_RefID = dbo.ProcessGroupsProcesses.Group_RefID
+   AND TUnion.ProcessID = dbo.ProcessGroupsProcesses.Process_RefID
+OUTER APPLY (
+    SELECT SUM(vrl2.Qty) AS TLRunning
+    FROM dbo.VRunningLots_Simple AS vrl2 WITH (NOLOCK)
+    WHERE vrl2.OrderNo = TUnion.OrderNo
+      AND vrl2.ItemCode = TUnion.ItemCode
+) AS TRunning
+OUTER APPLY (
+    SELECT
+        SUM(CASE WHEN vso.R1 = 1 THEN vso.Qty - vso.IssdQty ELSE 0 END) AS R1,
+        SUM(CASE WHEN vso.R1 = 0 THEN vso.Qty - vso.IssdQty ELSE 0 END) AS R2
+    FROM dbo.VStockOrderOpening AS vso
+    WHERE vso.Qty > vso.IssdQty
+      AND vso.ItemID = TUnion.ItemCode
+) AS TSF
+OUTER APPLY (
+    SELECT SUM(ws.NetQty) AS PackStock
+    FROM dbo.VItemsWithShelfWiseStock AS ws
+    WHERE ws.ItemID = TUnion.ItemCode
+) AS TPack
+OUTER APPLY (
+    SELECT SUM(u2.OrderQty - u2.ShippedQty) AS TLUnShippedQty
+    FROM dbo.VUnshippedOrderItemList AS u2
+    WHERE u2.CompItemCode = Items_1.ItemID
+) AS TLOrder
+OUTER APPLY (
+    SELECT SUM(vrd1.Wastage) AS Lot_Wastage_Qty
+    FROM dbo.vendRcvdDetail AS vrd1
+    WHERE TUnion.LotNo <> ''
+      AND vrd1.LotNo = TUnion.LotNo
+) AS TLot_Wastage
+OUTER APPLY (
+    SELECT TOP (1) qc2.TrayNo
+    FROM dbo.VendRcvdDetail_QC_Report AS qc2 WITH (NOLOCK)
+    INNER JOIN dbo.vendRcvdDetail AS vrd2 ON vrd2.EntryID = qc2.VRD_RefID
+    WHERE TUnion.LotNo <> ''
+      AND vrd2.LotNo = TUnion.LotNo
+) AS TTray
+OUTER APPLY (
+    SELECT SUM(dl.InnerQty) AS Qty
+    FROM dbo.VDispatchListDetail_Ex_Orderwise AS dl
+    WHERE dl.OrderNo = TUnion.OrderNo
+      AND dl.ItemCode = TUnion.ItemCode
+) AS TDispatch
+WHERE (VUnshippedOrderItemList_1.OrderNo IS NOT NULL OR TUnion.OrderNo IN ('Stock-Order', 'Stock-OrderIss'))
+GO
+
+-- [MISSING] View [dbo].[VRunningLots_POI_Old]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VRunningLots_POI_Old]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VRunningLots_POI_Old];
-END
-GO
-
-CREATE VIEW [dbo].[VRunningLots_POI_Old]
+CREATE OR ALTER VIEW [dbo].[VRunningLots_POI_Old]
 AS
 SELECT     TUnion.StartDT, TUnion.LotNo, TUnion.ItemCode, TUnion.Qty, TUnion.Description, TUnion.LastProcessDays, TUnion.OrderNo, TUnion.Remarks, TUnion.DT, 
                       TUnion.ProcessID, TUnion.ReWorkLot, VItems_1.GroupID, FCustomerOrders_1.CustCode, FCustomerOrders_1.Country, TRunning.TLRunning, 
@@ -4946,27 +4826,45 @@ FROM         dbo.ForeignCustomers INNER JOIN
                           (SELECT     LotNo, SUM(Wastage) AS Lot_Wastage_Qty
                              FROM         dbo.vendRcvdDetail AS vendRcvdDetail_1
                              GROUP BY LotNo) AS TLot_Wastage ON TUnion.LotNo = TLot_Wastage.LotNo
-
 GO
+
+-- [MISSING] View [dbo].[VRunningLots_Simple_WPP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
+CREATE OR ALTER VIEW [dbo].[VRunningLots_Simple_WPP]
+AS
+SELECT        dbo.VRunningLots_Simple_Main.ItemCode, dbo.VRunningLots_Simple_Main.LotNo, dbo.VRunningLots_Simple_Main.OrderNo, dbo.VRunningLots_Simple_Main.Description
+						,dbo.VRunningLots_Simple_Main.Qty,dbo.VRunningLots_Simple_Main.ProcessID, dbo.VRunningLots_Simple_Main.VendID, dbo.VRunningLots_Simple_Main.ReWorkLot
+						,dbo.VRunningLots_Simple_Main.R2InDT, dbo.VRunningLots_Simple_Main.PolishingItemSNo,dbo.VRunningLots_Simple_Main.SNO, dbo.VRunningLots_Simple_Main.DT
+						,T1.MaxSno, dbo.VRunningLots_Simple_Main.LotType,dbo.VRunningLots_Simple_Main.VRD_EntryID
+						,dbo.VRunningLots_Simple_Main.Lot_Available_On_ProcessID
+FROM            dbo.VRunningLots_Simple_Main LEFT OUTER JOIN
+                             (SELECT        LotNo, MAX(SNO) AS MaxSno
+                               FROM            dbo.VRunningLots_Simple_Main AS VRunningLots_Simple_Main_1
+                               GROUP BY LotNo) AS T1 ON dbo.VRunningLots_Simple_Main.LotNo = T1.LotNo AND dbo.VRunningLots_Simple_Main.SNO = T1.MaxSno
+GO
 
+-- [MISSING] View [dbo].[VRunningLots_StockOrder]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VSFStockTransaction]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VSFStockTransaction];
-END
+CREATE OR ALTER VIEW dbo.VRunningLots_StockOrder
+AS
+SELECT     OrderNo, ItemCode, RunningQty
+FROM        dbo.VRunningLots_Summary
+WHERE     (OrderNo IN ('Stock-Order', 'Stock-OrderIss'))
 GO
 
-
+-- [MODIFIED] View [dbo].[VSFStockTransaction]
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
 -- ============================================================================
 -- Fix VSFStockTransaction View: Ensure LotNo is populated for manual SF open receiving
 -- Fallback to StockOrderOpening.LotNo_Manual when VendRcvdDetail.LotNo is null
 -- ============================================================================
-CREATE   VIEW [dbo].[VSFStockTransaction]
+CREATE OR ALTER VIEW [dbo].[VSFStockTransaction]
 AS
 SELECT        dbo.StockOrderOpening.EntryID, dbo.VendIssued.UserName, dbo.VendIssued.DT, dbo.VendIssdDetail.ItemCode, dbo.Items.ItemName, dbo.StockOrderOpening.ProcessID, dbo.Processes.Description, dbo.StockOrderOpening_Issuance.QtyIssd, 1 AS Issuance, 
                          Location, StoreName, Store_RefID, ISNULL(NULLIF(VendIssdDetail.LotNo, ''), StockOrderOpening.LotNo_Manual) AS LotNo
@@ -4988,23 +4886,145 @@ FROM            StockOrderOpening INNER JOIN
                          VStoreShelfs ON VStoreShelfs.EntryID = StockOrderOpening.Shelf_RefID LEFT OUTER JOIN
                          LotTransferDetails ON StockOrderOpening.EntryID = LotTransferDetails.SOO_RefID LEFT OUTER JOIN
                          VendRcvdDetail ON LotTransferDetails.VRD_From_RefID = VendRcvdDetail.EntryID
-
 GO
+
+-- [MODIFIED] View [dbo].[VStockRcvd]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
+-- =====================================================================
+-- RM Stock Integrity Fixes: VStockRcvd, VStockLedger, VMaterialsForPlacement,
+-- UpdateMaterialLocation, and UpdateMaterialLocation_Deletion_SP
+-- =====================================================================
 
+CREATE OR ALTER VIEW [dbo].[VStockRcvd]
+AS
+SELECT
+    dbo.VendRcvd.RcvID,
+    dbo.VendRcvd.RcvDate,
+    dbo.VendRcvdDetailPO.MaterialID,
+    dbo.VendRcvd.Description,
+    dbo.VVendersAndMakers.AccTitle AS Name,
+    ISNULL(dbo.VendRcvdDetailPO.QtyRcvd, 0) - ISNULL(dbo.VendRcvdDetailPO.QtyReturned, 0) + ISNULL(dbo.VendRcvdDetailPO.ExtraQtyRcvd, 0) AS NetQtyRcvd,
+    1 AS TransactionType,
+    dbo.VendRcvdDetailPO.Rate,
+    '' AS StoreRcvdUserName,
+    '' AS GateRcvdUserName,
+    ISNULL(dbo.VendOrders.IssuanceType, 0) AS IssuanceType,
+    ISNULL(dbo.VendOrders.OrderNo, dbo.VendRcvdDetailPO.PORefNo) AS OrderNo,
+    dbo.VendRcvdDetailPO.Sheets
+FROM dbo.VendRcvdDetailPO
+INNER JOIN dbo.VendRcvd
+    ON dbo.VendRcvdDetailPO.RcvID = dbo.VendRcvd.RcvID
+LEFT OUTER JOIN dbo.VendOrders
+    ON dbo.VendRcvdDetailPO.PORefNo = dbo.VendOrders.OrderNo
+LEFT OUTER JOIN dbo.VVendersAndMakers
+    ON dbo.VendRcvd.VendID = dbo.VVendersAndMakers.AccNo
+WHERE (dbo.VendRcvdDetailPO.Checked = 1);
+GO
+
+-- [MODIFIED] View [dbo].[VStockLedger]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VStockTransactions]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VStockTransactions];
-END
+CREATE OR ALTER VIEW [dbo].[VStockLedger]
+AS
+SELECT
+    TransactionID,
+    TransactionDate,
+    MaterialID,
+    Description,
+    Reference,
+    Quantity,
+    TransactionType,
+    Rate,
+    UserName,
+    RecieptID,
+    IssuanceType,
+    POIssuance,
+    Sheets
+FROM (
+    SELECT
+        IssNo AS TransactionID,
+        DT AS TransactionDate,
+        RMID1 AS MaterialID,
+        'Issued to ' + ISNULL(IssdToEmpID, '') + CASE WHEN ISNULL(Remarks, '') <> '' THEN ' ' + Remarks ELSE '' END AS Description,
+        CASE
+            WHEN ISNULL(VO_OrderNo, '') <> '' THEN AccTitle
+            ELSE CASE WHEN ISNULL(IssdToEmpID, '') = '' THEN VenderName ELSE EmpName END
+        END AS Reference,
+        -Qty AS Quantity,
+        0 AS TransactionType,
+        0 AS Rate,
+        UserName,
+        CASE WHEN VI_RefID = 0 THEN VO_OrderNo ELSE RecieptID END AS RecieptID,
+        CASE WHEN ForgingGroupID IS NOT NULL THEN CASE WHEN RequiresMaleGrinding = 1 THEN 3 ELSE 2 END ELSE 0 END AS IssuanceType,
+        0 AS POIssuance,
+        Sheets
+    FROM dbo.VMaterialIssued
+
+    UNION ALL
+
+    SELECT
+        RcvID,
+        RcvDate AS TransactionDate,
+        MaterialID,
+        Description,
+        Name,
+        NetQtyRcvd,
+        TransactionType,
+        Rate,
+        StoreRcvdUserName AS UserName,
+        OrderNo AS RecieptID,
+        IssuanceType,
+        0 AS POIssuance,
+        Sheets
+    FROM dbo.VStockRcvd
+
+    UNION ALL
+
+    SELECT
+        OrderNo,
+        DT AS TransactionDate,
+        RMID1 AS MaterialID,
+        'PO Issuance @ ' + CASE IssuanceType WHEN 1 THEN 'Annealing' WHEN 2 THEN 'Machining' WHEN 3 THEN 'Male Grinding' END AS Expr1,
+        AccTitle,
+        -Qty AS Expr2,
+        0 AS TransactionType,
+        Rate,
+        '' AS UserName,
+        OrderNo AS RecieptID,
+        IssuanceType,
+        1 AS POIssuance,
+        0 AS Sheets
+    FROM dbo.VVendOrders
+    WHERE (IssuanceType <> 0)
+
+    UNION ALL
+
+    SELECT
+        OrderNo,
+        DT AS TransactionDate,
+        MaterialID,
+        'Rejection ' AS Description,
+        AccTitle,
+        -QtyRejected AS Qty,
+        0 AS TransactionType,
+        Rate,
+        UserName,
+        RcvID,
+        0 AS IssuanceType,
+        0 AS POIssuance,
+        SheetsRejected
+    FROM dbo.VVendRcvdDetailPO_Rejection_Detail
+) AS StockLedger;
 GO
 
-
-CREATE VIEW [dbo].[VStockTransactions]
+-- [MODIFIED] View [dbo].[VStockTransactions]
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER VIEW [dbo].[VStockTransactions]
 AS
 SELECT     StockTransactions.EntryNo, StockTransactions.DT, StockTransactions.OrderNo, StockTransactions.RcvdBy, StockTransactions.RcvdFrom, StockTransactions.ItemID, StockTransactions.Qty, StockTransactions.Location, StockTransactions.ChildEntryID, 
                   StockTransactions.EntryType, StockTransactions.Shelf_RefID, dbo.Items.ItemName, dbo.VStoreShelfs.Store_RefID, StockTransactions.SampleEntry, StockTransactions.LotNo_Manual, dbo.Items.ItemPic, StockTransactions.Remarks, dbo.VStoreShelfs.StoreName, 
@@ -5028,23 +5048,13 @@ FROM        dbo.Items INNER JOIN
                                          dbo.IssItemsSimpleDetail_More ON dbo.IssItemsSimpleDetail.EntryID = dbo.IssItemsSimpleDetail_More.IISD_RefID
 				  ) AS StockTransactions ON dbo.Items.ItemID = StockTransactions.ItemID LEFT OUTER JOIN
                   dbo.VStoreShelfs ON StockTransactions.Shelf_RefID = dbo.VStoreShelfs.EntryID
-
 GO
+
+-- [MODIFIED] View [dbo].[VTransferredToReadyFinishLotsDetail]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VTransferredToReadyFinishLotsDetail]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VTransferredToReadyFinishLotsDetail];
-END
-GO
-
-
-CREATE VIEW [dbo].[VTransferredToReadyFinishLotsDetail]
+CREATE OR ALTER VIEW [dbo].[VTransferredToReadyFinishLotsDetail]
 AS
 SELECT dbo.vendRcvdDetail.LotNo, dbo.TransferredToReadyFinishLotsDetail.Qty, dbo.TransferredToReadyFinishLotsDetail.EntryID, dbo.TransferredToReadyFinishLotsDetail.RefID, dbo.TransferredToReadyFinishLotsDetail.VRD_RefID, dbo.TransferredToReadyFinishLots.DT, dbo.TransferredToReadyFinishLots.UserName, dbo.TransferredToReadyFinishLots.MachineName, 
          dbo.vendRcvdDetail.ItemCode, dbo.TransferredToReadyFinishLots.ItemID, dbo.TransferredToReadyFinishLots.Remarks
@@ -5054,23 +5064,13 @@ FROM  dbo.TransferredToReadyFinishLots INNER JOIN
          dbo.TransferredToReadyFinishLotsDetail ON dbo.TransferredToReadyFinishLots.EntryID = dbo.TransferredToReadyFinishLotsDetail.RefID INNER JOIN
          dbo.vendRcvdDetail ON dbo.TransferredToReadyFinishLotsDetail.VRD_RefID = dbo.vendRcvdDetail.EntryID
          LEFT JOIN VRcvItemsSimpleDetail_Placement ON dbo.TransferredToReadyFinishLots.EntryID=VRcvItemsSimpleDetail_Placement.TTRFLD_RefID
-
 GO
+
+-- [MODIFIED] View [dbo].[VVenderAssItems]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VVenderAssItems]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VVenderAssItems];
-END
-GO
-
-
-CREATE VIEW [dbo].[VVenderAssItems]
+CREATE OR ALTER VIEW [dbo].[VVenderAssItems]
 AS
 SELECT     dbo.VenderAssItems.VendID, dbo.VenderAssItems.RMID, dbo.VenderAssItems.Rate, dbo.RM.RMID1, dbo.RM.RMName, dbo.RM.Unit, 
                       dbo.RMGroups.Description AS GroupName, dbo.VenderAssItems.EntryID
@@ -5080,99 +5080,13 @@ FROM         dbo.VenderAssItems INNER JOIN
                       dbo.RM ON dbo.VenderAssItems.RMID = dbo.RM.RMID INNER JOIN
                       dbo.RMGroups ON dbo.RM.GroupID = dbo.RMGroups.ID
                       INNER JOIN Accounts ON dbo.VenderAssItems.VendID=Accounts.AccNo
-
 GO
+
+-- [MODIFIED] View [dbo].[VVendIssdDetailWithValueWORcving]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VVenders]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VVenders];
-END
-GO
-
-CREATE   VIEW [dbo].[VVenders]
-AS
-SELECT        dbo.Venders.VendID, dbo.Venders.AccNo, dbo.Venders.Phone1, dbo.Venders.Phone2, dbo.Venders.Phone3, dbo.Venders.Fax1, dbo.Venders.Fax2, dbo.Venders.Address, dbo.Venders.ContactPerson, dbo.Venders.CPhone, 
-                         dbo.Venders.CEmail, dbo.Venders.Mobile, dbo.Venders.ImportVender, dbo.Venders.MakerNo, dbo.Venders.BankAccNo, dbo.Venders.ProcessID, dbo.Venders.VenderNameUrdu, dbo.Venders.VenderDescription, 
-                         dbo.Venders.VenderPic, dbo.Venders.VenderSig, dbo.Accounts.Balance, dbo.Accounts.openbal, dbo.Accounts.opendate, dbo.Accounts.AccTitle, dbo.Accounts.Active, dbo.Venders.MakerNo AS MKNo, dbo.Accounts.SubAccOf
-FROM            dbo.Venders INNER JOIN
-                         dbo.Accounts ON dbo.Venders.AccNo = dbo.Accounts.AccNo
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VVendersAndMakers]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VVendersAndMakers];
-END
-GO
-
-CREATE   VIEW [dbo].[VVendersAndMakers]
-AS
-SELECT        T1.VendID, T1.AccNo, T1.AccTitle, T1.Phone1, T1.Phone2, T1.Fax1, T1.Address, T1.Active, T1.Vender, T1.MakerNo, T1.SubAccOf, dbo.Accounts.AccTitle AS AccTitle_Parent
-FROM            (SELECT        VendID, AccNo, AccTitle, Phone1, Phone2, Fax1, Address, Active, 1 AS Vender, MakerNo, SubAccOf
-                          FROM            dbo.VVenders
-                          UNION
-                          SELECT        VendID, AccNo, AccTitle, Phone1, Phone2, Fax1, Address, Active, 0 AS Vender, VendID1, SubAccOf
-                          FROM            dbo.VMakers) AS T1 INNER JOIN
-                         dbo.Accounts ON T1.SubAccOf = dbo.Accounts.AccNo
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VVendIssdDetail_ForRunningLots]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VVendIssdDetail_ForRunningLots];
-END
-GO
-
-
-CREATE   VIEW [dbo].[VVendIssdDetail_ForRunningLots]
-AS
-SELECT        dbo.VendIssued.VendID, dbo.VendIssued.DT, dbo.VendIssued.UserID, dbo.VendIssued.ProcessID, dbo.VendIssdDetail.EntryID, dbo.VendIssdDetail.RefID, 
-                         dbo.VendIssdDetail.RecieptID, dbo.VendIssdDetail.ItemCode, dbo.VendIssdDetail.Rate, dbo.VendIssdDetail.IssQty, dbo.VendIssdDetail.RcvdQty, 
-                         dbo.VendIssdDetail.LotNo, dbo.VendIssdDetail.ReqAuth, dbo.VendIssdDetail.OrderNo, dbo.VendIssdDetail.RcvProcessID, dbo.VendIssdDetail.Rcvd_RefID, 
-                         dbo.VendIssdDetail.ReWorkLot, dbo.VendIssdDetail.Repair_RefID, dbo.VendIssued.RecieptID AS MainRecieptID, dbo.Processes.Description, dbo.Processes.Code, 
-                         dbo.ItemProcesses.SNO, dbo.VendIssued.Closed, dbo.VendIssdDetail.ReturnDT, dbo.VendIssued.MasterPONo, dbo.FCustomerOrders.InternalRefNo
-                         ,dbo.VendIssued.IssEmpID
-FROM            dbo.VendIssued INNER JOIN
-                         dbo.VendIssdDetail ON dbo.VendIssued.EntryID = dbo.VendIssdDetail.RefID INNER JOIN
-                         dbo.Processes ON dbo.VendIssued.ProcessID = dbo.Processes.ProcessID INNER JOIN
-                         dbo.FCustomerOrders ON dbo.VendIssdDetail.OrderNo = dbo.FCustomerOrders.OrderNo LEFT OUTER JOIN
-                         dbo.ItemProcesses ON dbo.VendIssued.ProcessID = dbo.ItemProcesses.ProcessID AND dbo.VendIssdDetail.ItemCode = dbo.ItemProcesses.ItemID
-
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VVendIssdDetailWithValueWORcving]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VVendIssdDetailWithValueWORcving];
-END
-GO
-
-
-CREATE   VIEW [dbo].[VVendIssdDetailWithValueWORcving]
+CREATE OR ALTER VIEW [dbo].[VVendIssdDetailWithValueWORcving]
 AS
 SELECT        dbo.VendIssued.EntryID AS MainEntryID, dbo.VendIssued.RecieptID AS MainRecieptID, dbo.VendIssued.DT, dbo.VendIssdDetail.EntryID, dbo.VendIssued.VendID, 
                          dbo.VendIssdDetail.RefID, dbo.VendIssdDetail.RecieptID, dbo.VendIssdDetail.ItemCode, dbo.VendIssdDetail.Rate, dbo.VendIssdDetail.IssQty, 
@@ -5194,27 +5108,13 @@ FROM            dbo.VendIssdDetail INNER JOIN
                                 GROUP BY OrderNo, ItemCode,CompItemCode) AS T1 ON dbo.VendIssdDetail.OrderNo = T1.OrderNo AND 
                          dbo.VendIssdDetail.ItemCode = T1.CompItemCode LEFT OUTER JOIN
                          dbo.VIssuanceEntryWithWastage ON dbo.VendIssdDetail.EntryID = dbo.VIssuanceEntryWithWastage.EntryID
-
-
 GO
+
+-- [MODIFIED] View [dbo].[VVendIssued]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VVendIssued]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VVendIssued];
-END
-GO
-
-
-
-
-
-CREATE   VIEW [dbo].[VVendIssued]
+CREATE OR ALTER VIEW [dbo].[VVendIssued]
 AS
 SELECT     dbo.VendIssued.VendID, dbo.VendIssued.DT, dbo.VendIssued.RecieptID, dbo.VendIssued.ItemID, dbo.Makers.VendID1, dbo.Makers.VenderName, CAST(CONVERT(Varchar(10), dbo.VendIssued.DT, 1) AS DATETIME) AS OnlyDT, TabValue.TotalValue, 
                   dbo.VendIssued.Authorized, dbo.MakerPOPromises_F(dbo.VendIssued.EntryID) AS MakerPOReturnDTs, dbo.Processes.Description, dbo.Items.ItemName, TabValue.TotalIssQty, TabValue.LotNo, dbo.VendIssued.MasterPONo, TabValue.RcvdQty, dbo.Items.CatID, 
@@ -5224,6 +5124,7 @@ SELECT     dbo.VendIssued.VendID, dbo.VendIssued.DT, dbo.VendIssued.RecieptID, d
 				  dbo.VendIssued.IssEmpID,dbo.VEmp.Name AS Emp_Name,VendIssued.DTEntry
                   ,TabValue.Batch_No
                   ,VHubSupervisors.Hub_Name,VHubSupervisors.Supervisors
+                  ,TabValue.TotalOrderQty
 FROM        dbo.VendIssued INNER JOIN
                   dbo.Items ON dbo.VendIssued.ItemID = dbo.Items.ItemID INNER JOIN
                   dbo.Processes ON dbo.VendIssued.ProcessID = dbo.Processes.ProcessID LEFT OUTER JOIN
@@ -5233,6 +5134,7 @@ FROM        dbo.VendIssued INNER JOIN
                                          dbo.VVendIssdDetailWithValueWORcving.BookMarkEntryID, SUM(dbo.VVendIssdDetailWithValueWORcving.IssValue) AS TotalValue, SUM(dbo.VVendIssdDetailWithValueWORcving.IssQty) AS TotalIssQty, 
                                          MAX(dbo.VVendIssdDetailWithValueWORcving.LotNo) AS LotNo, SUM(TRcv.RcvRcvdQty) AS RcvdQty, MAX(TRcv.RcvDT) AS LastRcvDT
                                          ,dbo.VVendIssdDetailWithValueWORcving.Batch_No
+                                         ,SUM(OrderQty) AS TotalOrderQty
                        FROM        dbo.VVendIssdDetailWithValueWORcving LEFT OUTER JOIN
                                              (SELECT     dbo.vendRcvdDetail.Issue_RefID, MAX(dbo.VendReceived.DT) AS RcvDT, SUM(dbo.vendRcvdDetail.RcvdQty) AS RcvRcvdQty
                                               FROM        dbo.VendReceived INNER JOIN
@@ -5246,23 +5148,13 @@ FROM        dbo.VendIssued INNER JOIN
                                                           AND dbo.VendIssued.ProcessID = dbo.ProcessGroupsProcesses.Process_RefID 
                 LEFT OUTER JOIN dbo.VHubSupervisors ON dbo.ProcessGroupsProcesses.Group_RefID = dbo.VHubSupervisors.GroupID 
                                                   AND dbo.ProcessGroupsProcesses.Hub_Name = dbo.VHubSupervisors.Hub_Name
-                                                  
-
 GO
+
+-- [MISSING] View [dbo].[VVendIssued_rpt]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VVendIssued_rpt]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VVendIssued_rpt];
-END
-GO
-
-CREATE   VIEW dbo.VVendIssued_rpt
+CREATE OR ALTER VIEW dbo.VVendIssued_rpt
 AS
 SELECT     dbo.VendIssued.EntryID, dbo.VendIssued.VendID, dbo.VendIssued.DT, dbo.VendIssued.RecieptID, dbo.VendIssued.UserID, dbo.VendIssued.ProcessID, dbo.VendIssued.ItemID, dbo.VendIssued.UserName, dbo.VendIssued.MachineName, 
                   dbo.VendIssued.SpecialInstructions, dbo.VendIssued.VchrNo, dbo.VendIssued.Authorized, dbo.VendIssued.ExcessQtyPercentage, dbo.VendIssued.MaximumRcvingsAgainstPO, dbo.VendIssued.ProcessOrderNo, dbo.VendIssued.MasterPONo, 
@@ -5272,126 +5164,199 @@ FROM        dbo.VendIssued LEFT OUTER JOIN
                       (SELECT     VI_RefID, SUM(CASE WHEN ISNULL(VI_RefID, 0) > 0 THEN 1 ELSE 0 END) AS Posted
                        FROM        dbo.RawMaterialIssuance
                        GROUP BY VI_RefID) AS T1 ON dbo.VendIssued.EntryID = T1.VI_RefID
-
 GO
+
+-- [MISSING] View [dbo].[VVendRcvdDetail_QC_Report_PIP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VVendRcvdDetail]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VVendRcvdDetail];
-END
-GO
-
-
-
-CREATE VIEW [dbo].[VVendRcvdDetail]
-AS
-SELECT     dbo.VendReceived.DT, dbo.VendReceived.VendID, dbo.VendRcvdDetail.RcvdQty - dbo.VendRcvdDetail.Wastage - ISNULL(dbo.VendRcvdDetail.RcvRepairQty, 0) 
-                      - dbo.VendRcvdDetail.IssQty AS IssuableQty, dbo.VendReceived.UserID, dbo.VItems1.CompleteItemName AS ItemDescription, dbo.VendReceived.Issuance_RefID, 
-                      dbo.VendReceived.ProcessID AS MainProcessID, dbo.VendAssItems.Unit, dbo.VItems1.ForgingWeight, 
-                      CASE WHEN VendAssItems.UNIT = 'Kgs' THEN (RcvdWeight - ((RcvdWeight / dbo.VendRcvdDetail.RcvdQty) * (Wastage + LostQty))) 
-                      * VendIssdDetail.Rate ELSE VendIssdDetail.Rate * (dbo.VendRcvdDetail.RcvdQty - Wastage - LostQty) END AS RcvdValue, 
-                      (CASE WHEN dbo.VendRcvdDetail.RcvdQty = 0 THEN 0 ELSE RcvdWeight / dbo.VendRcvdDetail.RcvdQty END) * dbo.VendRcvdDetail.LostQty AS LostQtyWeight, 
-                      (CASE WHEN dbo.VendRcvdDetail.RcvdQty = 0 THEN 0 ELSE RcvdWeight / dbo.VendRcvdDetail.RcvdQty END) * dbo.VendRcvdDetail.Wastage AS WasteQtyWeight, 
-                      dbo.VendIssdDetail.Rate AS IssRate, CAST(CONVERT(VARCHAR(50), dbo.VendReceived.DT, 6) AS DATETIME) AS OnlyDT, dbo.Processes.BillingProcessID, 
-                      dbo.Makers.VenderName, dbo.Processes.Code, dbo.Processes.Description, dbo.VItems1.ItemName, dbo.VItems1.ItemSize, dbo.VItems1.SizeUnit, 
-                      dbo.VItems1.TipSize, dbo.VendIssued.RecieptID AS MainRecieptID, dbo.VendReceived.EmpID, 
-                      dbo.Employees.name + ' ' + dbo.Employees.Rel + ' ' + dbo.Employees.fname AS EmployeeName, dbo.ItemProcesses.SNO AS ItemSNo, 
-                      ItemBillingProcess.SNO AS BillingProcessSNo, dbo.VendReceived.EntryID AS ReceivedEntryID, dbo.VendRcvdDetail.EntryID, dbo.VendRcvdDetail.RefID, 
-                      dbo.VendRcvdDetail.ItemCode, dbo.VendRcvdDetail.RecieptID, dbo.VendRcvdDetail.RcvdQty, dbo.VendRcvdDetail.Wastage, dbo.VendRcvdDetail.Rate, 
-                      dbo.VendRcvdDetail.LotNo, dbo.VendRcvdDetail.ReqAuth, dbo.VendRcvdDetail.RcvRepairQty, dbo.VendRcvdDetail.IssRepairQty, dbo.VendRcvdDetail.NextProcessID, 
-                      dbo.VendRcvdDetail.LostQty, dbo.VendRcvdDetail.OrderNo, dbo.VendRcvdDetail.CountedBy, dbo.VendRcvdDetail.Issue_RefID, dbo.VendRcvdDetail.ProcessID, 
-                      dbo.VendRcvdDetail.RcvdWeight, dbo.VendRcvdDetail.RepairAmt, dbo.VendRcvdDetail.Opening_RefID, dbo.VendRcvdDetail.ReWorkQty, 
-                      dbo.VendRcvdDetail.ReWorkLot, dbo.VendRcvdDetail.Repair_RefID, dbo.VendRcvdDetail.Insp_EmpID, dbo.VendRcvdDetail.Audited, dbo.VendRcvdDetail.IssQty, 
-                      dbo.VendAssItems.Rate AS VAIRate
-                      ,VendIssdDetail.Rate * (dbo.VendRcvdDetail.RcvdQty) AS RcvdValue_For_Billing
-FROM         dbo.VendReceived INNER JOIN
-                      dbo.VendRcvdDetail ON dbo.VendReceived.EntryID = dbo.VendRcvdDetail.RefID INNER JOIN
-                      dbo.VItems1 ON dbo.VendRcvdDetail.ItemCode = dbo.VItems1.ItemID 
-					  LEFT JOIN FCustomerOrders ON VendRcvdDetail.OrderNo=FCustomerOrders.OrderNo
-                      LEFT OUTER JOIN dbo.VendAssItems ON dbo.VendRcvdDetail.ItemCode = dbo.VendAssItems.ItemID AND dbo.VendReceived.VendID = dbo.VendAssItems.VendID AND dbo.VendRcvdDetail.ProcessID = dbo.VendAssItems.ProcessID  AND dbo.FCustomerOrders.CustCode=dbo.VendAssItems.CustCode
-                      INNER JOIN dbo.VendIssdDetail ON dbo.VendIssdDetail.EntryID = dbo.VendRcvdDetail.Issue_RefID INNER JOIN
-                      dbo.Processes ON dbo.VendRcvdDetail.ProcessID = dbo.Processes.ProcessID LEFT OUTER JOIN
-                      dbo.ItemProcesses ON dbo.VendRcvdDetail.ItemCode = dbo.ItemProcesses.ItemID AND 
-                      dbo.VendRcvdDetail.ProcessID = dbo.ItemProcesses.ProcessID LEFT OUTER JOIN
-                      dbo.ItemProcesses AS ItemBillingProcess ON dbo.Processes.BillingProcessID = ItemBillingProcess.ProcessID AND 
-                      dbo.VendRcvdDetail.ItemCode = ItemBillingProcess.ItemID INNER JOIN
-                      dbo.Makers ON dbo.VendReceived.VendID = dbo.Makers.VendID INNER JOIN
-                      dbo.VendIssued ON dbo.VendIssdDetail.RefID = dbo.VendIssued.EntryID LEFT OUTER JOIN
-                      dbo.Employees ON dbo.VendReceived.EmpID = dbo.Employees.empid LEFT OUTER JOIN
-                          (SELECT     VRD_From_RefID, SUM(SplitQty) AS SplitQtyForRcvdQty
-                             FROM         dbo.LotTransferDetails
-                             GROUP BY VRD_From_RefID) AS TSplitQtyForRcvdQty ON dbo.VendRcvdDetail.EntryID = TSplitQtyForRcvdQty.VRD_From_RefID
-
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VVendRcvdDetail_QC_Report_PIP]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VVendRcvdDetail_QC_Report_PIP];
-END
-GO
-
-CREATE   VIEW [dbo].[VVendRcvdDetail_QC_Report_PIP]
+CREATE OR ALTER VIEW [dbo].[VVendRcvdDetail_QC_Report_PIP]
 AS
 SELECT dbo.VendRcvdDetail_QC_Report_PIP.VRD_RefID, dbo.VendRcvdDetail_QC_Report_PIP.PIP_RefID, dbo.VendRcvdDetail_QC_Report_PIP.DT, dbo.VendRcvdDetail_QC_Report_PIP.EmpID, dbo.VendRcvdDetail_QC_Report_PIP.Pieces, dbo.VendRcvdDetail_QC_Report_PIP.Remarks, dbo.VendRcvdDetail_QC_Report_PIP.Action, dbo.Process_Inspection_Points.Point_Description, 
          dbo.VEmp.name, dbo.VEmp.Designation, dbo.VEmp.DeptName
 FROM  dbo.VendRcvdDetail_QC_Report_PIP INNER JOIN
          dbo.Process_Inspection_Points ON dbo.VendRcvdDetail_QC_Report_PIP.PIP_RefID = dbo.Process_Inspection_Points.EntryID LEFT OUTER JOIN
          dbo.VEmp ON dbo.VendRcvdDetail_QC_Report_PIP.EmpID = dbo.VEmp.empid
-
 GO
+
+-- [MODIFIED] View [dbo].[VVendReceivingList]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VVendRcvdDetail_Simple]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VVendRcvdDetail_Simple];
-END
-GO
-
-CREATE   VIEW [dbo].[VVendRcvdDetail_Simple]
+CREATE OR ALTER VIEW [dbo].[VVendReceivingList]
 AS
-SELECT dbo.vendRcvdDetail.ItemCode, dbo.vendRcvdDetail.LotNo, dbo.vendRcvdDetail.OrderNo, dbo.Processes.Description, dbo.vendRcvdDetail.RcvdQty, dbo.vendRcvdDetail.IssQty, dbo.vendRcvdDetail.ProcessID, dbo.Processes.Code, dbo.ItemProcesses.SNO, dbo.vendRcvdDetail.Issue_RefID, dbo.vendRcvdDetail.EntryID, dbo.vendRcvdDetail.Wastage, dbo.vendRcvdDetail.ReWorkQty, 
-         dbo.vendRcvdDetail.Opening_RefID, dbo.Items.GroupID, CAST(CONVERT(Varchar(10), dbo.VendReceived.DT, 1) AS DATETIME) AS DT, dbo.VendReceived.VendID, dbo.vendRcvdDetail.ReWorkLot, dbo.FCustomerOrders.InternalRefNo, dbo.FCustomerOrders.CustCode, dbo.VendReceived.OverTime, dbo.vendRcvdDetail.RefID, dbo.VendReceived.Issuance_RefID,
-         dbo.vendRcvdDetail.NextProcessID
-FROM  dbo.vendRcvdDetail INNER JOIN
-         dbo.Processes ON dbo.vendRcvdDetail.ProcessID = dbo.Processes.ProcessID LEFT OUTER JOIN
-         dbo.ItemProcesses ON dbo.vendRcvdDetail.ProcessID = dbo.ItemProcesses.ProcessID AND dbo.vendRcvdDetail.ItemCode = dbo.ItemProcesses.ItemID INNER JOIN
-         dbo.Items ON dbo.vendRcvdDetail.ItemCode = dbo.Items.ItemID INNER JOIN
-         dbo.VendReceived ON dbo.vendRcvdDetail.RefID = dbo.VendReceived.EntryID INNER JOIN
-         dbo.FCustomerOrders ON dbo.vendRcvdDetail.OrderNo = dbo.FCustomerOrders.OrderNo
-
+SELECT
+    dbo.VendReceived.EntryID,
+    dbo.VendReceived.VendID,
+    dbo.VendReceived.DT,
+    dbo.VendReceived.UserID,
+    dbo.VendReceived.ProcessID,
+    dbo.vendRcvdDetail.RecieptID,
+    dbo.vendRcvdDetail.ItemCode,
+    dbo.vendRcvdDetail.RcvdQty,
+    dbo.vendRcvdDetail.Wastage,
+    dbo.vendRcvdDetail.LostQty,
+    dbo.Makers.VenderName,
+    dbo.Makers.VendID1,
+    CAST(CONVERT(varchar(10), dbo.VendReceived.DT, 1) AS datetime) AS OnlyDT,
+    dbo.vendRcvdDetail.ReqAuth,
+    dbo.VendReceived.Issuance_RefID,
+    dbo.Processes.Description,
+    dbo.ItemProcesses.Scanning,
+    dbo.vendRcvdDetail.LotNo,
+    dbo.vendRcvdDetail.NextProcessID,
+    dbo.vendRcvdDetail.IssQty,
+    dbo.vendRcvdDetail.EntryID AS VRD_EntryID,
+    dbo.vendRcvdDetail.Opening_RefID,
+    dbo.Items.CatID,
+    dbo.vendRcvdDetail.OrderNo,
+    dbo.VendIssued.MasterPONo,
+    dbo.vendRcvdDetail.ReWorkLot,
+    FOrderItems.CompItemCode,
+    dbo.vendRcvdDetail.ReWorkQty,
+    dbo.FCustomerOrders.CustCode,
+    dbo.Items.ItemName,
+    dbo.Items.ItemSize,
+    dbo.Items.SizeUnit,
+    dbo.Items.Type,
+    dbo.Items.GroupID,
+    dbo.ItemGroups.Description AS ItemGroup,
+    dbo.VendReceived.EmpID,
+    T1.VRD_From_RefID,
+    dbo.VendIssued.DT AS IssDT,
+    dbo.VendIssdDetail.IssQty AS Issuance_IssQty,
+    dbo.VendIssdDetail.RcvdQty AS Issuance_RcvdQty,
+    TEmp.Empoloyees,
+    TDL.VRD_RefID,
+    dbo.VendIssdDetail.ReturnDT,
+    dbo.MakerPostedBillsDetail_Receivings.EntryID AS MPB_D_EntryID,
+    dbo.MakerPostedBills.BillNo,
+    dbo.FCustomerOrders.InternalRefNo,
+    FOrderItems.OrderQty,
+    dbo.VendIssued.Closed,
+    dbo.VItems_Complaints.ItemID AS ComplaintItemID,
+    dbo.Lots_List.Batch_No,
+    dbo.Lots_List.Mill_Certificate_No,
+    dbo.Items.TipSize,
+    dbo.VendReceived.EntryDT,
+    dbo.Employees.Phone1,
+    dbo.VHubSupervisors.Hub_Name,
+    dbo.VHubSupervisors.Supervisors,
+    ISNULL(TDL.DispatchQty, 0) AS DispatchQty,
+    ISNULL(TTRF.StoreTransferQty, 0) AS StoreTransferQty,
+    CASE WHEN TLC.LotNo IS NOT NULL THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS IsLotClosed,
+    dbo.VendIssued.BillingDays,
+    dbo.VendIssdDetail.Rate,
+    TLotDispatch.DispatchListNo,
+    TTRFLD.TTRFD_EntryID,
+    TRunLot.Lot_Current_Process,
+    TTotalRcvd.Total_Rcvd_Qty,
+    TTRFLD.Shelf_RefID,
+    TTRFLD.StoreName,
+    TTRFLD.RackNo,
+    TTRFLD.ShelfNo
+FROM dbo.VendReceived
+INNER JOIN dbo.vendRcvdDetail ON dbo.VendReceived.EntryID = dbo.vendRcvdDetail.RefID
+INNER JOIN dbo.Makers ON dbo.VendReceived.VendID = dbo.Makers.VendID
+INNER JOIN dbo.Processes ON dbo.VendReceived.ProcessID = dbo.Processes.ProcessID
+INNER JOIN dbo.Items ON dbo.vendRcvdDetail.ItemCode = dbo.Items.ItemID
+LEFT OUTER JOIN dbo.Employees ON dbo.VendReceived.EmpID = dbo.Employees.empid
+LEFT OUTER JOIN dbo.Lots_List ON dbo.vendRcvdDetail.LotNo = dbo.Lots_List.LotNo
+LEFT OUTER JOIN dbo.FCustomerOrders ON dbo.vendRcvdDetail.OrderNo = dbo.FCustomerOrders.OrderNo
+LEFT OUTER JOIN dbo.VItems_Complaints ON dbo.Items.ItemID = dbo.VItems_Complaints.ItemID
+LEFT OUTER JOIN dbo.MakerPostedBillsDetail_Receivings ON dbo.vendRcvdDetail.EntryID = dbo.MakerPostedBillsDetail_Receivings.VRD_RefID
+LEFT OUTER JOIN dbo.MakerPostedBills ON dbo.MakerPostedBillsDetail_Receivings.MPB_RefID = dbo.MakerPostedBills.EntryID
+LEFT OUTER JOIN dbo.VendIssdDetail ON dbo.vendRcvdDetail.Issue_RefID = dbo.VendIssdDetail.EntryID
+LEFT OUTER JOIN dbo.VendIssued ON dbo.VendIssdDetail.RefID = dbo.VendIssued.EntryID
+LEFT OUTER JOIN dbo.ItemGroups ON dbo.Items.GroupID = dbo.ItemGroups.ID
+LEFT OUTER JOIN dbo.ItemProcesses
+    ON dbo.Processes.ProcessID = dbo.ItemProcesses.ProcessID
+   AND dbo.vendRcvdDetail.ItemCode = dbo.ItemProcesses.ItemID
+   AND dbo.VendReceived.ProcessID = dbo.ItemProcesses.ProcessID
+LEFT OUTER JOIN dbo.Lots_Closed AS TLC ON dbo.vendRcvdDetail.LotNo = TLC.LotNo
+LEFT OUTER JOIN dbo.ItemProcessGroups ON dbo.vendRcvdDetail.ItemCode = dbo.ItemProcessGroups.ItemID
+LEFT OUTER JOIN dbo.ProcessGroupsProcesses
+    ON dbo.ItemProcessGroups.PG_RefID = dbo.ProcessGroupsProcesses.Group_RefID
+   AND dbo.VendReceived.ProcessID = dbo.ProcessGroupsProcesses.Process_RefID
+LEFT OUTER JOIN dbo.VHubSupervisors
+    ON dbo.ProcessGroupsProcesses.Group_RefID = dbo.VHubSupervisors.GroupID
+   AND dbo.ProcessGroupsProcesses.Hub_Name = dbo.VHubSupervisors.Hub_Name
+OUTER APPLY (
+    SELECT ISNULL(STUFF((
+        SELECT ', ' + E.Name
+        FROM dbo.VendReceived_Employees AS VRE
+        INNER JOIN dbo.Employees AS E ON VRE.EmpID = E.empid
+        WHERE VRE.VR_RefID = dbo.VendReceived.EntryID
+        FOR XML PATH(''), TYPE
+    ).value('.', 'NVARCHAR(MAX)'), 1, 2, ''), '') AS Empoloyees
+) AS TEmp
+OUTER APPLY (
+    SELECT foi.CompItemCode, SUM(foi.Qty) AS OrderQty
+    FROM dbo.VFOrderItems AS foi
+    WHERE foi.OrderNo = dbo.vendRcvdDetail.OrderNo
+      AND foi.CompItemCode = dbo.vendRcvdDetail.ItemCode
+    GROUP BY foi.CompItemCode
+) AS FOrderItems
+OUTER APPLY (
+    SELECT TOP (1) ltd.VRD_From_RefID
+    FROM dbo.LotTransferDetails AS ltd
+    WHERE ltd.Type = 1
+      AND ltd.VRD_From_RefID = dbo.vendRcvdDetail.EntryID
+) AS T1
+OUTER APPLY (
+    SELECT dld.VRD_RefID, SUM(dld.Qty) AS DispatchQty
+    FROM dbo.DispatchListDetail_VRD AS dld
+    WHERE dld.VRD_RefID = dbo.vendRcvdDetail.EntryID
+    GROUP BY dld.VRD_RefID
+) AS TDL
+OUTER APPLY (
+    SELECT MAX(dl.DispatchListNo) AS DispatchListNo
+    FROM dbo.vendRcvdDetail AS vrd2
+    INNER JOIN dbo.DispatchListDetail_VRD AS dld2 ON vrd2.EntryID = dld2.VRD_RefID
+    INNER JOIN dbo.DispatchListDetail_Inners AS dldi ON dld2.DLDC_RefID = dldi.EntryID
+    INNER JOIN dbo.DispatchListDetails_Adv AS dlda ON dldi.RefID = dlda.EntryID
+    INNER JOIN dbo.DispatchList AS dl ON dlda.RefID = dl.EntryID
+    WHERE vrd2.LotNo = dbo.vendRcvdDetail.LotNo
+) AS TLotDispatch
+OUTER APPLY (
+    SELECT
+        MAX(trf.EntryID) AS TTRFD_EntryID,
+        MAX(pl.Shelf_RefID) AS Shelf_RefID,
+        MAX(pl.StoreName) AS StoreName,
+        MAX(pl.ShelfNo) AS ShelfNo,
+        MAX(pl.RackNo) AS RackNo
+    FROM dbo.vendRcvdDetail AS vrd3
+    INNER JOIN dbo.TransferredToReadyFinishLotsDetail AS trf ON vrd3.EntryID = trf.VRD_RefID
+    INNER JOIN dbo.TransferredToReadyFinishLots AS trfh ON trf.RefID = trfh.EntryID
+    LEFT OUTER JOIN dbo.VRcvItemsSimpleDetail_Placement AS pl ON trfh.EntryID = pl.TTRFLD_RefID
+    WHERE vrd3.LotNo = dbo.vendRcvdDetail.LotNo
+) AS TTRFLD
+OUTER APPLY (
+    SELECT SUM(trf2.Qty) AS StoreTransferQty
+    FROM dbo.TransferredToReadyFinishLotsDetail AS trf2
+    WHERE trf2.VRD_RefID = dbo.vendRcvdDetail.EntryID
+) AS TTRF
+OUTER APPLY (
+    SELECT SUM(vrd4.RcvdQty) AS Total_Rcvd_Qty
+    FROM dbo.vendRcvdDetail AS vrd4
+    WHERE dbo.vendRcvdDetail.Issue_RefID <> 0
+      AND vrd4.Issue_RefID = dbo.vendRcvdDetail.Issue_RefID
+) AS TTotalRcvd
+OUTER APPLY (
+    SELECT TOP (1) rl.Description AS Lot_Current_Process
+    FROM dbo.VRunningLots_Simple_Main AS rl
+    WHERE TLC.LotNo IS NULL
+      AND dbo.vendRcvdDetail.LotNo <> '0'
+      AND rl.LotNo = dbo.vendRcvdDetail.LotNo
+    ORDER BY rl.SNO DESC
+) AS TRunLot
 GO
+
+-- [MISSING] View [dbo].[VVisitors]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VVisitors]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VVisitors];
-END
-GO
-
-CREATE   VIEW [dbo].[VVisitors]
+CREATE OR ALTER VIEW [dbo].[VVisitors]
 AS
 SELECT
     v.EntryID,
@@ -5436,25 +5401,16 @@ LEFT JOIN dbo.Employees e ON e.empid COLLATE DATABASE_DEFAULT = v.EmpID COLLATE 
 LEFT JOIN dbo.Departments d ON d.deptid COLLATE DATABASE_DEFAULT = e.deptid COLLATE DATABASE_DEFAULT
 LEFT JOIN dbo.Venders vv ON vv.VendID = v.VendID
 LEFT JOIN dbo.Accounts vac ON vv.AccNo = vac.AccNo;
-
 GO
+
+-- [MISSING] View [dbo].[vw_WorkflowApprovalHistory]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[vw_WorkflowApprovalHistory]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[vw_WorkflowApprovalHistory];
-END
-GO
-
 -- ====================================================================================================
 -- SCRIPT: Consolidated Workflow Approval History View
 -- ====================================================================================================
-CREATE   VIEW [dbo].[vw_WorkflowApprovalHistory]
+CREATE OR ALTER VIEW [dbo].[vw_WorkflowApprovalHistory]
 AS
 SELECT 
     'ProductionDeletionRequests' AS SourceTable,
@@ -5544,382 +5500,16 @@ INNER JOIN [dbo].[WorkflowConfigurations] wc WITH (NOLOCK) ON wc.[WorkflowCode] 
     END
 )
 WHERE t.[SourceEntityType] NOT IN ('DeleteLotAuthorization', 'DeleteProductionIssuance', 'SkipProcess');
-
 GO
+
+-- =============================================================================
+-- SECTION 6: STORED PROCEDURES (MISSING & MODIFIED)
+-- =============================================================================
+-- [MISSING] Stored Procedure [dbo].[EmpGatePassSheet_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[F_CustomInvoice_HSCodes]') AND type IN (N'FN', N'IF', N'TF'))
-BEGIN
-    DROP FUNCTION [dbo].[F_CustomInvoice_HSCodes];
-END
-GO
-
-CREATE   FUNCTION [dbo].[F_CustomInvoice_HSCodes] (@CustomInvoice as Varchar(50))  
-RETURNS Varchar(1000) AS
-
-Begin
-Declare @HSCodes As Varchar(1000)
-Set @HSCodes=''
-Declare @Temp As Varchar(255)
-Declare Abc Cursor For Select Distinct HSCode From VrptCustomInvoiceDetail Where CustomInvoice=@CustomInvoice
-Open Abc
-
-Fetch Next From Abc Into @Temp
-While @@Fetch_Status=0
-	Begin
-		Set @HSCodes=@HSCodes + ',' + @Temp
-		Fetch Next From Abc Into @Temp
-	End
-	IF LEN(@HSCodes)>0 
-		Set @HSCodes = Right(@HSCodes,Len(@HSCodes)-1)
-Close Abc
-Deallocate Abc
-
-Return @HSCodes
-
-End
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VGatePass_Return]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VGatePass_Return];
-END
-GO
-
-CREATE   VIEW [dbo].[VGatePass_Return]
-AS
-SELECT        dbo.GatePass_Return.EntryID, dbo.GatePass_Return.GatePassNo, dbo.GatePass_Return.DT, dbo.GatePass_Return.PersonName, dbo.GatePass_Return.VehicleNo, 
-              dbo.GatePass_Return.Description, dbo.GatePass_Return.UserName, dbo.GatePass_Return.MachineName, dbo.GatePass_Return.DTEntry, 
-              CAST(CONVERT(VARCHAR(50), dbo.GatePass_Return.DT, 6) AS DATETIME) AS OnlyDT, dbo.GatePass_Return.SenderName, dbo.GatePass_Return.Returnable, 
-              dbo.GatePass_Return.IssdTo, dbo.GatePass_Return.GatePassType, dbo.GatePass_Return.ReturnDT, T1.TotalQty, T1.TotalQtyRcvd, 
-              dbo.GatePass_Return.DeptID_From, dbo.GatePass_Return.DeptID_To, dbo.Departments.name AS DeptName_From, 
-              CASE WHEN DeptID_To = '0' THEN 'Outdoor Issuance' ELSE Departments_1.name END AS DeptName_To, dbo.GatePass_Return.VendID, 
-              dbo.VVendersAndMakers.AccTitle AS Name, 
-              dbo.GatePass_Return.ApprovedBy_Name, dbo.GatePass_Return.ApprovedBy_Designation,
-              dbo.GatePass_Return.VM_AccNo
-FROM          dbo.Departments RIGHT OUTER JOIN
-              dbo.GatePass_Return LEFT OUTER JOIN
-              dbo.VVendersAndMakers ON dbo.GatePass_Return.VM_AccNo = dbo.VVendersAndMakers.AccNo LEFT OUTER JOIN
-              dbo.Departments AS Departments_1 ON dbo.GatePass_Return.DeptID_To = Departments_1.deptid ON 
-              dbo.Departments.deptid = dbo.GatePass_Return.DeptID_From LEFT OUTER JOIN
-              (SELECT MEGO_RefID, SUM(Qty) AS TotalQty, SUM(TotalQtyRcvd) AS TotalQtyRcvd
-               FROM dbo.VGatePass_Return_Details
-               GROUP BY MEGO_RefID) AS T1 ON dbo.GatePass_Return.EntryID = T1.MEGO_RefID;
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VRunningLots_Simple_Main]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VRunningLots_Simple_Main];
-END
-GO
-
-
-
-
-
-CREATE   VIEW [dbo].[VRunningLots_Simple_Main]
-AS
-SELECT        TOP (100) PERCENT T1.ItemCode, T1.LotNo, T1.OrderNo, T1.Description, T1.Qty, T1.ProcessID, T1.VendID, T1.ReWorkLot, dbo.VLotWithR2InDate.DT AS R2InDT, dbo.VItemPolishingProcessSNo.PolishingItemSNo, 
-                         dbo.ItemProcesses.SNO, T1.DT, T1.LotType,T1.VRD_EntryID,T1.Lot_Available_On_ProcessID
-                         ,T1.IssEmpID
-FROM            (SELECT        ItemCode, LotNo, OrderNo, Description, IssQty - RcvdQty AS Qty, ProcessID, VendID, ReWorkLot, DT, 0 AS LotType,0 AS VRD_EntryID,RcvProcessID AS Lot_Available_On_ProcessID
-                                ,dbo.VVendIssdDetail_ForRunningLots.IssEmpID
-                          FROM            dbo.VVendIssdDetail_ForRunningLots
-                          WHERE        (LotNo <> '0') AND (IssQty - RcvdQty > 0) AND (EntryID NOT IN
-                                                        (SELECT        Issue_RefID
-                                                          FROM            dbo.VendRcvdDetail))
-                          UNION
-                          SELECT        ItemCode, LotNo, OrderNo, Description, RcvdQty - IssQty - ISNULL(Wastage, 0) - ISNULL(ReWorkQty, 0) AS Qty, ProcessID, VendID, ReWorkLot, DT, 1 AS LotType,dbo.VVendRcvdDetail_Simple.EntryID AS VRD_EntryID,NextProcessID  AS Lot_Available_On_ProcessID
-                                ,'' AS IssEmpID
-                          FROM            dbo.VVendRcvdDetail_Simple
-                          WHERE        (LotNo <> '0') AND (RcvdQty - IssQty - ISNULL(Wastage, 0) - ISNULL(ReWorkQty, 0) > 0) AND (EntryID NOT IN
-                                                       (SELECT        Rcvd_RefID
-                                                         FROM            dbo.VendIssdDetail)) AND (ISNULL(Opening_RefID, 0) = 0)) AS T1 LEFT OUTER JOIN
-                         dbo.VLotWithR2InDate ON T1.LotNo = dbo.VLotWithR2InDate.LotNo LEFT OUTER JOIN
-                         dbo.VItemPolishingProcessSNo ON T1.ItemCode = dbo.VItemPolishingProcessSNo.ItemCode LEFT OUTER JOIN
-                         dbo.ItemProcesses ON T1.ItemCode = dbo.ItemProcesses.ItemID AND dbo.ItemProcesses.ProcessID = T1.ProcessID
-WHERE        (T1.LotNo NOT IN
-                             (SELECT        LotNo
-                               FROM            dbo.Lots_Closed))
-ORDER BY T1.ProcessID
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VRunningLots_Simple_WPP]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VRunningLots_Simple_WPP];
-END
-GO
-
-CREATE   VIEW [dbo].[VRunningLots_Simple_WPP]
-AS
-SELECT        dbo.VRunningLots_Simple_Main.ItemCode, dbo.VRunningLots_Simple_Main.LotNo, dbo.VRunningLots_Simple_Main.OrderNo, dbo.VRunningLots_Simple_Main.Description
-						,dbo.VRunningLots_Simple_Main.Qty,dbo.VRunningLots_Simple_Main.ProcessID, dbo.VRunningLots_Simple_Main.VendID, dbo.VRunningLots_Simple_Main.ReWorkLot
-						,dbo.VRunningLots_Simple_Main.R2InDT, dbo.VRunningLots_Simple_Main.PolishingItemSNo,dbo.VRunningLots_Simple_Main.SNO, dbo.VRunningLots_Simple_Main.DT
-						,T1.MaxSno, dbo.VRunningLots_Simple_Main.LotType,dbo.VRunningLots_Simple_Main.VRD_EntryID
-						,dbo.VRunningLots_Simple_Main.Lot_Available_On_ProcessID
-FROM            dbo.VRunningLots_Simple_Main LEFT OUTER JOIN
-                             (SELECT        LotNo, MAX(SNO) AS MaxSno
-                               FROM            dbo.VRunningLots_Simple_Main AS VRunningLots_Simple_Main_1
-                               GROUP BY LotNo) AS T1 ON dbo.VRunningLots_Simple_Main.LotNo = T1.LotNo AND dbo.VRunningLots_Simple_Main.SNO = T1.MaxSno
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VRunningLots_Simple]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VRunningLots_Simple];
-END
-GO
-
-
-
-CREATE   VIEW [dbo].[VRunningLots_Simple]
-AS
-SELECT        dbo.VRunningLots_Simple_Main.ItemCode, dbo.VRunningLots_Simple_Main.LotNo, dbo.VRunningLots_Simple_Main.OrderNo, dbo.VRunningLots_Simple_Main.Description, dbo.VRunningLots_Simple_Main.Qty, 
-                         dbo.VRunningLots_Simple_Main.ProcessID, dbo.VRunningLots_Simple_Main.VendID, dbo.VRunningLots_Simple_Main.ReWorkLot, dbo.VRunningLots_Simple_Main.R2InDT, dbo.VRunningLots_Simple_Main.PolishingItemSNo, 
-                         dbo.VRunningLots_Simple_Main.SNO, dbo.VRunningLots_Simple_Main.DT, T1.LotNo AS Expr1, T1.MaxSno, dbo.VRunningLots_Simple_Main.LotType,dbo.VRunningLots_Simple_Main.VRD_EntryID
-                         ,dbo.VRunningLots_Simple_Main.IssEmpID
-FROM            dbo.VRunningLots_Simple_Main LEFT OUTER JOIN
-                             (SELECT        LotNo, MAX(SNO) AS MaxSno
-                               FROM            dbo.VRunningLots_Simple_Main AS VRunningLots_Simple_Main_1
-                               GROUP BY LotNo) AS T1 ON dbo.VRunningLots_Simple_Main.LotNo = T1.LotNo AND dbo.VRunningLots_Simple_Main.SNO = T1.MaxSno
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VRunningLots_StockOrder]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VRunningLots_StockOrder];
-END
-GO
-
-CREATE   VIEW dbo.VRunningLots_StockOrder
-AS
-SELECT     OrderNo, ItemCode, RunningQty
-FROM        dbo.VRunningLots_Summary
-WHERE     (OrderNo IN ('Stock-Order', 'Stock-OrderIss'))
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER OFF;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VVendReceivingList]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VVendReceivingList];
-END
-GO
-
-
-
-CREATE   VIEW [dbo].[VVendReceivingList]
-AS
-SELECT     dbo.VendReceived.EntryID, dbo.VendReceived.VendID, dbo.VendReceived.DT, dbo.VendReceived.UserID, dbo.VendReceived.ProcessID, dbo.vendRcvdDetail.RecieptID, dbo.vendRcvdDetail.ItemCode, dbo.vendRcvdDetail.RcvdQty, dbo.vendRcvdDetail.Wastage, 
-                  dbo.vendRcvdDetail.LostQty, dbo.Makers.VenderName, dbo.Makers.VendID1, CAST(CONVERT(Varchar(10), dbo.VendReceived.DT, 1) AS DATETIME) AS OnlyDT, dbo.vendRcvdDetail.ReqAuth, dbo.VendReceived.Issuance_RefID, dbo.Processes.Description, 
-                  dbo.ItemProcesses.Scanning, dbo.vendRcvdDetail.LotNo, dbo.vendRcvdDetail.NextProcessID, dbo.vendRcvdDetail.IssQty, dbo.vendRcvdDetail.EntryID AS VRD_EntryID, dbo.vendRcvdDetail.Opening_RefID, dbo.Items.CatID, dbo.vendRcvdDetail.OrderNo, 
-                  dbo.VendIssued.MasterPONo, dbo.vendRcvdDetail.ReWorkLot, FOrderItems.CompItemCode, dbo.vendRcvdDetail.ReWorkQty, dbo.FCustomerOrders.CustCode, dbo.Items.ItemName, dbo.Items.ItemSize, dbo.Items.SizeUnit, dbo.Items.Type, dbo.Items.GroupID, 
-                  dbo.ItemGroups.Description AS ItemGroup, dbo.VendReceived.EmpID, T1.VRD_From_RefID, dbo.VendIssued.DT AS IssDT, dbo.VendIssdDetail.IssQty AS Issuance_IssQty, dbo.VendIssdDetail.RcvdQty AS Issuance_RcvdQty, 
-                  dbo.VendReceived_Employees_F(dbo.VendReceived.EntryID) AS Empoloyees, TDL.VRD_RefID, dbo.VendIssdDetail.ReturnDT, dbo.MakerPostedBillsDetail_Receivings.EntryID AS MPB_D_EntryID, dbo.MakerPostedBills.BillNo, dbo.FCustomerOrders.InternalRefNo, 
-                  FOrderItems.OrderQty, dbo.VendIssued.Closed, dbo.VItems_Complaints.ItemID AS ComplaintItemID, dbo.Lots_List.Batch_No, dbo.Lots_List.Mill_Certificate_No, dbo.Items.TipSize, dbo.VendReceived.EntryDT, dbo.Employees.Phone1, 
-                VHubSupervisors.Hub_Name,VHubSupervisors.Supervisors,
-                ISNULL(TDL.DispatchQty, 0) AS DispatchQty,
-                ISNULL(TTRF.StoreTransferQty, 0) AS StoreTransferQty,
-                CASE WHEN TLC.ClosedLotNo IS NOT NULL THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS IsLotClosed
-                ,dbo.VendIssued.BillingDays, dbo.VendIssdDetail.Rate, TLotDispatch.DispatchListNo, 
-                 TTRFLD.TTRFD_EntryID
-		         ,VRunningLots_Simple.Description AS Lot_Current_Process
-		         ,TTotalRcvd.Total_Rcvd_Qty
-		         ,TTRFLD.Shelf_RefID,TTRFLD.StoreName,TTRFLD.RackNo,TTRFLD.ShelfNo
-FROM        dbo.Employees RIGHT OUTER JOIN
-                  dbo.VendReceived INNER JOIN
-                  dbo.vendRcvdDetail ON dbo.VendReceived.EntryID = dbo.vendRcvdDetail.RefID INNER JOIN
-                  dbo.Makers ON dbo.VendReceived.VendID = dbo.Makers.VendID INNER JOIN
-                  dbo.Processes ON dbo.VendReceived.ProcessID = dbo.Processes.ProcessID INNER JOIN
-                  dbo.Items ON dbo.vendRcvdDetail.ItemCode = dbo.Items.ItemID LEFT OUTER JOIN
-                  dbo.Lots_List ON dbo.vendRcvdDetail.LotNo = dbo.Lots_List.LotNo LEFT OUTER JOIN
-                  dbo.FCustomerOrders ON dbo.vendRcvdDetail.OrderNo = dbo.FCustomerOrders.OrderNo LEFT OUTER JOIN
-                  dbo.VItems_Complaints ON dbo.Items.ItemID = dbo.VItems_Complaints.ItemID LEFT OUTER JOIN
-                  dbo.MakerPostedBillsDetail_Receivings INNER JOIN
-                  dbo.MakerPostedBills ON dbo.MakerPostedBillsDetail_Receivings.MPB_RefID = dbo.MakerPostedBills.EntryID ON dbo.vendRcvdDetail.EntryID = dbo.MakerPostedBillsDetail_Receivings.VRD_RefID LEFT OUTER JOIN
-                  dbo.VendIssued INNER JOIN
-                  dbo.VendIssdDetail ON dbo.VendIssued.EntryID = dbo.VendIssdDetail.RefID ON dbo.vendRcvdDetail.Issue_RefID = dbo.VendIssdDetail.EntryID LEFT OUTER JOIN
-                  dbo.ItemGroups ON dbo.Items.GroupID = dbo.ItemGroups.ID ON dbo.Employees.empid = dbo.VendReceived.EmpID LEFT OUTER JOIN
-                  dbo.VFOrderItems_Grouped AS FOrderItems ON dbo.vendRcvdDetail.OrderNo = FOrderItems.OrderNo AND dbo.vendRcvdDetail.ItemCode = FOrderItems.CompItemCode LEFT OUTER JOIN
-                  dbo.ItemProcesses ON dbo.Processes.ProcessID = dbo.ItemProcesses.ProcessID AND dbo.vendRcvdDetail.ItemCode = dbo.ItemProcesses.ItemID AND dbo.VendReceived.ProcessID = dbo.ItemProcesses.ProcessID LEFT OUTER JOIN
-                      (SELECT     VRD_From_RefID
-                       FROM        dbo.LotTransferDetails
-                       WHERE     (Type = 1)
-                       GROUP BY VRD_From_RefID) AS T1 ON dbo.vendRcvdDetail.EntryID = T1.VRD_From_RefID LEFT OUTER JOIN
-                      (SELECT     VRD_RefID, SUM(Qty) AS DispatchQty
-                       FROM        dbo.DispatchListDetail_VRD
-                       GROUP BY VRD_RefID) AS TDL ON dbo.vendRcvdDetail.EntryID = TDL.VRD_RefID 
-                       LEFT OUTER JOIN
-                       (SELECT LotNo, MAX(DispatchListNo) AS DispatchListNo
-                            FROM  dbo.VDispatchListDetail_Adv_Lot
-                            GROUP BY LotNo) AS TLotDispatch ON dbo.vendRcvdDetail.LotNo = TLotDispatch.LotNo
-                       LEFT OUTER JOIN
-                       (SELECT LotNo, MAX(EntryID) AS TTRFD_EntryID,MAX(Shelf_RefID) AS Shelf_RefID,MAX(StoreName) AS StoreName,MAX(ShelfNo) AS ShelfNo,MAX(RackNo) AS RackNo
-                        FROM  dbo.VTransferredToReadyFinishLotsDetail
-                        GROUP BY LotNo) AS TTRFLD ON dbo.vendRcvdDetail.LotNo = TTRFLD.LotNo
-                       LEFT OUTER JOIN
-                      (SELECT     VRD_RefID, SUM(Qty) AS StoreTransferQty
-                       FROM        dbo.TransferredToReadyFinishLotsDetail
-                       GROUP BY VRD_RefID) AS TTRF ON dbo.vendRcvdDetail.EntryID = TTRF.VRD_RefID LEFT OUTER JOIN
-                      (SELECT     LotNo AS ClosedLotNo
-                       FROM        dbo.Lots_Closed
-                       GROUP BY LotNo) AS TLC ON dbo.vendRcvdDetail.LotNo = TLC.ClosedLotNo
-                LEFT OUTER JOIN dbo.ItemProcessGroups ON dbo.vendRcvdDetail.ItemCode = dbo.ItemProcessGroups.ItemID 
-                LEFT OUTER JOIN dbo.ProcessGroupsProcesses ON dbo.ItemProcessGroups.PG_RefID = dbo.ProcessGroupsProcesses.Group_RefID 
-                                                          AND dbo.VendReceived.ProcessID = dbo.ProcessGroupsProcesses.Process_RefID 
-                LEFT OUTER JOIN dbo.VHubSupervisors ON dbo.ProcessGroupsProcesses.Group_RefID = dbo.VHubSupervisors.GroupID 
-                                                  AND dbo.ProcessGroupsProcesses.Hub_Name = dbo.VHubSupervisors.Hub_Name
-                LEFT JOIN VRunningLots_Simple ON dbo.vendRcvdDetail.LotNo=VRunningLots_Simple.LotNo
-			    LEFT JOIN (SELECT VendRcvdDetail.Issue_RefID,SUM(VendRcvdDetail.RcvdQty) AS Total_Rcvd_Qty FROM VendRcvdDetail WHERE VendRcvdDetail.Issue_RefID<>0 GROUP BY VendRcvdDetail.Issue_RefID) TTotalRcvd ON VendRcvdDetail.Issue_RefID=TTotalRcvd.Issue_RefID
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER OFF;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VRunningLots_POI]') AND type IN (N'V'))
-BEGIN
-    DROP VIEW [dbo].[VRunningLots_POI];
-END
-GO
-
-CREATE   VIEW [dbo].[VRunningLots_POI]
-AS
-SELECT        TUnion.StartDT, TUnion.LotNo, TUnion.ItemCode, TUnion.Qty, TUnion.Description, TUnion.LastProcessDays, TUnion.OrderNo, TUnion.Remarks, TUnion.DT, TUnion.ProcessID, TUnion.ReWorkLot, 
-                         VItems_1.GroupID, FCustomerOrders_1.CustCode, FCustomerOrders_1.Country, TRunning.TLRunning, TRunningOrder.TLRunning_Order, TSF.R1, TSF.R2, TPack.PackStock, VItems_1.ItemName, 
-                         VUnshippedOrderItemList_1.OrderNo AS UnShipped_OrderNo, TUnion.EntryType, TUnion.POIRemarks, TUnion.OpenPOQty, TUnion.VendID, TUnion.R1 AS RunningLots_R1, TLOrder.TLUnShippedQty, 
-                         TLot_Wastage.Lot_Wastage_Qty, VUnshippedOrderItemList_1.Price, VUnshippedOrderItemList_1.PriceForCost, FOrderItems.Price AS FOI_Price, dbo.ForeignCustomers.Curr, TTray.TrayNo, 
-                         TUnion.MasterPONo, FOrderItems.DeliveryDT AS ItemDeliveryDT
-						 ,ProcessGroupsProcesses.Hub_Name,TUnion.TrayNo AS Lot_TrayNo
-						 ,TDispatch.Qty AS DispatchQty
-                         ,FOrderItems.OrderQty
-FROM            dbo.ForeignCustomers INNER JOIN
-                         dbo.FCustomerOrders AS FCustomerOrders_1 ON dbo.ForeignCustomers.CustCode = FCustomerOrders_1.CustCode AND dbo.ForeignCustomers.Country = FCustomerOrders_1.Country RIGHT OUTER JOIN
-                             (SELECT        ISNULL(T1.StartDT, T2.StartDT) AS StartDT, RL.LotNo, RL.ItemCode, RL.Qty, RL.Description, DATEDIFF(day, 
-                                                         RL.DT, GETDATE()) AS LastProcessDays, RL.OrderNo, '' AS Remarks, RL.DT, RL.ProcessID, 
-                                                         RL.ReWorkLot, 0 AS EntryType, dbo.POI_Remarks.Remarks AS POIRemarks, 0 AS OpenPOQty, RL.VendID, 
-                                                         CASE WHEN RL.SNo <= RL.PolishingItemSNo THEN 1 ELSE 0 END AS R1, dbo.VLotsWithMasterPONo.MasterPONo, RL.TrayNo
-                               FROM            (SELECT VRL.ItemCode, VRL.LotNo, VRL.OrderNo, VRL.Description, VRL.Qty, VRL.ProcessID, VRL.VendID, VRL.ReWorkLot, VRL.R2InDT, VRL.PolishingItemSNo, VRL.SNO, VRL.DT, VRL.MaxSno, QC.TrayNo
-                                                FROM dbo.VRunningLots_Simple VRL WITH (NOLOCK)
-                                                LEFT JOIN dbo.VendRcvdDetail_QC_Report QC WITH (NOLOCK) ON VRL.VRD_EntryID = QC.VRD_RefID) RL LEFT OUTER JOIN
-                                                         dbo.POI_Remarks ON RL.LotNo = dbo.POI_Remarks.LotNo LEFT OUTER JOIN
-                                                             (SELECT        dbo.vendRcvdDetail.LotNo, MIN(dbo.VendReceived.DT) AS StartDT
-                                                               FROM            dbo.VendReceived INNER JOIN
-                                                                                         dbo.vendRcvdDetail ON dbo.VendReceived.EntryID = dbo.vendRcvdDetail.RefID
-                                                               GROUP BY dbo.vendRcvdDetail.LotNo) AS T1 ON RL.LotNo = T1.LotNo INNER JOIN
-                                                         dbo.VItems ON RL.ItemCode = dbo.VItems.ItemID LEFT OUTER JOIN
-                                                         dbo.FCustomerOrders ON RL.OrderNo = dbo.FCustomerOrders.OrderNo LEFT OUTER JOIN
-                                                             (SELECT        dbo.VendIssdDetail.LotNo, MIN(dbo.VendIssued.DT) AS StartDT
-                                                               FROM            dbo.VendIssued INNER JOIN
-                                                                                         dbo.VendIssdDetail ON dbo.VendIssued.EntryID = dbo.VendIssdDetail.RefID
-                                                               GROUP BY dbo.VendIssdDetail.LotNo) AS T2 ON RL.LotNo = T2.LotNo LEFT OUTER JOIN
-                                                         dbo.VLotsWithMasterPONo ON RL.LotNo = dbo.VLotsWithMasterPONo.LotNo
-                               UNION ALL
-                               SELECT        dbo.VUnshippedOrderItemList.DT, '' AS LotNo, dbo.VUnshippedOrderItemList.CompItemCode, 
-                                                        dbo.VUnshippedOrderItemList.OrderQty - dbo.VUnshippedOrderItemList.ShippedQty - ISNULL(T1_1.RLQty, 0) AS Qty, '' AS Description, 0 AS LastProcessDays, 
-                                                        dbo.VUnshippedOrderItemList.OrderNo, dbo.VUnshippedOrderItemList.Remarks, dbo.VUnshippedOrderItemList.DT AS Expr1, 0 AS ProcessID, 0 AS ReWorkLot, 1 AS EntryType, 
-                                                        POI_Remarks_1.Remarks AS POIRemarks, TOpenPOs.OpenPOQty, 0 AS VendID, 0 AS R1, TOpenPOs.MasterPONo,'' AS TrayNo
-                               FROM            dbo.VUnshippedOrderItemList LEFT OUTER JOIN
-                                                        dbo.POI_Remarks AS POI_Remarks_1 ON dbo.VUnshippedOrderItemList.OrderNo = POI_Remarks_1.OrderNo AND 
-                                                        dbo.VUnshippedOrderItemList.CompItemCode = POI_Remarks_1.ItemCode LEFT OUTER JOIN
-                                                            (SELECT        OrderNo, ItemCode, SUM(Qty) AS OpenPOQty, MAX(MasterPONo) AS MasterPONo
-                                                              FROM            dbo.VItemOpenPOs
-                                                              GROUP BY OrderNo, ItemCode) AS TOpenPOs ON dbo.VUnshippedOrderItemList.OrderNo = TOpenPOs.OrderNo AND 
-                                                        dbo.VUnshippedOrderItemList.CompItemCode = TOpenPOs.ItemCode LEFT OUTER JOIN
-                                                            (SELECT        OrderNo, ItemCode, SUM(Qty) AS RLQty
-                                                              FROM            (SELECT VRL.ItemCode, VRL.LotNo, VRL.OrderNo, VRL.Qty FROM dbo.VRunningLots_Simple VRL WITH (NOLOCK)) AS VRunningLots_Simple_3
-                                                              GROUP BY OrderNo, ItemCode) AS T1_1 ON dbo.VUnshippedOrderItemList.OrderNo = T1_1.OrderNo AND dbo.VUnshippedOrderItemList.CompItemCode = T1_1.ItemCode) AS TUnion INNER JOIN
-                         dbo.VItems AS VItems_1 ON TUnion.ItemCode = VItems_1.ItemID INNER JOIN
-                         (SELECT OrderNo,CompItemCode,MAX(Price) AS Price,MAX(DeliveryDT) AS DeliveryDT,SUM(FOrderItems.Qty) AS OrderQty FROM FOrderItems GROUP BY OrderNo,CompItemCode) FOrderItems  ON TUnion.ItemCode = FOrderItems.CompItemCode AND TUnion.OrderNo = FOrderItems.OrderNo ON FCustomerOrders_1.OrderNo = TUnion.OrderNo LEFT OUTER JOIN
-                             (SELECT        OrderNo, ItemCode, SUM(Qty) AS TLRunning
-                               FROM            (SELECT VRL.ItemCode, VRL.LotNo, VRL.OrderNo, VRL.Qty FROM dbo.VRunningLots_Simple VRL WITH (NOLOCK)) AS VRunningLots_Simple_2
-                               GROUP BY OrderNo, ItemCode) AS TRunning ON TUnion.OrderNo = TRunning.OrderNo AND TUnion.ItemCode = TRunning.ItemCode LEFT OUTER JOIN
-                             (SELECT        OrderNo, ItemCode, SUM(Qty) AS TLRunning_Order
-                               FROM            (SELECT VRL.ItemCode, VRL.LotNo, VRL.OrderNo, VRL.Qty FROM dbo.VRunningLots_Simple VRL WITH (NOLOCK)) AS VRunningLots_Simple_1
-                               GROUP BY OrderNo, ItemCode) AS TRunningOrder ON TUnion.OrderNo = TRunningOrder.OrderNo AND TUnion.ItemCode = TRunningOrder.ItemCode LEFT OUTER JOIN
-                             (SELECT        ItemID, SUM(CASE WHEN R1 = 1 THEN Qty - IssdQty ELSE 0 END) AS R1, SUM(CASE WHEN R1 = 0 THEN Qty - IssdQty ELSE 0 END) AS R2
-                               FROM            dbo.VStockOrderOpening
-                               WHERE        (Qty > IssdQty)
-                               GROUP BY ItemID) AS TSF ON TUnion.ItemCode = TSF.ItemID LEFT OUTER JOIN
-                             (SELECT        ItemID, SUM(NetQty) AS PackStock
-                               FROM            dbo.VItemsWithShelfWiseStock
-                               GROUP BY ItemID) AS TPack ON TUnion.ItemCode = TPack.ItemID LEFT OUTER JOIN
-                         dbo.VUnshippedOrderItemList AS VUnshippedOrderItemList_1 ON TUnion.ItemCode = VUnshippedOrderItemList_1.CompItemCode AND TUnion.OrderNo = VUnshippedOrderItemList_1.OrderNo LEFT OUTER JOIN
-                             (SELECT        CompItemCode, SUM(OrderQty - ShippedQty) AS TLUnShippedQty
-                               FROM            dbo.VUnshippedOrderItemList AS VUnshippedOrderItemList_2
-                               GROUP BY CompItemCode) AS TLOrder ON VItems_1.ItemID = TLOrder.CompItemCode LEFT OUTER JOIN
-                             (SELECT        LotNo, SUM(Wastage) AS Lot_Wastage_Qty
-                               FROM            dbo.vendRcvdDetail AS vendRcvdDetail_1
-                               GROUP BY LotNo) AS TLot_Wastage ON TUnion.LotNo = TLot_Wastage.LotNo LEFT OUTER JOIN
-                             (SELECT        vendRcvdDetail_2.LotNo, dbo.VendRcvdDetail_QC_Report.TrayNo
-                               FROM            dbo.VendRcvdDetail_QC_Report INNER JOIN
-                                                         dbo.vendRcvdDetail AS vendRcvdDetail_2 ON vendRcvdDetail_2.EntryID = dbo.VendRcvdDetail_QC_Report.VRD_RefID) AS TTray ON TUnion.LotNo = TTray.LotNo
-				LEFT JOIN ItemProcessGroups ON TUnion.ItemCode=ItemProcessGroups.ItemID
-				LEFT JOIN ProcessGroupsProcesses ON ItemProcessGroups.PG_RefID=ProcessGroupsProcesses.Group_RefID AND TUnion.ProcessID=ProcessGroupsProcesses.Process_RefID
-				LEFT JOIN (SELECT OrderNo,ItemCode,SUM(InnerQty) AS Qty FROM VDispatchListDetail_Ex_Orderwise
-								GROUP BY OrderNo,ItemCode) TDispatch ON TUnion.OrderNo=TDispatch.OrderNo AND TUnion.ItemCode=TDispatch.ItemCode
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[EmpGatePassSheet_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[EmpGatePassSheet_SP];
-END
-GO
-
-CREATE   PROCEDURE EmpGatePassSheet_SP @DTFrom DateTime,@DTTo DateTime
+CREATE OR ALTER PROCEDURE EmpGatePassSheet_SP @DTFrom DateTime,@DTTo DateTime
 AS
 	
 BEGIN
@@ -5929,27 +5519,18 @@ BEGIN
 	 ON VEmp.EmpID=Tab2.EmpID
 	 ORDER BY VEmp.EmpID
 END
-
 GO
+
+-- [MISSING] Stored Procedure [dbo].[Financial_Budgeting_Report_Glance]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Financial_Budgeting_Report_Glance]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[Financial_Budgeting_Report_Glance];
-END
-GO
-
 -- =============================================
 -- Author:		<Author,,Name>
 -- Create date: <Create Date,,>
 -- Description:	<Description,,>
 -- =============================================
-CREATE   PROCEDURE [dbo].[Financial_Budgeting_Report_Glance] (@FinancialYear VARCHAR(50),@DTFrom AS DATETIME,@DTTo AS DATETIME)
+CREATE OR ALTER PROCEDURE [dbo].[Financial_Budgeting_Report_Glance] (@FinancialYear VARCHAR(50),@DTFrom AS DATETIME,@DTTo AS DATETIME)
 AS
 BEGIN
 	-- SET NOCOUNT ON added to prevent extra result sets from
@@ -6010,22 +5591,13 @@ SELECT AccNo,#Accounts.AccTitle,Proposed,Revised,dbo.GetTransactionValue(AccNo,@
 END
 
 DROP TABLE #Accounts
-
 GO
+
+-- [MISSING] Stored Procedure [dbo].[FinancialBudgeting_Expenses_Report_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[FinancialBudgeting_Expenses_Report_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[FinancialBudgeting_Expenses_Report_SP];
-END
-GO
-
-CREATE   PROCEDURE [dbo].[FinancialBudgeting_Expenses_Report_SP] 
+CREATE OR ALTER PROCEDURE [dbo].[FinancialBudgeting_Expenses_Report_SP] 
 	(@FinancialYear VARCHAR(50),@DTFrom AS DATETIME,@DTTo AS DATETIME,@QuarterNo AS INT,@Type AS VARCHAR(50)='0',@DateRangeWise AS BIT=0,@NoOfMonths INT=0) AS
 BEGIN
 	SET NOCOUNT ON;
@@ -6121,22 +5693,13 @@ BEGIN
 	AND (VAccounts.Type = @Type OR @Type = '0')
 	ORDER BY VAccounts.AccNo;
 END;
-
 GO
+
+-- [MISSING] Stored Procedure [dbo].[FinancialBudgeting_Expenses_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[FinancialBudgeting_Expenses_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[FinancialBudgeting_Expenses_SP];
-END
-GO
-
-CREATE   PROCEDURE [dbo].[FinancialBudgeting_Expenses_SP] (@FinancialYear VARCHAR(50),@DTFrom As DateTime,@DTTo As DateTime,@Type AS VARCHAR(50)='0') AS
+CREATE OR ALTER PROCEDURE [dbo].[FinancialBudgeting_Expenses_SP] (@FinancialYear VARCHAR(50),@DTFrom As DateTime,@DTTo As DateTime,@Type AS VARCHAR(50)='0') AS
 
 SET @DTFrom=Convert(varchar(8),@DTFrom,1);SET @DTTo=Convert(varchar(8),@DTTo,1)
 
@@ -6181,22 +5744,13 @@ SELECT EntryID,FinancialBudgeting_Expenses.FinancialYear,FinancialBudgeting_Expe
 	AND VAccounts.BudgetAccount=1
 	WHERE FinancialBudgeting_Expenses.FinancialYear=@FinancialYear
 	AND (VACcounts.Type=@Type OR @Type='0')
-
 GO
+
+-- [MISSING] Stored Procedure [dbo].[FinancialBudgeting_Monthwise_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[FinancialBudgeting_Monthwise_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[FinancialBudgeting_Monthwise_SP];
-END
-GO
-
-CREATE   PROCEDURE [dbo].[FinancialBudgeting_Monthwise_SP] (@FinancialYear VARCHAR(50),@DTFrom As DateTime,@DTTo As DateTime,@Type VARCHAR(50)='0') AS
+CREATE OR ALTER PROCEDURE [dbo].[FinancialBudgeting_Monthwise_SP] (@FinancialYear VARCHAR(50),@DTFrom As DateTime,@DTTo As DateTime,@Type VARCHAR(50)='0') AS
 
 SET @DTFrom=Convert(varchar(8),@DTFrom,1);SET @DTTo=Convert(varchar(8),@DTTo,1)
 
@@ -6242,22 +5796,13 @@ SELECT EntryID,FinancialYear,FinancialBudgeting.AccNo,VAccounts.AccTitle,Month_J
 	AND VAccounts.BudgetAccount=1
 	WHERE FinancialYear=@FinancialYear
 	AND (VAccounts.Type=@Type OR @Type='0')
-
 GO
+
+-- [MISSING] Stored Procedure [dbo].[FinancialBudgeting_Report_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[FinancialBudgeting_Report_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[FinancialBudgeting_Report_SP];
-END
-GO
-
-CREATE   PROCEDURE [dbo].[FinancialBudgeting_Report_SP]
+CREATE OR ALTER PROCEDURE [dbo].[FinancialBudgeting_Report_SP]
 	(@FinancialYear VARCHAR(50),@DTFrom AS DATETIME,@DTTo AS DATETIME,
 	@QuarterNo AS INT=0,@Type AS VARCHAR(50)='0',@DateRangeWise AS BIT=0,
 	@Proposed INT=0,@Revised INT=0) AS
@@ -6389,21 +5934,13 @@ BEGIN
 
 	DROP TABLE #AccNos;
 END;
-
 GO
+
+-- [MISSING] Stored Procedure [dbo].[InsertChequeDetails_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[InsertChequeDetails_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[InsertChequeDetails_SP];
-END
-GO
-CREATE   PROCEDURE [dbo].[InsertChequeDetails_SP]
+CREATE OR ALTER PROCEDURE [dbo].[InsertChequeDetails_SP]
     @SNo [bigint] ,
 	@CDate [smalldatetime] NULL,
 	@AccNo [nvarchar](255) NULL,
@@ -6473,23 +6010,13 @@ BEGIN
 	--UPDATE ChqList SET Issued=1 WHERE ChqBookNo=@ChqBookNo AND ChqNo=@chequeno
 
 END
-
-
 GO
+
+-- [MISSING] Stored Procedure [dbo].[InsertChqBookData_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[InsertChqBookData_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[InsertChqBookData_SP];
-END
-GO
-
-CREATE   PROCEDURE 
+CREATE OR ALTER PROCEDURE 
 	[dbo].[InsertChqBookData_SP]
     @StartingFrom INT,
     @Chqs INT,
@@ -6507,22 +6034,13 @@ BEGIN
 
 	SELECT MAX(ChqBookNo) FROM ChqBooks;
 END
-
 GO
+
+-- [MISSING] Stored Procedure [dbo].[InsertChqBookDetailData_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[InsertChqBookDetailData_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[InsertChqBookDetailData_SP];
-END
-GO
-
-CREATE   PROCEDURE [dbo].[InsertChqBookDetailData_SP] (@StartingFrom VARCHAR(50),@Chqs INT,@ChqBookNo AS INT)
+CREATE OR ALTER PROCEDURE [dbo].[InsertChqBookDetailData_SP] (@StartingFrom VARCHAR(50),@Chqs INT,@ChqBookNo AS INT)
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -6549,26 +6067,18 @@ BEGIN
     --DROP TABLE #Temp;
 
 END;
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
 GO
 
+-- [MISSING] Stored Procedure [dbo].[InsertVoucherHead_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[InsertVoucherHead_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[InsertVoucherHead_SP];
-END
 GO
 -- =============================================
 -- Author:		<Author,,Name>
 -- Create date: <Create Date,,>
 -- Description:	<Description,,>
 -- =============================================
-CREATE   PROCEDURE [dbo].[InsertVoucherHead_SP] 
+CREATE OR ALTER PROCEDURE [dbo].[InsertVoucherHead_SP] 
 				(
 
 					@VchrNo [varchar](50) ,
@@ -6659,23 +6169,13 @@ BEGIN
 	COMMIT TRANSACTION;
 
 END
-
-
 GO
+
+-- [MISSING] Stored Procedure [dbo].[InsertVoucherLineItems_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[InsertVoucherLineItems_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[InsertVoucherLineItems_SP];
-END
-GO
-
-CREATE   PROCEDURE [dbo].[InsertVoucherLineItems_SP]
+CREATE OR ALTER PROCEDURE [dbo].[InsertVoucherLineItems_SP]
     @Vouchers_TT dbo.Vouchers_TT READONLY
 AS
 BEGIN
@@ -6740,25 +6240,31 @@ BEGIN
 	DROP TABLE #RecalcResults
 
 END
-
-
 GO
+
+-- [MODIFIED] Stored Procedure [dbo].[MakerBilling_RcvingWise_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS OFF;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[MakerBilling_RcvingWise_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[MakerBilling_RcvingWise_SP];
-END
-GO
-
-CREATE PROCEDURE [dbo].[MakerBilling_RcvingWise_SP] (@MakerID AS INT=0,@DTFrom AS DATETIME,@DTTo AS DATETIME,@CatID AS VARCHAR(255),@ProcessID AS INT=0,@MasterPONo VARCHAR(50)='')
+CREATE OR ALTER PROCEDURE [dbo].[MakerBilling_RcvingWise_SP] (
+    @MakerID AS INT = 0,
+    @DTFrom AS DATETIME,
+    @DTTo AS DATETIME,
+    @CatID AS VARCHAR(255),
+    @ProcessID AS INT = 0,
+    @MasterPONo VARCHAR(50) = ''
+)
 AS
 BEGIN
+
+DECLARE @IncludeRejected BIT = 0;
+SELECT TOP 1 @IncludeRejected =
+    CASE
+        WHEN UPPER(LTRIM(RTRIM(ISNULL(DataValue, '')))) IN ('TRUE', '1', 'YES') THEN 1
+        ELSE 0
+    END
+FROM dbo.GeneralData
+WHERE DataName = 'MakerBilling_IncludeRejectedQty';
 
 CREATE TABLE #myTBL (CatID VARCHAR(50))
 CREATE TABLE #Processes(ProcessID INT)
@@ -6783,7 +6289,8 @@ RcvdWeightUnAuth,RcvdValue,RcvdValueUnAuth
 ,100 AS PercentRcvd
 ,TabRcvd.RepairAmt,ItemName,ItemNameUrdu,Wastage,Accounts.Balance As AccBalance,TabRcvd.OrderNo,
 Issue_RefID,TabRcvd.EntryID AS RcvDetailEntryID,TabRcvd.RecieptID AS RcvRecieptID,TabRcvd.LotNo,
-BillingProcRcvdQty-ISNULL(WastageQtyFromRepair,0) AS BillingProcRcvdQty,BillingProcAmount-(ISNULL(WastageQtyFromRepair,0)*TabIssd.Rate) AS BillingProcAmount
+BillingProcRcvdQty - CASE WHEN @IncludeRejected = 1 THEN 0 ELSE ISNULL(WastageQtyFromRepair,0) END AS BillingProcRcvdQty,
+BillingProcAmount - (CASE WHEN @IncludeRejected = 1 THEN 0 ELSE ISNULL(WastageQtyFromRepair,0) END * TabIssd.Rate) AS BillingProcAmount
 --BillingProcRcvdQty-ISNULL(WastageQtyFromRepair,0) AS BillingProcRcvdQty,BillingProcAmount-ISNULL(WastageQtyFromRepair*Rate,0) AS BillingProcAmount
 --TabRcvd.RcvdQty-ISNULL(ReWorkQty,0)-ISNULL(WastageQtyFromRepair,0) AS BillingProcRcvdQty,((TabRcvd.RcvdQty-ISNULL(ReWorkQty,0)-ISNULL(WastageQtyFromRepair,0))*Rate) AS BillingProcAmount
 ,OnlyDT,TabRcvd.ProcessID,Processes.Description,
@@ -6803,20 +6310,16 @@ LEFT OUTER JOIN (SELECT VVendRcvdDetail.EntryID,Issuance_RefID,Issue_RefID,Order
 ,Wastage,VVendRcvdDetail.LotNo,VVendRcvdDetail.RecieptID,ISNULL(BillQtyDirect,0)+ISNULL(BillQtyInDirect,0) AS BillingProcRcvdQty,(ISNULL(BillQtyDirect,0)+ISNULL(BillQtyInDirect,0))*IssRate AS BillingProcAmount,OnlyDT,VVendRcvdDetail.ProcessID,MasterPONo,TMasters.RecieptID AS MasterRecieptID,MainIssuanceEntryID,LotClearDT,DT AS RcvDT,ReWorkQty,Audited,BillQtyDirect,BillQtyInDirect
 FROM VVendRcvdDetail 
 LEFT OUTER JOIN(SELECT VRD_From_RefID,SUM(SplitQty) AS SplitQtyForRcvdQty FROM LotTransferDetails GROUP BY VRD_From_RefID) TSplitQtyForRcvdQty ON VVendRcvdDetail.EntryID=TSplitQtyForRcvdQty.VRD_From_RefID
-/*INNER JOIN
-(SELECT LotNo,ProcessID,MAX(DT) AS LotClearDT,SUM(BillingProcRcvdQty) AS BillingProcRcvdQty1 FROM(
-SELECT LotNo,VendRcvdDetail.ProcessID,DT,RcvdQty-ISNULL(ReWorkQty,0)-ISNULL(Wastage,0) AS BillingProcRcvdQty FROM VendRcvdDetail INNER JOIN VendReceived ON VendReceived.EntryID=VendRcvdDetail.RefID WHERE (VendID=@MakerID OR @MakerID=0) AND ReqAuth=0
-UNION ALL
-SELECT VRD_From.LotNo,VRD_Lots.ProcessID,VendReceived.DT,VRD_Lots.RcvdQty-ISNULL(VRD_Lots.ReWorkQty,0) AS BillingProcRcvdQty FROM LotTransferDetails
-	INNER JOIN VendRcvdDetail VRD_From ON LotTransferDetails.VRD_From_RefID=VRD_From.EntryID
-	INNER JOIN VendRcvdDetail VRD_To ON LotTransferDetails.VRD_To_RefID=VRD_To.EntryID
-	INNER JOIN VendRcvdDetail VRD_Lots ON VRD_To.LotNo=VRD_Lots.LotNo
-	INNER JOIN VendReceived ON VRD_Lots.RefID=VendReceived.EntryID
-	WHERE VRD_Lots.ReqAuth=0 AND Type=1 --AND VRD_To.ProcessID <> VendRcvdDetail.ProcessID
-	) TBilling GROUP BY LotNo,ProcessID
-) TBillProc ON VVendRcvdDetail.BillingProcessID=TBillProc.ProcessID AND VVendRcvdDetail.LotNo=TBillProc.LotNo*/
 
-INNER JOIN(SELECT LotNo,VendRcvdDetail.ProcessID,MAX(DT) AS LotClearDT,SUM(RcvdQty-ISNULL(ReWorkQty,0)-ISNULL(Wastage,0)) AS BillQtyDirect FROM VendRcvdDetail INNER JOIN VendReceived  ON VendReceived.EntryID=VendRcvdDetail.RefID GROUP BY LotNo,VendRcvdDetail.ProcessID) TBillQtyDirect ON VVendRcvdDetail.LotNo=TBillQtyDirect.LotNo AND VVendRcvdDetail.BillingProcessID=TBillQtyDirect.ProcessID
+INNER JOIN(
+	SELECT LotNo,
+	       VendRcvdDetail.ProcessID,
+	       MAX(DT) AS LotClearDT,
+	       SUM(RcvdQty - ISNULL(ReWorkQty,0) - CASE WHEN @IncludeRejected = 1 THEN 0 ELSE ISNULL(Wastage,0) END) AS BillQtyDirect
+	FROM VendRcvdDetail
+	INNER JOIN VendReceived ON VendReceived.EntryID=VendRcvdDetail.RefID
+	GROUP BY LotNo,VendRcvdDetail.ProcessID
+) TBillQtyDirect ON VVendRcvdDetail.LotNo=TBillQtyDirect.LotNo AND VVendRcvdDetail.BillingProcessID=TBillQtyDirect.ProcessID
 LEFT OUTER JOIN(SELECT VRD_From.LotNo,VRD_Lots.ProcessID,SNo,SUM(VRD_Lots.RcvdQty-ISNULL(VRD_Lots.ReWorkQty,0)) AS BillQtyInDirect FROM LotTransferDetails
 	INNER JOIN VendRcvdDetail VRD_From ON LotTransferDetails.VRD_From_RefID=VRD_From.EntryID
 	INNER JOIN VendRcvdDetail VRD_To ON LotTransferDetails.VRD_To_RefID=VRD_To.EntryID
@@ -6844,9 +6347,9 @@ INNER JOIN #Processes ON #Processes.ProcessID=TabRcvd.ProcessID
 INNER JOIN FCustomerOrders ON TabIssd.OrderNo=FCustomerOrders.OrderNo
 LEFT JOIN (SELECT LotNo,MAX(Description) AS Lot_Current_Process FROM VRunningLots_Simple GROUP BY LotNo) TRunningLots ON TabRcvd.LotNo=TRunningLots.LotNo
 WHERE (VendIssued.VendID=@MakerID OR @MakerID=0) AND Issue_RefID IS NOT NULL
-AND TabRcvd.EntryID NOT IN(SELECT VRD_RefID FROM MakerPostedBillsDetail_Receivings)
+AND TabRcvd.EntryID NOT IN(SELECT VRD_RefID FROM MakerPostedBillsDetail_Receivings WHERE VRD_RefID IS NOT NULL)
 AND Items.CatID IN(SELECT CatID FROM #myTBL)
-AND TabRcvd.EntryID NOT IN(SELECT VRD_RefID FROM MakerBilling_Receivings_Hidden)
+AND TabRcvd.EntryID NOT IN(SELECT VRD_RefID FROM MakerBilling_Receivings_Hidden WHERE VRD_RefID IS NOT NULL)
 AND TabRcvd.Not_Available_For_Billing=0
 AND ((TabRcvd.MasterPONo LIKE '%'+@MasterPONo+'%') OR @MasterPONo='')
 AND OnlyDT>='12/1/2019'
@@ -6854,23 +6357,252 @@ AND OnlyDT>='12/1/2019'
 ORDER BY FCustomerOrders.InternalRefNo
 --ORDER BY (RcvdQty+RcvdQtyUnAuth)/CAST(TabIssd.IssQty AS FLOAT) *100 DESC
 END
-
-
 GO
+
+-- [MODIFIED] Stored Procedure [dbo].[OrderPlanningReport_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
+CREATE OR ALTER PROCEDURE [dbo].[OrderPlanningReport_SP] (@OrderNo AS VARCHAR(255)=NULL,@FromItems AS BIT=0,@DTFrom AS DATETIME=NULL,@DTTo AS DATETIME=NULL,@CustCode AS VARCHAR(50)=NULL,@Country AS VARCHAR(50)=NULL,@NoDelivery AS BIT=0,@Both AS BIT=0,@ItemCode AS VARCHAR(4000)='0',@Urgent AS BIT=0,@GroupID AS INT=0,@templist_refid AS int=0,@OrdersList AS VARCHAR(4000)='') AS
 
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[PrintItemLabelsCustomerWise_SP]') AND type IN (N'P'))
 BEGIN
-    DROP PROCEDURE [dbo].[PrintItemLabelsCustomerWise_SP];
+SET ANSI_WARNINGS OFF
+
+DECLARE @myTBL TABLE(ItemID VARCHAR(255),ItemName VARCHAR(1000),Qty INT,OrderNo VARCHAR(255),CompItemCode VARCHAR(1000),InHand INT,SFQty INT,ForgingStock INT,QtyToRcv INT,TotalOrdersQty INT,MinLevel INT,InProcessLotsQty INT,InProcessLotsQtyB4 INT,OpenPOQty INT,RMID INT,Description VARCHAR(255),RMID1 VARCHAR(255),ItemFrequency INT,ItemCode VARCHAR(255),OrderDT DATETIME,OrderDeliveryDT DATETIME,OrderFinishing VARCHAR(255),SpecialInstructions VARCHAR(1000),TotalCurrentOrderQty INT,InternalRefNo VARCHAR(255),ItemQuality VARCHAR(255),CustItemCode VARCHAR(255),CustCode VARCHAR(255),DeliveryDTItem DATETIME,DeliveryStatus INT,ItemSize VARCHAR(255),SizeUnit VARCHAR(255),ItemGroup VARCHAR(255),Remarks VARCHAR(255),CustomerHits INT,CustomerQty INT,AllHits INT,AllQty INT,InProcessLotsQtyStock INT,InProcessLotsQtyB4Stock INT,OpenPOQtyStock INT,Plan_Qty INT,Plan_PONO VARCHAR(50),Plan_Vendor VARCHAR(255),Plan_Process VARCHAR(255),Plan_TargetDT DATETIME,Plan_Rate REAL,AdjQty INT,DispatchedQty INT,TotalPlannedQty INT)
+
+IF @ItemCode<>'0'
+		
+	BEGIN
+	CREATE TABLE #myTBL (ItemCode VARCHAR(50))
+	DECLARE @myQuery AS VARCHAR(1000)
+	SET @myQuery='INSERT INTO #myTBL(ItemCode) SELECT ItemID FROM Items WHERE ItemID IN(' + @ItemCode  +')'
+	EXEC(@myQuery)
+	INSERT INTO @myTBL 
+
+	SELECT VItems.ItemID,VItems.ItemName,Qty,VFOrderItems.OrderNo,VFOrderItems.CompItemCode,VItems.InHand,TabSF.SFQty,ForgingStock,QtyToRcv,TotalOrdersQty,MinLevel,InProcessLotsQty,InProcessLotsQtyB4,OpenPOQty,TabForgingStock.RMID,TabForgingStock.Description,RMID1,0,'' AS ItemCode,NULL AS OrderDT,NULL AS OrderDeliveryDT,'' AS FinQuality,'' AS Packaging,0,'' AS InternalRefNo,'' AS OrderFinishing,VFOrderItems.ItemCode,CustCode,DeliveryDT,DeliveryStatus,ItemSize,SizeUnit,ItemGroup,Remarks,0,0,0,0,0,0,0,0,'','','',NULL,0,0,0,0 AS TotalPlannedQty FROM VItems
+		LEFT OUTER JOIN (SELECT VFOrderItems.CustCode,VFOrderItems.ItemCode,VFOrderItems.OrderNo,Qty,CompItemCode,ShippedQty,DeliveryDT,DeliveryStatus,Remarks FROM VFOrderItems INNER JOIN VUnshippedOrderList ON VFOrderItems.OrderNo=VUnshippedOrderList.OrderNo WHERE (Qty>ShippedQty)) VFOrderItems ON VItems.ItemID=VFOrderItems.CompItemCode
+		LEFT OUTER JOIN (SELECT VStockOrderOpening.ItemID AS ItemCode,SUM(Qty-IssdQty) AS SFQty FROM VendRcvdDetail INNER JOIN VStockOrderOpening ON VendRcvdDetail.Opening_RefID=VStockOrderOpening.EntryID WHERE NextProcessID IS NOT NULL AND Opening_RefID IS NOT NULL AND Shelf_RefID<>0  AND Qty>IssdQty GROUP BY VStockOrderOpening.ItemID) TabSF ON VFOrderItems.CompItemCode=TabSF.ItemCode
+		LEFT OUTER JOIN (SELECT ItemID,RMID,RMID1,Description,QtyInStock AS ForgingStock FROM VItemsRMComp WHERE EntryID IN(
+			SELECT MAX(EntryID) FROM VItemsRMComp INNER JOIN (SELECT ItemID,MIN(QtyInStock) AS QtyInStock FROM VItemsRMComp INNER JOIN RMGroupIDsForForging ON GroupID=Group_ID GROUP BY ItemID) T1 
+			ON VItemsRMComp.ItemID=T1.ItemID AND VItemsRMComp.QtyInStock=T1.QtyInStock  GROUP BY VItemsRMComp.ItemID) ) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+
+		LEFT OUTER JOIN (SELECT ItemID,RM.RMID,SUM(QtyToRcv) AS QtyToRcv FROM VVendOrdersToRcv INNER JOIN RM ON RM.RMID1=VVendOrdersToRcv.RMID1 INNER JOIN ItemsRMComp ON RM.RMID=ItemsRMComp.RMID GROUP BY RM.RMID,ItemID) TabPO
+			ON VFOrderItems.CompItemCode=TabPO.ItemID AND TabForgingStock.RMID=TabPO.RMID
+		LEFT OUTER JOIN
+			(SELECT ItemCode,SUM(QtyB4) AS InProcessLotsQtyB4,SUM(Qty) AS InProcessLotsQty FROM 
+			(SELECT VVendIssdDetail.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS Qty FROM VVendIssdDetail LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendIssdDetail.ItemCode WHERE LotNo<>'0' AND IssQty-RcvdQty>0 AND EntryID NOT IN(SELECT Issue_RefID FROM VendRcvdDetail)  GROUP BY VVendIssdDetail.ItemCode					UNION ALL
+			SELECT VVendRcvdDetail_Simple.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS Qty FROM VVendRcvdDetail_Simple LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendRcvdDetail_Simple.ItemCode WHERE LotNo<>'0' AND RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0)>0 AND EntryID NOT IN(SELECT Rcvd_RefID FROM VendIssdDetail) AND ISNULL(Opening_RefID,0)=0 GROUP BY VVendRcvdDetail_Simple.ItemCode) Tab1 GROUP BY ItemCode) TabLots ON VFOrderItems.CompItemCode=TabLots.ItemCode
+		LEFT OUTER JOIN (SELECT ItemCode,SUM(CASE WHEN IssQty-RcvdQty>0 THEN IssQty-RcvdQty ELSE 0 END) AS OpenPOQty FROM VendIssdDetail WHERE ISNULL(LotNo,'')='' OR LotNo='0' GROUP BY ItemCode) TabOpenPO ON VFOrderItems.CompItemCode=TabOpenPO.ItemCode
+		LEFT OUTER  JOIN (SELECT CompItemCode,SUM(Qty-ShippedQty) AS TotalOrdersQty FROM VFOrderItems WHERE OrderNo NOT IN('Stock-Order','Stock-OrderIss') AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList) GROUP BY CompItemCode HAVING SUM(Qty-ShippedQty)>0) TabAllOrders ON VFOrderItems.CompItemCode=TabAllOrders.CompItemCode
+		
+
+	INNER JOIN #myTBL myTBL ON VFOrderItems.CompItemCode=myTBL.ItemCode
+	
+	ORDER BY VItems.ItemID
+
+	END
+ELSE IF @FromItems=0
+
+	BEGIN
+	CREATE TABLE #Orders(OrderNo VARCHAR(50))
+	IF (ISNULL(@OrdersList,'')<>'')
+		BEGIN
+			DECLARE @SQLQry VARCHAR(4000)
+			SET @SQLQry='INSERT INTO #Orders(OrderNo) SELECT OrderNo FROM FCustomerOrders WHERE OrderNo IN(' + @OrdersList +')'
+			EXEC(@SQLQry)
+		END
+	ELSE
+		INSERT INTO #Orders(OrderNo) VALUES(@OrderNo)
+
+	DECLARE @OrderDT AS DATETIME,@MyCustCode AS VARCHAR(50)
+	SELECT @OrderDT=DT FROM FCustomerOrders WHERE OrderNo=@OrderNo
+	
+	/*IF MONTH(@OrderDT)<7 
+		BEGIN
+			SET @DTFrom='7/1/' + CAST(YEAR(@OrderDT)-1 AS VARCHAR)
+			SET @DTTo='6/30/' + CAST(YEAR(@OrderDT) AS VARCHAR)
+		END
+	ELSE
+		BEGIN
+			SET @DTFrom='7/1/' + CAST(YEAR(@OrderDT) AS VARCHAR)
+			SET @DTTo='6/30/' + CAST(YEAR(@OrderDT)+1 AS VARCHAR)
+		END*/
+	/*SET @DTFrom='1/1/' + CAST(YEAR(@OrderDT) AS VARCHAR)
+	SET @DTTo='12/31/' + CAST(YEAR(@OrderDT) AS VARCHAR)*/
+	SET @DTFrom=DATEADD(m,-12,@OrderDT)
+	SET @DTTo=@OrderDT
+	DECLARE @HistoryDTFrom AS DATETIME,@HistoryDTTo AS DATETIME
+	SET @HistoryDTFrom=CAST('1/1/'+CAST(YEAR(@OrderDT)-1 AS VARCHAR(4)) AS DATETIME)
+	SET @HistoryDTTo=CAST('12/31/'+CAST(YEAR(@OrderDT)-1 AS VARCHAR(4)) AS DATETIME)
+	
+	INSERT INTO @myTBL 
+	SELECT VFOrderItems.ItemID,VFOrderItems.ItemName,VFOrderItems.Qty,VFOrderItems.OrderNo,VFOrderItems.CompItemCode, VFOrderItems.InHand,TabSF.SFQty,ForgingStock,QtyToRcv,TotalOrdersQty,MinLevel,InProcessLotsQty,InProcessLotsQtyB4,OpenPOQty,TabForgingStock.RMID,TabForgingStock.Description,RMID1,ItemFrequency,VFOrderItems.ItemCode,DT AS OrderDT,OrderDeliveryDT,Quality,Packaging,TotalCurrentOrderQty,InternalRefNo,ItemQuality,VFOrderItems.ItemCode,CustCode,VFOrderItems.DeliveryDT,DeliveryStatus,VFOrderItems.ItemSize,VFOrderItems.SizeUnit,ItemGroup,Remarks,CustomerHits,CustomerQty,AllHits,AllQty,InProcessLotsQtyStock,InProcessLotsQtyB4Stock,OpenPOQtyStock,TPlan.Qty,TPlan.PONo,TPlan.VenderName,TPlan.Description,TPlan.DeliveryDT,TPlan.Rate,TAdj.AdjQty,DispatchedQty,TotalPlannedQty FROM VrptOrders_ForProduction AS VFOrderItems
+		LEFT OUTER JOIN VItems_WithFinishedStock_Simple Items ON VFOrderItems.CompItemCode=Items.ItemID
+		--LEFT OUTER JOIN (SELECT VStockOrderOpening.ItemID AS ItemCode,SUM(Qty-IssdQty) AS SFQty FROM VendRcvdDetail INNER JOIN VStockOrderOpening ON VendRcvdDetail.Opening_RefID=VStockOrderOpening.EntryID WHERE NextProcessID IS NOT NULL AND Opening_RefID IS NOT NULL AND Shelf_RefID<>0  AND Qty>IssdQty GROUP BY VStockOrderOpening.ItemID) TabSF ON VFOrderItems.CompItemCode=TabSF.ItemCode
+		LEFT OUTER JOIN (SELECT VStockOrderOpening.ItemID AS ItemCode,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE Qty>IssdQty GROUP BY VStockOrderOpening.ItemID) TabSF ON VFOrderItems.CompItemCode=TabSF.ItemCode
+		--LEFT OUTER JOIN (SELECT ItemID,MIN(QtyInStock) AS ForgingStock FROM VRM INNER JOIN ItemsRMComp ON ItemsRMComp.RMID=VRM.RMID GROUP BY ItemID) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RMID,RMID1,Description,QtyInStock AS ForgingStock FROM VItemsRMComp WHERE EntryID IN(
+		SELECT MAX(EntryID) FROM VItemsRMComp INNER JOIN (SELECT ItemID,MIN(QtyInStock) AS QtyInStock FROM VItemsRMComp WHERE GroupID IN(SELECT Group_ID FROM RMGroupIDsForForging) GROUP BY ItemID) T1 
+		ON VItemsRMComp.ItemID=T1.ItemID AND VItemsRMComp.QtyInStock=T1.QtyInStock  GROUP BY VItemsRMComp.ItemID) ) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RM.RMID,SUM(QtyToRcv) AS QtyToRcv FROM VVendOrdersToRcv INNER JOIN RM ON RM.RMID1=VVendOrdersToRcv.RMID1 INNER JOIN ItemsRMComp ON RM.RMID=ItemsRMComp.RMID GROUP BY RM.RMID,ItemID) TabPO
+		ON VFOrderItems.CompItemCode=TabPO.ItemID AND TabForgingStock.RMID=TabPO.RMID
+		LEFT OUTER JOIN
+		(SELECT OrderNo,ItemCode
+				
+				--,SUM(CASE WHEN OrderNo=@OrderNo THEN QtyB4 ELSE 0 END) AS InProcessLotsQtyB4
+				,SUM(QtyB4) AS InProcessLotsQtyB4
+				,SUM(CASE WHEN CustCode NOT IN('Stock','PHF') THEN 0 ELSE QtyB4 END) AS InProcessLotsQtyB4Stock
+				
+				--,SUM(CASE WHEN OrderNo=@OrderNo THEN Qty ELSE 0 END) AS InProcessLotsQty
+				,SUM(Qty) AS InProcessLotsQty
+				,SUM(CASE WHEN CustCode NOT IN('Stock','PHF') THEN 0 ELSE Qty END) AS InProcessLotsQtyStock
+
+				
+FROM 
+		(SELECT CustCode,VVendIssdDetail.ItemCode,VVendIssdDetail.OrderNo,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS Qty FROM VVendIssdDetail LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendIssdDetail.ItemCode WHERE LotNo<>'0' AND IssQty-RcvdQty>0 AND EntryID NOT IN(SELECT Issue_RefID FROM VendRcvdDetail)  GROUP BY VVendIssdDetail.ItemCode,CustCode,VVendIssdDetail.OrderNo
+					UNION ALL
+		SELECT CustCode,VVendRcvdDetail_Simple.ItemCode,VVendRcvdDetail_Simple.OrderNo,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS Qty FROM VVendRcvdDetail_Simple LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendRcvdDetail_Simple.ItemCode WHERE LotNo<>'0' AND RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0)>0 AND EntryID NOT IN(SELECT Rcvd_RefID FROM VendIssdDetail) AND ISNULL(Opening_RefID,0)=0 GROUP BY VVendRcvdDetail_Simple.ItemCode,CustCode,VVendRcvdDetail_Simple.OrderNo) Tab1 GROUP BY OrderNo,ItemCode) TabLots ON VFOrderItems.OrderNo=TabLots.OrderNo AND VFOrderItems.CompItemCode=TabLots.ItemCode
+
+		--LEFT OUTER JOIN (SELECT ItemCode,SUM(CASE WHEN IssQty-RcvdQty>0 AND CustCode NOT IN('Stock','PHF') THEN IssQty-RcvdQty ELSE 0 END) AS OpenPOQty,SUM(CASE WHEN IssQty-RcvdQty>0 AND CustCode IN('Stock','PHF') THEN IssQty-RcvdQty ELSE 0 END) AS OpenPOQtyStock FROM VendIssdDetail INNER JOIN FCustomerOrders ON FCustomerOrders.OrderNo=VendIssdDetail.OrderNo WHERE ISNULL(LotNo,'')='' OR LotNo='0' GROUP BY ItemCode) TabOpenPO ON VFOrderItems.CompItemCode=TabOpenPO.ItemCode
+		LEFT OUTER JOIN (SELECT OrderNo,ItemCode,SUM(CASE WHEN OrderNo NOT IN('Stock-Order','Stock-OrderIss') THEN Qty ELSE 0 END) AS OpenPOQty
+										,SUM(CASE WHEN OrderNo IN('Stock-Order','Stock-OrderIss') THEN Qty ELSE 0 END) AS OpenPOQtyStock
+						FROM VItemOpenPOs GROUP BY OrderNo,ItemCode) TabOpenPO ON VFOrderItems.CompItemCode=TabOpenPO.ItemCode AND VFOrderITems.OrderNo=TabOpenPO.OrderNo
+
+		LEFT OUTER JOIN (SELECT CompItemCode,SUM(Qty-ShippedQty) AS TotalOrdersQty FROM VFOrderItems WHERE OrderNo NOT IN('Stock-Order','Stock-OrderIss') AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList) GROUP BY CompItemCode HAVING SUM(Qty-ShippedQty)>0) TabAllOrders ON VFOrderItems.CompItemCode=TabAllOrders.CompItemCode
+		LEFT OUTER JOIN (SELECT CompItemCode,COUNT(CompItemCode) ItemFrequency FROM FOrderItems INNER JOIN FCustomerOrders ON FCustomerOrders.OrderNo=FOrderItems.OrderNo WHERE FCustomerOrders.OrderNo NOT IN('Stock-Order','Stock-OrderIss') AND DT BETWEEN @DTFrom AND @DTTo GROUP BY FOrderItems.CompItemCode) TFrequency ON VFOrderItems.CompItemCode=TFrequency.CompItemCode
+		LEFT OUTER JOIN(SELECT CompItemCode,COUNT(CompitemCode) CustomerHits,SUM(Qty) AS CustomerQty FROM FOrderItems INNER JOIN FCustomerOrders ON FCustomerORders.OrderNo=FOrderItems.OrderNo WHERE CustCode=@MyCustCode GROUP BY CompItemCode) TCustomerHits ON VFOrderItems.CompItemCode=TCustomerHits.CompItemCode
+		LEFT OUTER JOIN(SELECT CompItemCode,COUNT(CompitemCode) AllHits,SUM(Qty) AS AllQty FROM FOrderItems INNER JOIN FCustomerOrders ON FCustomerORders.OrderNo=FOrderItems.OrderNo 
+			--WHERE DT BETWEEN @HistoryDTFrom AND @HistoryDTTo AND
+			WHERE
+			CustCode NOT IN('Stock','PHF','SAL') GROUP BY CompItemCode) TAllHits ON VFOrderItems.CompItemCode=TAllHits.CompItemCode
+		LEFT OUTER JOIN (SELECT OrderNo AS TOrderNo,SUM(Qty) AS TotalCurrentOrderQty FROM FOrderItems GROUP BY OrderNo) TCurrentOrder ON VFOrderItems.OrderNo=TCurrentOrder.TOrderNo
+		--LEFT OUTER JOIN(SELECT ItemID,SUM(NetQty) AS NetQty FROM VItemsWithShelfWiseStock GROUP BY ItemID) TFinishedStock ON Items.ItemID=TFinishedStock.ItemID
+		LEFT JOIN (SELECT OrderNo,ItemID,VendID1,Qty,Description,Rate,DeliveryDT,'' AS PONo,VenderName  FROM VOrderPlanningDetails) TPlan ON VFOrderItems.OrderNo=TPlan.OrderNo AND VFOrderItems.CompItemCode=TPlan.ItemID
+		LEFT JOIN (SELECT OrderNo,ItemID,SUM(Qty) AS AdjQty FROM StockOrderAdjustments GROUP BY OrderNo,ItemID) TAdj ON VFOrderItems.OrderNo=TAdj.OrderNo AND VFOrderItems.CompItemCode=TAdj.ItemID
+		LEFT JOIN (SELECT OrderNo,ItemCode,SUM(DispatchListDetail_VRD.Qty) AS DispatchedQty FROM DispatchListDetail_VRD INNER JOIN VendRcvdDetail ON DispatchListDetail_VRD.VRD_RefID=VendRcvdDetail.EntryID GROUP BY OrderNo,ItemCode) TDis ON VFOrderItems.OrderNo=TDis.OrderNo AND VFOrderItems.CompItemCode=TDis.ItemCode
+		LEFT JOIN (SELECT OrderNo,ItemID,SUM(Qty) AS TotalPlannedQty FROM OrderPlanningDetails GROUP BY OrderNo,ItemID) TPlanSummary ON VFOrderItems.OrderNo=TPlanSummary.OrderNo AND VFOrderItems.CompItemCode=TPlanSummary.ItemID
+		INNER JOIN #Orders ON VFOrderItems.OrderNo=#Orders.OrderNo  COLLATE SQL_Latin1_General_CP1_CI_AS
+	--WHERE VFOrderItems.OrderNo=@OrderNo
+	AND (VFOrderItems.Qty>ISNULL(ShippedQty,0))
+	END
+
+ELSE IF @Urgent=1
+
+	INSERT INTO @myTBL 
+	SELECT Items.ItemID,Items.ItemName,Qty,OrderNo,VFOrderItems.CompItemCode,InHand,TabSF.SFQty,ForgingStock,QtyToRcv,TotalOrdersQty,MinLevel,InProcessLotsQty,InProcessLotsQtyB4,OpenPOQty,TabForgingStock.RMID,TabForgingStock.Description,RMID1,0,VFOrderItems.ItemCode,DT AS OrderDT,OrderDeliveryDT,Quality,Packaging,TotalCurrentOrderQty,InternalRefNo,ItemQuality,VFOrderItems.ItemCode,CustCode,DeliveryDT,DeliveryStatus,ItemSize,SizeUnit,ItemGroup,Remarks,0,0,0,0,0,0,0,0,'','','',NULL,0,0,0,0 AS TotalPlannedQty     FROM VFOrderItems
+		INNER JOIN VItems_WithFinishedStock_Simple Items ON VFOrderItems.CompItemCode=Items.ItemID
+		LEFT OUTER JOIN (SELECT VStockOrderOpening.ItemID AS ItemCode,SUM(Qty-IssdQty) AS SFQty FROM VendRcvdDetail INNER JOIN VStockOrderOpening ON VendRcvdDetail.Opening_RefID=VStockOrderOpening.EntryID WHERE NextProcessID IS NOT NULL AND Opening_RefID IS NOT NULL AND Shelf_RefID<>0  AND Qty>IssdQty GROUP BY VStockOrderOpening.ItemID) TabSF ON VFOrderItems.CompItemCode=TabSF.ItemCode
+		--LEFT OUTER JOIN (SELECT ItemID,MIN(QtyInStock) AS ForgingStock FROM VRM INNER JOIN ItemsRMComp ON ItemsRMComp.RMID=VRM.RMID GROUP BY ItemID) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RMID,RMID1,Description,QtyInStock AS ForgingStock FROM VItemsRMComp WHERE EntryID IN(
+		SELECT MAX(EntryID) FROM VItemsRMComp INNER JOIN (SELECT ItemID,MIN(QtyInStock) AS QtyInStock FROM VItemsRMComp WHERE GroupID IN(SELECT Group_ID FROM RMGroupIDsForForging) GROUP BY ItemID) T1 
+		ON VItemsRMComp.ItemID=T1.ItemID AND VItemsRMComp.QtyInStock=T1.QtyInStock  GROUP BY VItemsRMComp.ItemID) ) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RM.RMID,SUM(QtyToRcv) AS QtyToRcv FROM VVendOrdersToRcv INNER JOIN RM ON RM.RMID1=VVendOrdersToRcv.RMID1 INNER JOIN ItemsRMComp ON RM.RMID=ItemsRMComp.RMID GROUP BY RM.RMID,ItemID) TabPO
+		ON VFOrderItems.CompItemCode=TabPO.ItemID AND TabForgingStock.RMID=TabPO.RMID
+		LEFT OUTER JOIN
+		(SELECT ItemCode,SUM(QtyB4) AS InProcessLotsQtyB4,SUM(Qty) AS InProcessLotsQty FROM 
+		(SELECT VVendIssdDetail.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS Qty FROM VVendIssdDetail LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendIssdDetail.ItemCode WHERE LotNo<>'0' AND IssQty-RcvdQty>0 AND EntryID NOT IN(SELECT Issue_RefID FROM VendRcvdDetail)  GROUP BY VVendIssdDetail.ItemCode
+					UNION ALL
+		SELECT VVendRcvdDetail_Simple.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS Qty FROM VVendRcvdDetail_Simple LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendRcvdDetail_Simple.ItemCode WHERE LotNo<>'0' AND RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0)>0 AND EntryID NOT IN(SELECT Rcvd_RefID FROM VendIssdDetail) AND ISNULL(Opening_RefID,0)=0 GROUP BY VVendRcvdDetail_Simple.ItemCode) Tab1 GROUP BY ItemCode) TabLots ON VFOrderItems.CompItemCode=TabLots.ItemCode
+		LEFT OUTER JOIN (SELECT ItemCode,SUM(CASE WHEN IssQty-RcvdQty>0 THEN IssQty-RcvdQty ELSE 0 END) AS OpenPOQty FROM VendIssdDetail WHERE ISNULL(LotNo,'')='' OR LotNo='0' GROUP BY ItemCode) TabOpenPO ON VFOrderItems.CompItemCode=TabOpenPO.ItemCode
+		INNER JOIN (SELECT CompItemCode,SUM(Qty-ShippedQty) AS TotalOrdersQty FROM VFOrderItems WHERE OrderNo NOT IN('Stock-Order','Stock-OrderIss') AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList) GROUP BY CompItemCode HAVING SUM(Qty-ShippedQty)>0) TabAllOrders ON VFOrderItems.CompItemCode=TabAllOrders.CompItemCode
+		LEFT OUTER JOIN (SELECT OrderNo AS TOrderNo,SUM(Qty) AS TotalCurrentOrderQty FROM FOrderItems GROUP BY OrderNo) TCurrentOrder ON VFOrderItems.OrderNo=TCurrentOrder.TOrderNo
+		--LEFT OUTER JOIN(SELECT ItemID,SUM(NetQty) AS NetQty FROM VItemsWithShelfWiseStock GROUP BY ItemID) TFinishedStock ON Items.ItemID=TFinishedStock.ItemID
+	WHERE (DeliveryStatus=2 OR Remarks<>'')
+	AND (CustCode=@CustCode OR @CustCode IS NULL) AND (Country=@Country OR @Country IS NULL) 
+	AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList)  AND (Qty>ShippedQty)
+	AND (Items.GroupID=@GroupID OR @GroupID=0)
+	ORDER BY Items.ItemID
+
+ELSE IF @Both=1 
+	INSERT INTO @myTBL 	
+	SELECT Items.ItemID,Items.ItemName,Qty,OrderNo,VFOrderItems.CompItemCode,InHand,TabSF.SFQty,ForgingStock,QtyToRcv,TotalOrdersQty,MinLevel,InProcessLotsQty,InProcessLotsQtyB4,OpenPOQty,TabForgingStock.RMID,TabForgingStock.Description,RMID1,0,VFOrderItems.ItemCode,DT AS OrderDT,OrderDeliveryDT,Quality,Packaging,TotalCurrentOrderQty,InternalRefNo,ItemQuality,VFOrderItems.ItemCode,CustCode,DeliveryDT,DeliveryStatus,ItemSize,SizeUnit,ItemGroup,Remarks,0,0,0,0,0,0,0,0,'','','',NULL,0,0,0,0 AS TotalPlannedQty    FROM VFOrderItems
+		INNER JOIN VItems_WithFinishedStock_Simple Items ON VFOrderItems.CompItemCode=Items.ItemID
+		LEFT OUTER JOIN (SELECT VStockOrderOpening.ItemID AS ItemCode,SUM(Qty-IssdQty) AS SFQty FROM VendRcvdDetail INNER JOIN VStockOrderOpening ON VendRcvdDetail.Opening_RefID=VStockOrderOpening.EntryID WHERE NextProcessID IS NOT NULL AND Opening_RefID IS NOT NULL AND Shelf_RefID<>0  AND Qty>IssdQty GROUP BY VStockOrderOpening.ItemID) TabSF ON VFOrderItems.CompItemCode=TabSF.ItemCode
+		--LEFT OUTER JOIN (SELECT ItemID,MIN(QtyInStock) AS ForgingStock FROM VRM INNER JOIN ItemsRMComp ON ItemsRMComp.RMID=VRM.RMID GROUP BY ItemID) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RMID,RMID1,Description,QtyInStock AS ForgingStock FROM VItemsRMComp WHERE EntryID IN(
+		SELECT MAX(EntryID) FROM VItemsRMComp INNER JOIN (SELECT ItemID,MIN(QtyInStock) AS QtyInStock FROM VItemsRMComp WHERE GroupID IN(SELECT Group_ID FROM RMGroupIDsForForging) GROUP BY ItemID) T1 
+		ON VItemsRMComp.ItemID=T1.ItemID AND VItemsRMComp.QtyInStock=T1.QtyInStock  GROUP BY VItemsRMComp.ItemID) ) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RM.RMID,SUM(QtyToRcv) AS QtyToRcv FROM VVendOrdersToRcv INNER JOIN RM ON RM.RMID1=VVendOrdersToRcv.RMID1 INNER JOIN ItemsRMComp ON RM.RMID=ItemsRMComp.RMID GROUP BY RM.RMID,ItemID) TabPO
+		ON VFOrderItems.CompItemCode=TabPO.ItemID AND TabForgingStock.RMID=TabPO.RMID
+		LEFT OUTER JOIN
+		(SELECT ItemCode,SUM(QtyB4) AS InProcessLotsQtyB4,SUM(Qty) AS InProcessLotsQty FROM 
+		(SELECT VVendIssdDetail.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS Qty FROM VVendIssdDetail LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendIssdDetail.ItemCode WHERE LotNo<>'0' AND IssQty-RcvdQty>0 AND EntryID NOT IN(SELECT Issue_RefID FROM VendRcvdDetail)  GROUP BY VVendIssdDetail.ItemCode
+					UNION ALL
+		SELECT VVendRcvdDetail_Simple.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS Qty FROM VVendRcvdDetail_Simple LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendRcvdDetail_Simple.ItemCode WHERE LotNo<>'0' AND RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0)>0 AND EntryID NOT IN(SELECT Rcvd_RefID FROM VendIssdDetail) AND ISNULL(Opening_RefID,0)=0 GROUP BY VVendRcvdDetail_Simple.ItemCode) Tab1 GROUP BY ItemCode) TabLots ON VFOrderItems.CompItemCode=TabLots.ItemCode
+		LEFT OUTER JOIN (SELECT ItemCode,SUM(CASE WHEN IssQty-RcvdQty>0 THEN IssQty-RcvdQty ELSE 0 END) AS OpenPOQty FROM VendIssdDetail WHERE ISNULL(LotNo,'')='' OR LotNo='0' GROUP BY ItemCode) TabOpenPO ON VFOrderItems.CompItemCode=TabOpenPO.ItemCode
+		INNER JOIN (SELECT CompItemCode,SUM(Qty-ShippedQty) AS TotalOrdersQty FROM VFOrderItems WHERE OrderNo NOT IN('Stock-Order','Stock-OrderIss') AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList) GROUP BY CompItemCode HAVING SUM(Qty-ShippedQty)>0) TabAllOrders ON VFOrderItems.CompItemCode=TabAllOrders.CompItemCode
+		LEFT OUTER JOIN (SELECT OrderNo AS TOrderNo,SUM(Qty) AS TotalCurrentOrderQty FROM FOrderItems GROUP BY OrderNo) TCurrentOrder ON VFOrderItems.OrderNo=TCurrentOrder.TOrderNo
+		--LEFT OUTER JOIN(SELECT ItemID,SUM(NetQty) AS NetQty FROM VItemsWithShelfWiseStock GROUP BY ItemID) TFinishedStock ON Items.ItemID=TFinishedStock.ItemID
+
+	WHERE (VFOrderItems.DeliveryDT BETWEEN @DTFrom AND @DTTo OR DeliveryStatus=0)
+	AND (CustCode=@CustCode OR @CustCode IS NULL) AND (Country=@Country OR @Country IS NULL)
+	AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList)   AND (Qty>ShippedQty)
+	AND (Items.GroupID=@GroupID OR @GroupID=0)
+	ORDER BY Items.ItemID
+
+ELSE IF @NoDelivery=1
+	INSERT INTO @myTBL 
+	SELECT Items.ItemID,Items.ItemName,Qty,OrderNo,VFOrderItems.CompItemCode, InHand,TabSF.SFQty,ForgingStock,QtyToRcv,TotalOrdersQty,MinLevel,InProcessLotsQty,InProcessLotsQtyB4,OpenPOQty,TabForgingStock.RMID,TabForgingStock.Description,RMID1,0,VFOrderItems.ItemCode,DT AS OrderDT,OrderDeliveryDT,Quality,Packaging,TotalCurrentOrderQty,InternalRefNo,ItemQuality,VFOrderItems.ItemCode,CustCode,DeliveryDT,DeliveryStatus,ItemSize,SizeUnit,ItemGroup,Remarks,0,0,0,0,0,0,0,0,'','','',NULL,0,0,0,0 AS TotalPlannedQty     FROM VFOrderItems
+		INNER JOIN VItems_WithFinishedStock_Simple Items ON VFOrderItems.CompItemCode=Items.ItemID
+		LEFT OUTER JOIN (SELECT VStockOrderOpening.ItemID AS ItemCode,SUM(Qty-IssdQty) AS SFQty FROM VendRcvdDetail INNER JOIN VStockOrderOpening ON VendRcvdDetail.Opening_RefID=VStockOrderOpening.EntryID WHERE NextProcessID IS NOT NULL AND Opening_RefID IS NOT NULL AND Shelf_RefID<>0  AND Qty>IssdQty GROUP BY VStockOrderOpening.ItemID) TabSF ON VFOrderItems.CompItemCode=TabSF.ItemCode
+		--LEFT OUTER JOIN (SELECT ItemID,MIN(QtyInStock) AS ForgingStock FROM VRM INNER JOIN ItemsRMComp ON ItemsRMComp.RMID=VRM.RMID GROUP BY ItemID) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RMID,RMID1,Description,QtyInStock AS ForgingStock FROM VItemsRMComp WHERE EntryID IN(
+		SELECT MAX(EntryID) FROM VItemsRMComp INNER JOIN (SELECT ItemID,MIN(QtyInStock) AS QtyInStock FROM VItemsRMComp WHERE GroupID IN(SELECT Group_ID FROM RMGroupIDsForForging) GROUP BY ItemID) T1 
+		ON VItemsRMComp.ItemID=T1.ItemID AND VItemsRMComp.QtyInStock=T1.QtyInStock  GROUP BY VItemsRMComp.ItemID) ) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RM.RMID,SUM(QtyToRcv) AS QtyToRcv FROM VVendOrdersToRcv INNER JOIN RM ON RM.RMID1=VVendOrdersToRcv.RMID1 INNER JOIN ItemsRMComp ON RM.RMID=ItemsRMComp.RMID GROUP BY RM.RMID,ItemID) TabPO
+		ON VFOrderItems.CompItemCode=TabPO.ItemID AND TabForgingStock.RMID=TabPO.RMID
+		LEFT OUTER JOIN
+		(SELECT ItemCode,SUM(QtyB4) AS InProcessLotsQtyB4,SUM(Qty) AS InProcessLotsQty FROM 
+		(SELECT VVendIssdDetail.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS Qty FROM VVendIssdDetail LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendIssdDetail.ItemCode WHERE LotNo<>'0' AND IssQty-RcvdQty>0 AND EntryID NOT IN(SELECT Issue_RefID FROM VendRcvdDetail)  GROUP BY VVendIssdDetail.ItemCode
+					UNION ALL
+		SELECT VVendRcvdDetail_Simple.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS Qty FROM VVendRcvdDetail_Simple LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendRcvdDetail_Simple.ItemCode WHERE LotNo<>'0' AND RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0)>0 AND EntryID NOT IN(SELECT Rcvd_RefID FROM VendIssdDetail) AND ISNULL(Opening_RefID,0)=0 GROUP BY VVendRcvdDetail_Simple.ItemCode) Tab1 GROUP BY ItemCode) TabLots ON VFOrderItems.CompItemCode=TabLots.ItemCode
+		LEFT OUTER JOIN (SELECT ItemCode,SUM(CASE WHEN IssQty-RcvdQty>0 THEN IssQty-RcvdQty ELSE 0 END) AS OpenPOQty FROM VendIssdDetail WHERE ISNULL(LotNo,'')='' OR LotNo='0' GROUP BY ItemCode) TabOpenPO ON VFOrderItems.CompItemCode=TabOpenPO.ItemCode
+		INNER JOIN (SELECT CompItemCode,SUM(Qty-ShippedQty) AS TotalOrdersQty FROM VFOrderItems WHERE OrderNo NOT IN('Stock-Order','Stock-OrderIss') AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList) GROUP BY CompItemCode HAVING SUM(Qty-ShippedQty)>0) TabAllOrders ON VFOrderItems.CompItemCode=TabAllOrders.CompItemCode
+		LEFT OUTER JOIN (SELECT OrderNo AS TOrderNo,SUM(Qty) AS TotalCurrentOrderQty FROM FOrderItems GROUP BY OrderNo) TCurrentOrder ON VFOrderItems.OrderNo=TCurrentOrder.TOrderNo
+		--LEFT OUTER JOIN(SELECT ItemID,SUM(NetQty) AS NetQty FROM VItemsWithShelfWiseStock GROUP BY ItemID) TFinishedStock ON Items.ItemID=TFinishedStock.ItemID
+	WHERE DeliveryStatus=0
+	AND (CustCode=@CustCode OR @CustCode IS NULL) AND (Country=@Country OR @Country IS NULL) 
+	AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList)  AND (Qty>ShippedQty)
+	AND (Items.GroupID=@GroupID OR @GroupID=0)
+	ORDER BY Items.ItemID
+ELSE
+	INSERT INTO @myTBL 
+	SELECT Items.ItemID,Items.ItemName,Qty,OrderNo,VFOrderItems.CompItemCode,InHand,TabSF.SFQty,ForgingStock,QtyToRcv,TotalOrdersQty,MinLevel,InProcessLotsQty,InProcessLotsQtyB4,OpenPOQty,TabForgingStock.RMID,TabForgingStock.Description,RMID1,0,VFOrderItems.ItemCode,DT AS OrderDT,OrderDeliveryDT,Quality,Packaging,TotalCurrentOrderQty,InternalRefNo,ItemQuality,VFOrderItems.ItemCode,CustCode,DeliveryDT,DeliveryStatus,ItemSize,SizeUnit,ItemGroup,Remarks,0,0,0,0,0,0,0,0,'','','',NULL,0,0,0,0 AS TotalPlannedQty     FROM VFOrderItems
+		INNER JOIN VItems_WithFinishedStock_Simple Items ON VFOrderItems.CompItemCode=Items.ItemID
+		LEFT OUTER JOIN (SELECT VStockOrderOpening.ItemID AS ItemCode,SUM(Qty-IssdQty) AS SFQty FROM VendRcvdDetail INNER JOIN VStockOrderOpening ON VendRcvdDetail.Opening_RefID=VStockOrderOpening.EntryID WHERE NextProcessID IS NOT NULL AND Opening_RefID IS NOT NULL AND Shelf_RefID<>0  AND Qty>IssdQty GROUP BY VStockOrderOpening.ItemID) TabSF ON VFOrderItems.CompItemCode=TabSF.ItemCode
+		--LEFT OUTER JOIN (SELECT ItemID,MIN(QtyInStock) AS ForgingStock FROM VRM INNER JOIN ItemsRMComp ON ItemsRMComp.RMID=VRM.RMID GROUP BY ItemID) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RMID,RMID1,Description,QtyInStock AS ForgingStock FROM VItemsRMComp WHERE EntryID IN(
+		SELECT MAX(EntryID) FROM VItemsRMComp INNER JOIN (SELECT ItemID,MIN(QtyInStock) AS QtyInStock FROM VItemsRMComp WHERE GroupID IN(SELECT Group_ID FROM RMGroupIDsForForging) GROUP BY ItemID) T1 
+		ON VItemsRMComp.ItemID=T1.ItemID AND VItemsRMComp.QtyInStock=T1.QtyInStock  GROUP BY VItemsRMComp.ItemID) ) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RM.RMID,SUM(QtyToRcv) AS QtyToRcv FROM VVendOrdersToRcv INNER JOIN RM ON RM.RMID1=VVendOrdersToRcv.RMID1 INNER JOIN ItemsRMComp ON RM.RMID=ItemsRMComp.RMID GROUP BY RM.RMID,ItemID) TabPO
+		ON VFOrderItems.CompItemCode=TabPO.ItemID AND TabForgingStock.RMID=TabPO.RMID
+		LEFT OUTER JOIN
+(SELECT ItemCode,SUM(QtyB4) AS InProcessLotsQtyB4,SUM(Qty) AS InProcessLotsQty FROM 
+		(SELECT VVendIssdDetail.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS Qty FROM VVendIssdDetail LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendIssdDetail.ItemCode WHERE LotNo<>'0' AND IssQty-RcvdQty>0 AND EntryID NOT IN(SELECT Issue_RefID FROM VendRcvdDetail)  GROUP BY VVendIssdDetail.ItemCode
+					UNION ALL
+		SELECT VVendRcvdDetail_Simple.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS Qty FROM VVendRcvdDetail_Simple LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendRcvdDetail_Simple.ItemCode WHERE LotNo<>'0' AND RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0)>0 AND EntryID NOT IN(SELECT Rcvd_RefID FROM VendIssdDetail) AND ISNULL(Opening_RefID,0)=0 GROUP BY VVendRcvdDetail_Simple.ItemCode) Tab1 GROUP BY ItemCode) TabLots ON VFOrderItems.CompItemCode=TabLots.ItemCode
+		LEFT OUTER JOIN (SELECT ItemCode,SUM(CASE WHEN IssQty-RcvdQty>0 THEN IssQty-RcvdQty ELSE 0 END) AS OpenPOQty FROM VendIssdDetail WHERE ISNULL(LotNo,'')='' OR LotNo='0' GROUP BY ItemCode) TabOpenPO ON VFOrderItems.CompItemCode=TabOpenPO.ItemCode
+		INNER JOIN (SELECT CompItemCode,SUM(Qty-ShippedQty) AS TotalOrdersQty FROM VFOrderItems WHERE OrderNo NOT IN('Stock-Order','Stock-OrderIss') AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList) GROUP BY CompItemCode HAVING SUM(Qty-ShippedQty)>0) TabAllOrders ON VFOrderItems.CompItemCode=TabAllOrders.CompItemCode
+		LEFT OUTER JOIN (SELECT OrderNo AS TOrderNo,SUM(Qty) AS TotalCurrentOrderQty FROM FOrderItems GROUP BY OrderNo) TCurrentOrder ON VFOrderItems.OrderNo=TCurrentOrder.TOrderNo
+		--LEFT OUTER JOIN(SELECT ItemID,SUM(NetQty) AS NetQty FROM VItemsWithShelfWiseStock GROUP BY ItemID) TFinishedStock ON Items.ItemID=TFinishedStock.ItemID
+	WHERE (VFOrderItems.DeliveryDT BETWEEN @DTFrom AND @DTTo)
+	AND (CustCode=@CustCode OR @CustCode IS NULL) AND (Country=@Country OR @Country IS NULL)
+	AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList) AND (Qty>ShippedQty)
+	AND (Items.GroupID=@GroupID OR @GroupID=0)
+	ORDER BY Items.ItemID
+
+--SELECT myTBL.*,T1.RMID,T1.Description,RMID1 FROM @myTBL myTBL LEFT OUTER JOIN (SELECT * FROM VItemsRMComp WHERE GroupID IN(SELECT Group_ID FROM RMGroupIDsForForging)) T1 ON myTBL.CompItemCode=T1.ItemID
+SELECT myTBL.* FROM @myTBL myTBL
+
+SET ANSI_WARNINGS ON
 END
 GO
 
-CREATE   PROCEDURE [dbo].[PrintItemLabelsCustomerWise_SP] (@CustCode VARCHAR(50),@ItemID AS VARCHAR(255),@No AS INT,@PONo AS VARCHAR(255),@Qty AS INT) AS
+-- [MISSING] Stored Procedure [dbo].[PrintItemLabelsCustomerWise_SP]
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER PROCEDURE [dbo].[PrintItemLabelsCustomerWise_SP] (@CustCode VARCHAR(50),@ItemID AS VARCHAR(255),@No AS INT,@PONo AS VARCHAR(255),@Qty AS INT) AS
 
 BEGIN
 
@@ -6895,29 +6627,19 @@ SELECT TempTB.*,ItemName,@PONo AS PONo,@Qty AS Qty
 	FROM @TempTB TempTB
 	INNER JOIN Items ON Items.ItemID=TempTB.ItemID
 	INNER JOIN FCustomerCatalog ON Items.ItemID=FCustomerCatalog.CompItemID AND FCustomerCatalog.CustCode=@CustCode
-
 GO
+
+-- [MISSING] Stored Procedure [dbo].[ProductionOrderReport_WithSet_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[ProductionOrderReport_WithSet_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[ProductionOrderReport_WithSet_SP];
-END
-GO
-
-
 /****** Object:  StoredProcedure [dbo].[ProductionOrderReportPHF_SP]    Script Date: 03/10/2014 09:45:10 ******/
 /*SET ANSI_NULLS OFF
 GO
 SET QUOTED_IDENTIFIER ON
 GO*/
 
-CREATE PROCEDURE [dbo].[ProductionOrderReport_WithSet_SP] (@OrderNo AS VARCHAR(255)) AS
+CREATE OR ALTER PROCEDURE [dbo].[ProductionOrderReport_WithSet_SP] (@OrderNo AS VARCHAR(255)) AS
 
 BEGIN
 	SET ANSI_NULLS ON
@@ -7044,22 +6766,187 @@ LEFT OUTER JOIN (SELECT DISTINCT OrderNo,ItemCode,
 	WHERE VrptOrders_ForProduction.OrderNo=@OrderNo
 
 END
-
 GO
+
+-- [MODIFIED] Stored Procedure [dbo].[ProductionOrderReportPHF_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
+/****** Object:  StoredProcedure [dbo].[ProductionOrderReportPHF_SP]    Script Date: 03/10/2014 09:45:10 ******/
+/*SET ANSI_NULLS OFF
 GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[ProductionOrderReportPHF_SP_Old]') AND type IN (N'P'))
+SET QUOTED_IDENTIFIER ON
+GO*/
+
+
+
+
+CREATE OR ALTER PROCEDURE [dbo].[ProductionOrderReportPHF_SP] (@OrderNo AS VARCHAR(255)) AS
+
 BEGIN
-    DROP PROCEDURE [dbo].[ProductionOrderReportPHF_SP_Old];
+	SET ANSI_NULLS ON
+	
+	SET ARITHABORT ON
+	
+
+	SELECT     dbo.VrptOrders.OrderNo, dbo.VrptOrders.DT, dbo.VrptOrders.TradeTerms, dbo.VrptOrders.CustCode, dbo.VrptOrders.Country, dbo.VrptOrders.PartialShipment, 
+                      dbo.VrptOrders.PaymentTerms, dbo.VrptOrders.TransShipment, dbo.VrptOrders.Packaging, dbo.VrptOrders.DeliveryDT, dbo.VrptOrders.BatchNo, 
+                      dbo.VrptOrders.CompanyRefID, dbo.VrptOrders.StampDT, dbo.VrptOrders.Quality, dbo.VrptOrders.InternalRefNo, dbo.VrptOrders.OrderRcvdVia, dbo.VrptOrders.ID, 
+                      dbo.VrptOrders.ItemCode, dbo.VrptOrders.Price, dbo.VrptOrders.Qty, dbo.VrptOrders.InvQty, dbo.VrptOrders.ItemName, dbo.VrptOrders.Description, 
+                      dbo.VrptOrders.ItemID, dbo.VrptOrders.CompItemID, dbo.VrptOrders.Curr, dbo.VrptOrders.Unit, dbo.VrptOrders.Name, dbo.VrptOrders.Address, 
+                      dbo.VrptOrders.CustomPrice, dbo.VrptOrders.CustomDescription, dbo.VrptOrders.ItemSize, dbo.VrptOrders.SizeUnit, dbo.VrptOrders.SteelType, dbo.VrptOrders.Gage, 
+                      dbo.VrptOrders.ItemColor, dbo.VrptOrders.BarcodeNo, dbo.VrptOrders.PackingMode, dbo.VrptOrders.MasterCartonL, dbo.VrptOrders.MasterCartonW, 
+                      dbo.VrptOrders.MasterCartonH, dbo.VrptOrders.SmallCartonL, dbo.VrptOrders.SmallCartonW, dbo.VrptOrders.SmallCartonH, dbo.VrptOrders.PolyBag, 
+                      dbo.VrptOrders.SpecialInstructions, dbo.VrptOrders.StampInstructions, dbo.VrptOrders.PackingInstructions, dbo.VrptOrders.UnitItems, dbo.VrptOrders.CustomerColor, 
+                      dbo.VrptOrders.ShippedQty, dbo.VrptOrders.ItemNameUrdu, dbo.VrptOrders.InHand, dbo.VrptOrders.SortNo, dbo.VrptOrders.MaxLotSize, dbo.VrptOrders.FinQuality
+                      ,dbo.VrptOrders.Type, TabPO.RecieptID, TabPO.IssQty, TabAdj.AdjQty
+                      ,TPTC.PTC
+                      ,TProcesses.Processes
+                      ,TPOQty.POQty
+                      ,TPONo.PONos
+                      ,TabPacked.PackQty
+                      ,TCartons.Cartons
+                      ,TabQC.RcvdQtyQC,TabQC.WastageQC,TabQC.ReWorkQtyQC,TabInsp.RcvdQtyInsp,TabInsp.WastageInsp,TabInsp.ReWorkQtyInsp,ReWorkQtyQCBalance,TotalQtyRcvd,TotalTransferred,ReWorkQtyInspBalance
+                      ,TIMR.InitialMakerRcvings
+                      ,DeliveryDTItem,DeliveryStatus,StampsItem,QualityItem,Remarks
+					  ,TPOMN.POMakerName
+					  ,VenderName,ReturnDT,GroupDescription,GroupID,CompanyName,FinishedWeight,SmallBoxPcs,MasterCartonSmallBoxes
+					  --,dbo.VrptOrders.EmpID,dbo.VrptOrders.EmpName
+					  ,VItemSFStock.Qty AS SFQty
+					  ,VrptOrders.Item_Edited
+					  ,VrptOrders.OrderRevisionNo
+					  ,VrptOrders.ShippingMode
+					  ,VrptOrders.Item_Finishing_Type_Text
+					  ,ISNULL(TRunningLots.RunningLots_Qty,0) AS RunningLots_Qty
+					  ,ISNULL(TOpenPOs.OpenPOs_Qty,0) AS OpenPOs_Qty
+					  ,ISNULL(VItemWithStocks.TotalSFStock,0) AS TotalSFStock,VrptOrders.IW_BatchNo,VrptOrders.IW_OrderNo,VrptOrders.FinishedWeight
+					  --,TLotClosed.LotClosed
+					  ,VrptOrders.Weight AS OrderitemWeight,ReadyFinishPrice,Fillingprice,PriceForCost,Packaging_Weight,VrptOrders.OrderType,VrptOrders.ItemPic,
+					  TCurr.Currency,ISNULL(TCurr.ExchRate,0) AS ExchRate,
+					  ISNULL(TRunningLots_All.RunningLots_Qty,0) AS RunningLots_Qty_All,
+					  ISNULL(TOpenPOs_All.OpenPOs_Qty,0) AS OpenPOs_Qty_All
+FROM         dbo.VrptOrders WITH (NOLOCK) 
+LEFT OUTER JOIN VItemSFStock ON dbo.VrptOrders.CompItemCode=VItemSFStock.ItemID
+LEFT OUTER JOIN Companies WITH (NOLOCK)ON VrptOrders.CompanyRefID=Companies.EntryID LEFT OUTER JOIN
+                          (SELECT     OrderNo, ItemCode, RecieptID, IssQty,VenderName,ReturnDT
+                            FROM          dbo.VVendIssdDetail WITH (NOLOCK) INNER JOIN
+                            (SELECT     MIN(EntryID) AS MINEntryID FROM dbo.VVendIssdDetail WITH (NOLOCK) WHERE OrderNo=@OrderNo AND VendID<>653 GROUP BY OrderNo, ItemCode) TI1 ON dbo.VVendIssdDetail.EntryID=TI1.MinEntryID) TabPO ON dbo.VrptOrders.OrderNo = TabPO.OrderNo AND 
+                      dbo.VrptOrders.CompItemID = TabPO.ItemCode LEFT OUTER JOIN
+                          (SELECT     OrderNo, ItemID, SUM(Qty) AS AdjQty
+                            FROM          StockOrderAdjustments WITH (NOLOCK) WHERE OrderNo=@OrderNo
+                            GROUP BY OrderNo, ItemID) TabAdj ON dbo.VrptOrders.OrderNo = TabAdj.OrderNo AND dbo.VrptOrders.CompItemID = TabAdj.ItemID LEFT OUTER JOIN
+                          (SELECT     OrderNo, ItemCode, SUM(Qty) AS PackQty
+                            FROM          VDispatchListDetail  WITH (NOLOCK) WHERE OrderNo=@OrderNo
+                            GROUP BY OrderNo, ItemCode) TabPacked ON dbo.VrptOrders.OrderNo = TabPacked.OrderNo AND 
+                      dbo.VrptOrders.CompItemID = TabPacked.ItemCode LEFT OUTER JOIN
+                          (SELECT     OrderNo, ItemCode, SUM(RcvdQty) AS RcvdQtyQC, SUM(Wastage + LostQty) AS WastageQC, SUM(VendRcvdDetailReWorkDetail.Qty) AS ReWorkQtyQC, 
+                                                   SUM(VendRcvdDetailReWorkDetail.Qty - VendRcvdDetailReWorkDetail.IssQty) AS ReWorkQtyQCBalance
+                            FROM          VendRcvdDetail  WITH (NOLOCK) LEFT OUTER JOIN
+                                                   VendRcvdDetailReWorkDetail  WITH (NOLOCK) ON VendRcvdDetail.EntryID = VendRcvdDetailReWorkDetail.VRD_RefID
+                            WHERE      ProcessID = 69 AND ReqAuth = 0 AND ReWorkLot=0 AND OrderNo=@OrderNo
+                            GROUP BY OrderNo, ItemCode) TabQC ON dbo.VrptOrders.OrderNo = TabQC.OrderNo AND dbo.VrptOrders.CompItemID = TabQC.ItemCode LEFT OUTER JOIN
+                          (SELECT     OrderNo, ItemCode, SUM(RcvdQty) AS RcvdQtyInsp, SUM(Wastage + LostQty) AS WastageInsp, SUM(VendRcvdDetailReWorkDetail.Qty) AS ReWorkQtyInsp,
+			SUM(VendRcvdDetailReWorkDetail.Qty - VendRcvdDetailReWorkDetail.IssQty) AS ReWorkQtyInspBalance
+                            FROM          VendRcvdDetail  WITH (NOLOCK) LEFT OUTER JOIN
+                                                   VendRcvdDetailReWorkDetail  WITH (NOLOCK) ON VendRcvdDetail.EntryID = VendRcvdDetailReWorkDetail.VRD_RefID
+                            WHERE      ProcessID = 65 AND ReqAuth = 0 AND ReWorkLot=0 AND OrderNo=@OrderNo
+                            GROUP BY OrderNo, ItemCode) TabInsp ON dbo.VrptOrders.OrderNo = TabInsp.OrderNo AND dbo.VrptOrders.CompItemID = TabInsp.ItemCode LEFT OUTER JOIN
+		(SELECT VendRcvdDetail.OrderNo,VendRcvdDetail.ItemCode,SUM(VendRcvdDetail.RcvdQty) AS TotalQtyRcvd FROM VendRcvdDetail  WITH (NOLOCK) LEFT OUTER JOIN VendIssdDetail  WITH (NOLOCK) ON VendRcvdDetail.Issue_RefID=VendIssdDetail.EntryID 
+			WHERE ISNULL(VendIssdDetail.LotNo,'0')='0' AND VendRcvdDetail.OrderNo=@OrderNo--VendRcvdDetail.EntryID IN(SELECT MIN(EntryID) FROM VendRcvdDetail WHERE ReWorkLot=0)  
+			GROUP BY VendRcvdDetail.OrderNo,VendRcvdDetail.ItemCode) TTotalRcvd ON dbo.VrptOrders.OrderNo = TTotalRcvd.OrderNo AND dbo.VrptOrders.CompItemID = TTotalRcvd.ItemCode LEFT OUTER JOIN
+		(SELECT OrderNo,ItemCode,SUM(Qty) AS TotalTransferred FROM TransferredToReadyFinishLotsDetail  WITH (NOLOCK) INNER JOIN VendRcvdDetail  WITH (NOLOCK) ON TransferredToReadyFinishLotsDetail.VRD_RefID=VendRcvdDetail.EntryID WHERE OrderNo=@OrderNo
+			GROUP BY OrderNo,ItemCode) TTTRF ON dbo.VrptOrders.OrderNo = TTTRF.OrderNo AND dbo.VrptOrders.CompItemID = TTTRF.ItemCode 
+			
+			
+		LEFT OUTER JOIN (SELECT DISTINCT OrderNo,ItemCode,
+(STUFF((SELECT ','+LotNo + ' ('+CAST(RcvdQty AS VARCHAR(5)) +')' FROM VendRcvdDetail WITH (NOLOCK) 
+	INNER JOIN (SELECT MAX(EntryID) AS MAXEntryID FROM VendRcvdDetail WITH (NOLOCK) WHERE OrderNo=@OrderNo GROUP BY LotNo) T1 ON VendRcvdDetail.EntryID=T1.MaxEntryID
+	WHERE OrderNo=@OrderNo AND VendRcvdDetail.OrderNo=FOrderItems.OrderNo AND VendRcvdDetail.ItemCode=FOrderItems.CompItemCode  ORDER BY LotNo
+	FOR XML PATH(''), TYPE, ROOT).value('root[1]','nvarchar(max)'),1,1,'')) AS PTC
+	FROM FOrderItems WHERE OrderNo=@OrderNo) TPTC ON VrptOrders.OrderNo=TPTC.OrderNo AND VrptOrders.ItemID=TPTC.ItemCode
+		
+
+LEFT OUTER JOIN (
+SELECT DISTINCT OrderNo,ItemCode,
+(STUFF((SELECT CHAR(13)+Description + + ' (' + CONVERT(VARCHAR(50),DT,5) + ') ('  + CAST(RcvdQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) AS VARCHAR(10)) + ')' FROM VendRcvdDetail WITH (NOLOCK) INNER JOIN VendReceived WITH (NOLOCK) ON VendReceived.EntryID=VendRcvdDetail.RefID 
+	INNER JOIN Processes ON VendReceived.ProcessID=Processes.ProcessID
+	INNER JOIN (SELECT MAX(EntryID) AS MAXEntryID FROM VendRcvdDetail WITH (NOLOCK) WHERE OrderNo=@OrderNo AND VendRcvdDetail.OrderNo=FOrderItems.OrderNo AND VendRcvdDetail.ItemCode=FOrderItems.CompItemCode GROUP BY LotNo) T1 ON VendRcvdDetail.EntryID=T1.MAXEntryID
+	FOR XML PATH(''), TYPE, ROOT).value('root[1]','nvarchar(max)'),1,1,'')) AS Processes
+	FROM FOrderItems WHERE OrderNo=@OrderNo) TProcesses ON VrptOrders.OrderNo=TProcesses.OrderNo AND VrptOrders.ItemID=TProcesses.ItemCode
+
+LEFT OUTER JOIN (
+SELECT DISTINCT OrderNo,ItemCode,	
+(STUFF((SELECT CHAR(13) + CHAR(10)+CAST(IssQty AS VARCHAR(5)) FROM VVendIssdDetail_Simple WITH (NOLOCK) INNER JOIN 
+	(SELECT MIN(EntryID) AS MINEntryID FROM dbo.VVendIssdDetail_Simple WITH (NOLOCK) WHERE OrderNo=@OrderNo AND MasterPONo<>''
+	AND VVendIssdDetail_Simple.OrderNo=FOrderItems.OrderNo AND VVendIssdDetail_Simple.ItemCode=FOrderItems.CompItemCode GROUP BY OrderNo,ItemCode,ProcessID) T1 ON VVendIssdDetail_Simple.EntryID=T1.MINEntryID
+	FOR XML PATH(''), TYPE, ROOT).value('root[1]','nvarchar(max)'),1,1,'')) AS POQty
+	FROM FOrderItems WHERE OrderNo=@OrderNo) TPOQty ON VrptOrders.OrderNo=TPOQty.OrderNo AND VrptOrders.ItemID=TPOQty.ItemCode
+	
+	
+	
+LEFT OUTER JOIN (
+SELECT DISTINCT OrderNo,ItemCode,	
+(STUFF((SELECT CHAR(13) + CHAR(10)+RecieptID FROM VVendIssdDetail_Simple WITH (NOLOCK) INNER JOIN 
+	(SELECT MIN(EntryID) AS MINEntryID FROM dbo.VVendIssdDetail_Simple WITH (NOLOCK) WHERE OrderNo=@OrderNo AND ProcessID IN(172,212) 
+	AND VVendIssdDetail_Simple.OrderNo=FOrderItems.OrderNo AND VVendIssdDetail_Simple.ItemCode=FOrderItems.CompItemCode GROUP BY OrderNo,ItemCode,ProcessID) T1 ON VVendIssdDetail_Simple.EntryID=T1.MINEntryID
+	FOR XML PATH(''), TYPE, ROOT).value('root[1]','nvarchar(max)'),1,1,'')) AS PONos
+	FROM FOrderItems WHERE OrderNo=@OrderNo) TPONo ON VrptOrders.OrderNo=TPONo.OrderNo AND VrptOrders.ItemID=TPONo.ItemCode
+	
+LEFT OUTER JOIN (
+SELECT DISTINCT OrderNo,ItemCode,
+(STUFF((SELECT CHAR(13)+CHAR(10)+CAST(CartonNo AS VARCHAR(10)) + '(' + CAST(SUM(Qty) AS VARCHAR(10)) + ')' FROM VDispatchListDetail_Adv WITH (NOLOCK) WHERE OrderNo=@OrderNo
+	AND VDispatchListDetail_Adv.OrderNo=FOrderItems.OrderNo AND VDispatchListDetail_Adv.ItemCode=FOrderItems.CompItemCode GROUP BY OrderNo,ItemCode,CartonNo
+	FOR XML PATH(''), TYPE, ROOT).value('root[1]','nvarchar(max)'),1,1,'')) AS Cartons
+	FROM FOrderItems WHERE OrderNo=@OrderNo) TCartons ON VrptOrders.OrderNo=TCartons.OrderNo AND VrptOrders.ItemID=TCartons.ItemCode
+
+LEFT OUTER JOIN (
+SELECT DISTINCT OrderNo,ItemCode,
+(STUFF((SELECT CHAR(13)+VendRcvdDetail.LotNo+ ' (' + CAST(SUM(VendRcvdDetail.RcvdQty) AS VARCHAR(10)) + ')' FROM VendRcvdDetail WITH (NOLOCK) 
+	INNER JOIN VendIssdDetail ON VendRcvdDetail.Issue_RefID=VendIssdDetail.EntryID WHERE VendIssdDetail.LotNo='0' AND VendRcvdDetail.ReWorkLot=0 AND VendRcvdDetail.EntryID NOT IN(SELECT EntryID FROM LotTransferDetails)
+		AND VendRcvdDetail.OrderNo=@OrderNo	
+		AND VendRcvdDetail.OrderNo=FOrderItems.OrderNo AND VendRcvdDetail.ItemCode=ForderItems.CompItemCode
+		GROUP BY VendRcvdDetail.LotNo
+	FOR XML PATH(''), TYPE, ROOT).value('root[1]','nvarchar(max)'),1,1,'')) AS InitialMakerRcvings
+	FROM FOrderItems WHERE OrderNo=@OrderNo) TIMR ON VrptOrders.OrderNo=TIMR.OrderNo AND VrptOrders.ItemID=TIMR.ItemCode
+	
+LEFT OUTER JOIN (SELECT DISTINCT OrderNo,ItemCode,
+(STUFF((SELECT CHAR(13)+CHAR(10)+VenderName FROM VendIssdDetail WITH (NOLOCK) INNER JOIN VendIssued WITH (NOLOCK) ON VendIssued.EntryID=VendIssdDetail.RefID INNER JOIN Makers WITH (NOLOCK) ON Makers.VendID=VendIssued.VendID INNER JOIN
+	(SELECT MIN(EntryID) MINEntryID FROM dbo.VVendIssdDetail_Simple WITH (NOLOCK) WHERE MasterPONo<>'' AND VVendIssdDetail_Simple.OrderNo=@OrderNo AND VVendIssdDetail_Simple.OrderNo=FOrderItems.OrderNo AND VVendIssdDetail_Simple.ItemCode=ForderItems.CompItemCode GROUP BY OrderNo,ItemCode,ProcessID) T1 ON VendIssdDetail.EntryID=T1.MinEntryID
+	FOR XML PATH(''), TYPE, ROOT).value('root[1]','nvarchar(max)'),1,1,'')) AS POMakerName
+	FROM FOrderItems WHERE OrderNo=@OrderNo) TPOMN ON VrptOrders.OrderNo=TPOMN.OrderNo AND VrptOrders.ItemID=TPOMN.ItemCode
+	
+LEFT JOIN VItemWithStocks ON VrptOrders.CompItemCode=VItemWithStocks.ItemID
+LEFT JOIN (SELECT ItemCode,SUM(Qty) AS RunningLots_Qty FROM VRunningLots_Simple 
+	WHERE OrderNo IN ('Stock-Order','Stock-OrderIss') GROUP BY ItemCode) TRunningLots 
+	ON VrptOrders.CompItemCode=TRunningLots.ItemCode
+	LEFT JOIN (SELECT ItemCode,SUM(VItemOpenPOs.Qty) AS OpenPOs_Qty FROM VItemOpenPOs WHERE OrderNo IN ('Stock-Order','Stock-OrderIss') GROUP BY ItemCode) 
+	TOpenPOs ON VrptOrders.CompItemCode=TOpenPOs.ItemCode
+
+	LEFT JOIN 
+	(SELECT Currency,ExchRate FROM CurrencyExchangeRates WHERE DT IN (SELECT MAX(DT) FROM CurrencyExchangeRates) AND 
+	ISNULL(Currency,'')<>'' GROUP BY Currency,ExchRate) TCurr ON 
+	VrptOrders.Curr=TCurr.Currency
+
+	LEFT JOIN (SELECT ItemCode,SUM(Qty) AS RunningLots_Qty FROM VRunningLots_Simple 
+	--WHERE OrderNo IN ('Stock-Order','Stock-OrderIss') 
+	GROUP BY ItemCode) TRunningLots_All
+	ON VrptOrders.CompItemCode=TRunningLots_All.ItemCode
+	LEFT JOIN (SELECT ItemCode,SUM(VItemOpenPOs.Qty) AS OpenPOs_Qty FROM VItemOpenPOs 
+	--WHERE OrderNo IN ('Stock-Order','Stock-OrderIss') 
+	GROUP BY ItemCode) 
+	TOpenPOs_All ON VrptOrders.CompItemCode=TOpenPOs_All.ItemCode
+
+
+WHERE VrptOrders.OrderNo=@OrderNo
+
 END
 GO
 
-CREATE   PROCEDURE [dbo].[ProductionOrderReportPHF_SP_Old] (@OrderNo AS VARCHAR(255)) AS
+-- [MISSING] Stored Procedure [dbo].[ProductionOrderReportPHF_SP_Old]
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER PROCEDURE [dbo].[ProductionOrderReportPHF_SP_Old] (@OrderNo AS VARCHAR(255)) AS
 
 BEGIN
 	SET ANSI_NULLS ON
@@ -7187,22 +7074,13 @@ LEFT OUTER JOIN (SELECT DISTINCT OrderNo,ItemCode,
 	WHERE VrptOrders.OrderNo=@OrderNo
 
 END
-
 GO
+
+-- [MODIFIED] Stored Procedure [dbo].[PTC_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[PTC_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[PTC_SP];
-END
-GO
-
-CREATE PROCEDURE [dbo].[PTC_SP] (@LotNo AS VARCHAR(50)) AS
+CREATE OR ALTER PROCEDURE [dbo].[PTC_SP] (@LotNo AS VARCHAR(50)) AS
 
 BEGIN
 --SET ANSI_WARNINGS OFF
@@ -7434,26 +7312,16 @@ FROM            (SELECT        OrderNo, ItemCode, CompItemCode, SUM(Qty) AS Qty
 		END	*/
 --SET ANSI_WARNINGS ON
 END
-
-
 GO
+
+-- [MISSING] Stored Procedure [dbo].[Running_Lots_Summary_Hubwise]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Running_Lots_Summary_Hubwise]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[Running_Lots_Summary_Hubwise];
-END
-GO
-
 -- ====================================================================================================
 -- PART 6: STORED PROCEDURES
 -- ====================================================================================================
-CREATE   PROCEDURE Running_Lots_Summary_Hubwise(@DTFrom DATETIME,@DTTo DATETIME,@OrderNo VARCHAR(50)='0')
+CREATE OR ALTER PROCEDURE Running_Lots_Summary_Hubwise(@DTFrom DATETIME,@DTTo DATETIME,@OrderNo VARCHAR(50)='0')
 
 AS
 BEGIN
@@ -7481,21 +7349,313 @@ BEGIN
 	GROUP BY Hub_Name
 
 END
-
 GO
+
+-- [MISSING] Stored Procedure [dbo].[SP_GetProductionItemList]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[SP_VendAssItem]') AND type IN (N'P'))
+CREATE OR ALTER PROCEDURE [dbo].[SP_GetProductionItemList]
+(
+    @LotNo             VARCHAR(50)  = NULL,
+    @DateRangeMode     INT          = 0,
+    @DtFrom            DATETIME     = NULL,
+    @DtTo              DATETIME     = NULL,
+    @CustCode          VARCHAR(50)  = NULL,
+    @Country           VARCHAR(50)  = NULL,
+    @GroupID           INT          = 0,
+    @OrderNo           VARCHAR(50)  = NULL,
+    @ProcessID         INT          = 0,
+    @VendID            INT          = 0,
+    @ItemCode          VARCHAR(50)  = NULL,
+    @ShowRepairLots    BIT          = 1,
+    @ShowRegularLots   BIT          = 1,
+    @ShowLotsOnly      BIT          = 1,
+    @ShowNotYetStarted BIT          = 1,
+    @Hub               VARCHAR(100) = NULL
+)
+AS
 BEGIN
-    DROP PROCEDURE [dbo].[SP_VendAssItem];
+    SET NOCOUNT ON;
+
+    -- 1. Materialize VRunningLots_Simple ONCE per session (multi-user safe)
+    SELECT
+        VRL.ItemCode,
+        VRL.LotNo,
+        VRL.OrderNo,
+        VRL.Description,
+        VRL.Qty,
+        VRL.ProcessID,
+        VRL.VendID,
+        VRL.ReWorkLot,
+        VRL.PolishingItemSNo,
+        VRL.SNO,
+        VRL.DT,
+        QC.TrayNo
+    INTO #RunningLots
+    FROM dbo.VRunningLots_Simple AS VRL WITH (NOLOCK)
+    LEFT OUTER JOIN dbo.VendRcvdDetail_QC_Report AS QC WITH (NOLOCK) ON VRL.VRD_EntryID = QC.VRD_RefID;
+
+    CREATE NONCLUSTERED INDEX IX_TmpRL_LotNo ON #RunningLots (LotNo);
+    CREATE NONCLUSTERED INDEX IX_TmpRL_OrderItem ON #RunningLots (OrderNo, ItemCode) INCLUDE (Qty);
+
+    SELECT OrderNo, ItemCode, SUM(Qty) AS RLQty
+    INTO #RunningSums
+    FROM #RunningLots
+    GROUP BY OrderNo, ItemCode;
+
+    CREATE CLUSTERED INDEX IX_TmpRS_OrderItem ON #RunningSums (OrderNo, ItemCode);
+
+    -- 2. Materialize VUnshippedOrderItemList ONCE
+    SELECT
+        OrderNo,
+        CompItemCode,
+        DT,
+        OrderQty,
+        ShippedQty,
+        Remarks,
+        Price,
+        PriceForCost
+    INTO #Unshipped
+    FROM dbo.VUnshippedOrderItemList WITH (NOLOCK);
+
+    CREATE CLUSTERED INDEX IX_TmpUnsh_OrderItem ON #Unshipped (OrderNo, CompItemCode);
+
+    SELECT CompItemCode, SUM(OrderQty - ShippedQty) AS TLUnShippedQty
+    INTO #UnshippedByItem
+    FROM #Unshipped
+    GROUP BY CompItemCode;
+
+    CREATE CLUSTERED INDEX IX_TmpUnshItem ON #UnshippedByItem (CompItemCode);
+
+    -- 3. Materialize small lookup/aggregation views ONCE instead of per-row OUTER APPLY
+    SELECT OrderNo, ItemCode, SUM(Qty) AS OpenPOQty, MAX(MasterPONo) AS MasterPONo
+    INTO #OpenPOs
+    FROM dbo.VItemOpenPOs WITH (NOLOCK)
+    GROUP BY OrderNo, ItemCode;
+
+    CREATE CLUSTERED INDEX IX_TmpOpenPOs ON #OpenPOs (OrderNo, ItemCode);
+
+    SELECT OrderNo, ItemCode, SUM(InnerQty) AS Qty
+    INTO #Dispatch
+    FROM dbo.VDispatchListDetail_Ex_Orderwise WITH (NOLOCK)
+    GROUP BY OrderNo, ItemCode;
+
+    CREATE CLUSTERED INDEX IX_TmpDispatch ON #Dispatch (OrderNo, ItemCode);
+
+    SELECT
+        ItemID,
+        SUM(CASE WHEN R1 = 1 THEN Qty - IssdQty ELSE 0 END) AS R1,
+        SUM(CASE WHEN R1 = 0 THEN Qty - IssdQty ELSE 0 END) AS R2
+    INTO #SF
+    FROM dbo.VStockOrderOpening WITH (NOLOCK)
+    WHERE Qty > IssdQty
+    GROUP BY ItemID;
+
+    CREATE CLUSTERED INDEX IX_TmpSF ON #SF (ItemID);
+
+    SELECT ItemID, SUM(NetQty) AS PackStock
+    INTO #PackStock
+    FROM dbo.VItemsWithShelfWiseStock WITH (NOLOCK)
+    GROUP BY ItemID;
+
+    CREATE CLUSTERED INDEX IX_TmpPackStock ON #PackStock (ItemID);
+
+    -- 4. Compute lot-level dates, wastage, and tray ONLY for active running lots
+    SELECT DISTINCT LotNo INTO #ActiveLotNos FROM #RunningLots WHERE LotNo <> '';
+    CREATE CLUSTERED INDEX IX_TmpActiveLots ON #ActiveLotNos (LotNo);
+
+    SELECT vrd.LotNo, MIN(vr.DT) AS StartDT
+    INTO #LotStartRcvd
+    FROM dbo.vendRcvdDetail AS vrd WITH (NOLOCK)
+    INNER JOIN #ActiveLotNos AS al ON vrd.LotNo = al.LotNo
+    INNER JOIN dbo.VendReceived AS vr WITH (NOLOCK) ON vr.EntryID = vrd.RefID
+    GROUP BY vrd.LotNo;
+
+    CREATE CLUSTERED INDEX IX_TmpLotRcvd ON #LotStartRcvd (LotNo);
+
+    SELECT vid.LotNo, MIN(vi.DT) AS StartDT
+    INTO #LotStartIssd
+    FROM dbo.VendIssdDetail AS vid WITH (NOLOCK)
+    INNER JOIN #ActiveLotNos AS al ON vid.LotNo = al.LotNo
+    INNER JOIN dbo.VendIssued AS vi WITH (NOLOCK) ON vi.EntryID = vid.RefID
+    GROUP BY vid.LotNo;
+
+    CREATE CLUSTERED INDEX IX_TmpLotIssd ON #LotStartIssd (LotNo);
+
+    SELECT vrd.LotNo, SUM(vrd.Wastage) AS Lot_Wastage_Qty
+    INTO #LotWastage
+    FROM dbo.vendRcvdDetail AS vrd WITH (NOLOCK)
+    INNER JOIN #ActiveLotNos AS al ON vrd.LotNo = al.LotNo
+    GROUP BY vrd.LotNo;
+
+    CREATE CLUSTERED INDEX IX_TmpLotWastage ON #LotWastage (LotNo);
+
+    SELECT vrd.LotNo, MAX(qc.TrayNo) AS TrayNo
+    INTO #LotTray
+    FROM dbo.VendRcvdDetail_QC_Report AS qc WITH (NOLOCK)
+    INNER JOIN dbo.vendRcvdDetail AS vrd WITH (NOLOCK) ON vrd.EntryID = qc.VRD_RefID
+    INNER JOIN #ActiveLotNos AS al ON vrd.LotNo = al.LotNo
+    GROUP BY vrd.LotNo;
+
+    CREATE CLUSTERED INDEX IX_TmpLotTray ON #LotTray (LotNo);
+
+    -- 5. Combine running lots and not-yet-started items, applying filters
+    ;WITH BaseRows AS (
+        SELECT
+            ISNULL(lsr.StartDT, lsi.StartDT) AS StartDT,
+            RL.LotNo,
+            RL.ItemCode,
+            RL.Qty,
+            RL.Description,
+            DATEDIFF(day, RL.DT, GETDATE()) AS LastProcessDays,
+            RL.OrderNo,
+            CAST('' AS varchar(255)) AS Remarks,
+            RL.DT,
+            RL.ProcessID,
+            RL.ReWorkLot,
+            0 AS EntryType,
+            pr.Remarks AS POIRemarks,
+            0 AS OpenPOQty,
+            RL.VendID,
+            CASE WHEN RL.SNO <= RL.PolishingItemSNo THEN 1 ELSE 0 END AS R1,
+            mpo.MasterPONo,
+            RL.TrayNo
+        FROM #RunningLots AS RL
+        LEFT OUTER JOIN dbo.POI_Remarks AS pr WITH (NOLOCK) ON RL.LotNo = pr.LotNo
+        LEFT OUTER JOIN dbo.VLotsWithMasterPONo AS mpo WITH (NOLOCK) ON RL.LotNo = mpo.LotNo
+        LEFT OUTER JOIN #LotStartRcvd AS lsr ON RL.LotNo = lsr.LotNo
+        LEFT OUTER JOIN #LotStartIssd AS lsi ON RL.LotNo = lsi.LotNo
+
+        UNION ALL
+
+        SELECT
+            u.DT AS StartDT,
+            '' AS LotNo,
+            u.CompItemCode AS ItemCode,
+            u.OrderQty - u.ShippedQty - ISNULL(rs.RLQty, 0) AS Qty,
+            '' AS Description,
+            0 AS LastProcessDays,
+            u.OrderNo,
+            u.Remarks,
+            u.DT,
+            0 AS ProcessID,
+            CAST(0 AS bit) AS ReWorkLot,
+            1 AS EntryType,
+            pr1.Remarks AS POIRemarks,
+            ISNULL(opo.OpenPOQty, 0) AS OpenPOQty,
+            0 AS VendID,
+            0 AS R1,
+            opo.MasterPONo,
+            '' AS TrayNo
+        FROM #Unshipped AS u
+        LEFT OUTER JOIN dbo.POI_Remarks AS pr1 WITH (NOLOCK)
+            ON u.OrderNo = pr1.OrderNo
+           AND u.CompItemCode = pr1.ItemCode
+        LEFT OUTER JOIN #RunningSums AS rs
+            ON u.OrderNo = rs.OrderNo
+           AND u.CompItemCode = rs.ItemCode
+        LEFT OUTER JOIN #OpenPOs AS opo
+            ON u.OrderNo = opo.OrderNo
+           AND u.CompItemCode = opo.ItemCode
+    )
+    SELECT
+        b.StartDT,
+        b.LotNo,
+        b.ItemCode,
+        b.Qty,
+        b.Description,
+        b.LastProcessDays,
+        b.OrderNo,
+        b.Remarks,
+        b.DT,
+        b.ProcessID,
+        b.ReWorkLot,
+        i.GroupID,
+        fco.CustCode,
+        fco.Country,
+        ISNULL(rs2.RLQty, 0) AS TLRunning,
+        ISNULL(rs2.RLQty, 0) AS TLRunning_Order,
+        tsf.R1,
+        tsf.R2,
+        tp.PackStock,
+        i.ItemName,
+        u1.OrderNo AS UnShipped_OrderNo,
+        b.EntryType,
+        b.POIRemarks,
+        b.OpenPOQty,
+        b.VendID,
+        b.R1 AS RunningLots_R1,
+        ISNULL(ubi.TLUnShippedQty, 0) AS TLUnShippedQty,
+        lw.Lot_Wastage_Qty,
+        u1.Price,
+        u1.PriceForCost,
+        foi.Price AS FOI_Price,
+        fc.Curr,
+        lt.TrayNo,
+        b.MasterPONo,
+        foi.DeliveryDT AS ItemDeliveryDT,
+        pgp.Hub_Name,
+        b.TrayNo AS Lot_TrayNo,
+        ISNULL(td.Qty, 0) AS DispatchQty,
+        foi.OrderQty
+    FROM BaseRows AS b
+    INNER JOIN dbo.Items AS i WITH (NOLOCK) ON b.ItemCode = i.ItemID
+    INNER JOIN (
+        SELECT OrderNo, CompItemCode, MAX(Price) AS Price, MAX(DeliveryDT) AS DeliveryDT, SUM(Qty) AS OrderQty
+        FROM dbo.FOrderItems WITH (NOLOCK)
+        GROUP BY OrderNo, CompItemCode
+    ) AS foi ON b.ItemCode = foi.CompItemCode AND b.OrderNo = foi.OrderNo
+    LEFT OUTER JOIN dbo.FCustomerOrders AS fco WITH (NOLOCK) ON fco.OrderNo = b.OrderNo
+    LEFT OUTER JOIN dbo.ForeignCustomers AS fc WITH (NOLOCK) ON fc.CustCode = fco.CustCode AND fc.Country = fco.Country
+    LEFT OUTER JOIN #Unshipped AS u1 ON b.ItemCode = u1.CompItemCode AND b.OrderNo = u1.OrderNo
+    LEFT OUTER JOIN #RunningSums AS rs2 ON b.OrderNo = rs2.OrderNo AND b.ItemCode = rs2.ItemCode
+    LEFT OUTER JOIN #UnshippedByItem AS ubi ON i.ItemID = ubi.CompItemCode
+    LEFT OUTER JOIN dbo.ItemProcessGroups AS ipg WITH (NOLOCK) ON b.ItemCode = ipg.ItemID
+    LEFT OUTER JOIN dbo.ProcessGroupsProcesses AS pgp WITH (NOLOCK)
+        ON ipg.PG_RefID = pgp.Group_RefID
+       AND b.ProcessID = pgp.Process_RefID
+    LEFT OUTER JOIN #Dispatch AS td ON b.OrderNo = td.OrderNo AND b.ItemCode = td.ItemCode
+    LEFT OUTER JOIN #SF AS tsf ON b.ItemCode = tsf.ItemID
+    LEFT OUTER JOIN #PackStock AS tp ON b.ItemCode = tp.ItemID
+    LEFT OUTER JOIN #LotWastage AS lw ON b.LotNo = lw.LotNo
+    LEFT OUTER JOIN #LotTray AS lt ON b.LotNo = lt.LotNo
+    WHERE (u1.OrderNo IS NOT NULL OR b.OrderNo IN ('Stock-Order', 'Stock-OrderIss'))
+      AND (
+          (NULLIF(LTRIM(RTRIM(@LotNo)), '') IS NOT NULL AND b.LotNo = LTRIM(RTRIM(@LotNo)))
+          OR (
+              NULLIF(LTRIM(RTRIM(@LotNo)), '') IS NULL
+              AND b.Qty > 0
+              AND (@DateRangeMode = 0 OR (b.DT >= @DtFrom AND b.DT <= @DtTo))
+              AND (NULLIF(@CustCode, '0') IS NULL OR fco.CustCode = @CustCode)
+              AND (NULLIF(@Country, '0') IS NULL OR fco.Country = @Country)
+              AND (ISNULL(@GroupID, 0) = 0 OR i.GroupID = @GroupID)
+              AND (NULLIF(@OrderNo, '0') IS NULL OR b.OrderNo = @OrderNo)
+              AND (ISNULL(@ProcessID, 0) = 0 OR b.ProcessID = @ProcessID)
+              AND (ISNULL(@VendID, 0) = 0 OR b.VendID = @VendID)
+              AND (NULLIF(@ItemCode, '0') IS NULL OR b.ItemCode = @ItemCode)
+              AND (@ShowRepairLots = 1 OR b.ReWorkLot = 0)
+              AND (@ShowRegularLots = 1 OR b.ReWorkLot = 1)
+              AND (NULLIF(@Hub, '0') IS NULL OR pgp.Hub_Name = @Hub)
+              AND (
+                  (@ShowLotsOnly = 1 AND @ShowNotYetStarted = 1 AND ((b.EntryType <> 0 AND ISNULL(td.Qty, 0) < foi.OrderQty) OR b.EntryType <> 1))
+                  OR (
+                      NOT (@ShowLotsOnly = 1 AND @ShowNotYetStarted = 1)
+                      AND (@ShowLotsOnly = 1 OR (b.EntryType <> 0 AND ISNULL(td.Qty, 0) < foi.OrderQty))
+                      AND (@ShowNotYetStarted = 1 OR b.EntryType <> 1)
+                  )
+              )
+          )
+      )
+    ORDER BY b.StartDT DESC;
 END
 GO
-CREATE   PROCEDURE [dbo].[SP_VendAssItem] 
+
+-- [MODIFIED] Stored Procedure [dbo].[SP_VendAssItem]
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER PROCEDURE [dbo].[SP_VendAssItem] 
     @VendID AS INT,
     @ItemID AS VARCHAR(50) = '0',
     @ProcessID AS INT,
@@ -7536,24 +7696,17 @@ BEGIN
     END
 END
 GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
 
+-- [MISSING] Stored Procedure [dbo].[Track_Remaining_Qty_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Track_Remaining_Qty_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[Track_Remaining_Qty_SP];
-END
 GO
 -- =============================================
 -- Author:		<Author,,Name>
 -- Create date: <Create Date,,>
 -- Description:	<Description,,>
 -- =============================================
-CREATE PROCEDURE [dbo].[Track_Remaining_Qty_SP] (@OrderNo VARCHAR(50))
+CREATE OR ALTER PROCEDURE [dbo].[Track_Remaining_Qty_SP] (@OrderNo VARCHAR(50))
 AS
 BEGIN
 	-- SET NOCOUNT ON added to prevent extra result sets from
@@ -7586,27 +7739,18 @@ SELECT FCO.CustCode,FCO.Country,FCO.OrderNO,FOI.CompItemCode,FOI.ItemCode,VItems
 
     
 END
-
 GO
+
+-- [MISSING] Stored Procedure [dbo].[Trial_Balance_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Trial_Balance_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[Trial_Balance_SP];
-END
-GO
-
 -- =============================================
 -- Author:		Asim Arif
 -- Create date: Feb-2017
 -- Description:	Trial Balance (Fastest, Simplest)
 -- =============================================
-CREATE   PROCEDURE [dbo].[Trial_Balance_SP] (@DTFrom DATETIME,@DTTo DATETIME,@Code VARCHAR(50)='0')
+CREATE OR ALTER PROCEDURE [dbo].[Trial_Balance_SP] (@DTFrom DATETIME,@DTTo DATETIME,@Code VARCHAR(50)='0')
 	
 AS
 BEGIN
@@ -7678,20 +7822,11 @@ BEGIN
 	DROP TABLE #Accs_Parent
 	DROP TABLE #Accs_Heads
 END
-
-
 GO
+
+-- [MISSING] Stored Procedure [dbo].[Trial_Balance_SP_Ex]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Trial_Balance_SP_Ex]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[Trial_Balance_SP_Ex];
-END
 GO
 -- =============================================
 -- Author:		Asim Arif
@@ -7699,7 +7834,7 @@ GO
 -- Create date: Feb-2017
 -- Description:	Trial Balance (Fastest, Simplest)
 -- =============================================
-CREATE   PROCEDURE [dbo].[Trial_Balance_SP_Ex] (
+CREATE OR ALTER PROCEDURE [dbo].[Trial_Balance_SP_Ex] (
     @DTFrom DATETIME,
     @DTTo DATETIME,
     @Code VARCHAR(50)='0'
@@ -7818,28 +7953,306 @@ BEGIN
 	
     DROP TABLE #Accs
 END
-
-
 GO
+
+-- [MODIFIED] Stored Procedure [dbo].[UpdateMaterialLocation]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[User_Activity_Report_SP]') AND type IN (N'P'))
+CREATE OR ALTER PROCEDURE [dbo].[UpdateMaterialLocation]
+(
+    @MaterialID    VARCHAR(50),
+    @LocationID    INT,
+    @Qty           REAL,
+    @Access        BIT         = 0,
+    @NewLocationID INT         = 0,
+    @UserName      VARCHAR(50) = '',
+    @MachineName   VARCHAR(50) = '',
+    @Sheets        INT         = 0,
+    @PORefNo       VARCHAR(50) = '',
+    @DetailEntryID INT         = 0,
+    @BatchNo       VARCHAR(50) = '',
+    @LotNo         VARCHAR(50) = ''
+)
+AS
 BEGIN
-    DROP PROCEDURE [dbo].[User_Activity_Report_SP];
+    SET NOCOUNT ON;
+
+    SET @BatchNo       = ISNULL(@BatchNo, '');
+    SET @LotNo         = ISNULL(@LotNo, '');
+    SET @PORefNo       = ISNULL(@PORefNo, '');
+    SET @Sheets        = ISNULL(@Sheets, 0);
+    SET @Access        = ISNULL(@Access, 0);
+    SET @NewLocationID = ISNULL(@NewLocationID, 0);
+    SET @DetailEntryID = ISNULL(@DetailEntryID, 0);
+
+    DECLARE @TargetQty DECIMAL(18, 4) = ROUND(CAST(ISNULL(@Qty, 0) AS DECIMAL(18, 4)), 4);
+    DECLARE @TempQty   DECIMAL(18, 4) = 0;
+    DECLARE @TempTot   DECIMAL(18, 4) = 0;
+    DECLARE @EntryID   INT;
+    DECLARE @CurrQty   DECIMAL(18, 4);
+    DECLARE @Rcvd_RefID INT;
+    DECLARE @RowBatchNo VARCHAR(50);
+    DECLARE @RowLotNo   VARCHAR(50);
+    DECLARE @RefID     INT;
+
+    IF @TargetQty > 0
+    BEGIN
+        DECLARE @Cursor_UpdateLocation CURSOR;
+
+        IF @BatchNo = '' AND @LotNo = ''
+            SET @Cursor_UpdateLocation = CURSOR LOCAL FAST_FORWARD FOR
+                SELECT
+                    mls.EntryID,
+                    ROUND(CAST(ISNULL(mls.QtyPlaced, 0) AS DECIMAL(18, 4)) - CAST(ISNULL(mls.QtyIssued, 0) AS DECIMAL(18, 4)), 4) AS AvailQty,
+                    mls.Rcvd_RefID,
+                    ISNULL(mls.BatchNo, ''),
+                    ISNULL(mls.LotNo, '')
+                FROM dbo.MaterialLocationwiseStatus AS mls WITH (UPDLOCK, ROWLOCK)
+                INNER JOIN dbo.VendRcvdDetailPO AS vrdp ON mls.Rcvd_RefID = vrdp.EntryID
+                WHERE vrdp.MaterialID = @MaterialID
+                  AND mls.Shelf_RefID = @LocationID
+                  AND (CAST(ISNULL(mls.QtyPlaced, 0) AS DECIMAL(18, 4)) - CAST(ISNULL(mls.QtyIssued, 0) AS DECIMAL(18, 4))) > 0.0001
+                ORDER BY mls.EntryID ASC;
+        ELSE
+            SET @Cursor_UpdateLocation = CURSOR LOCAL FAST_FORWARD FOR
+                SELECT
+                    mls.EntryID,
+                    ROUND(CAST(ISNULL(mls.QtyPlaced, 0) AS DECIMAL(18, 4)) - CAST(ISNULL(mls.QtyIssued, 0) AS DECIMAL(18, 4)), 4) AS AvailQty,
+                    mls.Rcvd_RefID,
+                    ISNULL(mls.BatchNo, ''),
+                    ISNULL(mls.LotNo, '')
+                FROM dbo.MaterialLocationwiseStatus AS mls WITH (UPDLOCK, ROWLOCK)
+                INNER JOIN dbo.VendRcvdDetailPO AS vrdp ON mls.Rcvd_RefID = vrdp.EntryID
+                WHERE vrdp.MaterialID = @MaterialID
+                  AND mls.Shelf_RefID = @LocationID
+                  AND ISNULL(mls.BatchNo, '') = @BatchNo
+                  AND ISNULL(mls.LotNo, '') = @LotNo
+                  AND (CAST(ISNULL(mls.QtyPlaced, 0) AS DECIMAL(18, 4)) - CAST(ISNULL(mls.QtyIssued, 0) AS DECIMAL(18, 4))) > 0.0001
+                ORDER BY mls.EntryID ASC;
+
+        OPEN @Cursor_UpdateLocation;
+        FETCH NEXT FROM @Cursor_UpdateLocation INTO @EntryID, @CurrQty, @Rcvd_RefID, @RowBatchNo, @RowLotNo;
+
+        WHILE @@FETCH_STATUS = 0 AND @TempTot < @TargetQty
+        BEGIN
+            IF (@CurrQty > (@TargetQty - @TempTot))
+                SET @TempQty = @TargetQty - @TempTot;
+            ELSE
+                SET @TempQty = @CurrQty;
+
+            IF @TempQty <= 0
+                BREAK;
+
+            UPDATE dbo.MaterialLocationwiseStatus
+            SET QtyIssued = CAST(ROUND(CAST(ISNULL(QtyIssued, 0) AS DECIMAL(18, 4)) + @TempQty, 4) AS REAL)
+            WHERE EntryID = @EntryID;
+
+            IF @DetailEntryID > 0
+                INSERT INTO dbo.RMID_MLS_Details (RMID_RefID, MLS_RefID, Qty)
+                VALUES (@DetailEntryID, @EntryID, CAST(@TempQty AS REAL));
+
+            IF @Access = 1
+            BEGIN
+                INSERT INTO dbo.MaterialLocationwiseStatus (Rcvd_RefID, Shelf_RefID, QtyPlaced, QtyIssued, UserName, MachineName, BatchNo, LotNo)
+                VALUES (@Rcvd_RefID, @NewLocationID, CAST(@TempQty AS REAL), 0, @UserName, @MachineName, @RowBatchNo, @RowLotNo);
+
+                SET @RefID = CAST(SCOPE_IDENTITY() AS INT);
+
+                INSERT INTO dbo.MaterialMovements (MLS_From_RefID, MLS_To_RefID, UserName, MachineName, QtyMoved)
+                VALUES (@EntryID, @RefID, @UserName, @MachineName, CAST(@TempQty AS REAL));
+            END
+
+            SET @TempTot = @TempTot + @TempQty;
+            FETCH NEXT FROM @Cursor_UpdateLocation INTO @EntryID, @CurrQty, @Rcvd_RefID, @RowBatchNo, @RowLotNo;
+        END
+
+        CLOSE @Cursor_UpdateLocation;
+        DEALLOCATE @Cursor_UpdateLocation;
+
+        IF (@TargetQty - @TempTot) > 0.001
+        BEGIN
+            DECLARE @ErrMsg NVARCHAR(400) =
+                'Insufficient shelf stock for material ' + ISNULL(@MaterialID, '') +
+                ' on location #' + CAST(ISNULL(@LocationID, 0) AS VARCHAR(20)) +
+                '. Requested: ' + CAST(@TargetQty AS VARCHAR(30)) +
+                ', Available: ' + CAST(@TempTot AS VARCHAR(30)) + '.';
+            THROW 51001, @ErrMsg, 1;
+        END
+    END
+
+    IF @Sheets > 0
+    BEGIN
+        DECLARE @Cursor_UpdateLocationSheets CURSOR;
+        DECLARE @CurrSheets INT;
+        DECLARE @TempSheets INT = 0;
+        DECLARE @TempSheetsTot INT = 0;
+
+        IF @PORefNo = ''
+            SET @Cursor_UpdateLocationSheets = CURSOR LOCAL FAST_FORWARD FOR
+                SELECT
+                    mls.EntryID,
+                    ISNULL(mls.SheetsPlaced, 0) - ISNULL(mls.SheetsIssued, 0),
+                    mls.Rcvd_RefID,
+                    ISNULL(mls.BatchNo, ''),
+                    ISNULL(mls.LotNo, '')
+                FROM dbo.MaterialLocationwiseStatus AS mls WITH (UPDLOCK, ROWLOCK)
+                INNER JOIN dbo.VendRcvdDetailPO AS vrdp ON mls.Rcvd_RefID = vrdp.EntryID
+                WHERE (ISNULL(mls.SheetsPlaced, 0) - ISNULL(mls.SheetsIssued, 0)) > 0
+                  AND vrdp.MaterialID = @MaterialID
+                  AND mls.Shelf_RefID = @LocationID
+                ORDER BY mls.EntryID ASC;
+        ELSE
+            SET @Cursor_UpdateLocationSheets = CURSOR LOCAL FAST_FORWARD FOR
+                SELECT
+                    mls.EntryID,
+                    ISNULL(mls.SheetsPlaced, 0) - ISNULL(mls.SheetsIssued, 0),
+                    mls.Rcvd_RefID,
+                    ISNULL(mls.BatchNo, ''),
+                    ISNULL(mls.LotNo, '')
+                FROM dbo.MaterialLocationwiseStatus AS mls WITH (UPDLOCK, ROWLOCK)
+                INNER JOIN dbo.VendRcvdDetailPO AS vrdp ON mls.Rcvd_RefID = vrdp.EntryID
+                WHERE (ISNULL(mls.SheetsPlaced, 0) - ISNULL(mls.SheetsIssued, 0)) > 0
+                  AND vrdp.MaterialID = @MaterialID
+                  AND mls.Shelf_RefID = @LocationID
+                  AND vrdp.PORefNo = @PORefNo
+                ORDER BY mls.EntryID ASC;
+
+        OPEN @Cursor_UpdateLocationSheets;
+        FETCH NEXT FROM @Cursor_UpdateLocationSheets INTO @EntryID, @CurrSheets, @Rcvd_RefID, @RowBatchNo, @RowLotNo;
+
+        WHILE @@FETCH_STATUS = 0 AND @TempSheetsTot < @Sheets
+        BEGIN
+            IF (@CurrSheets > (@Sheets - @TempSheetsTot))
+                SET @TempSheets = @Sheets - @TempSheetsTot;
+            ELSE
+                SET @TempSheets = @CurrSheets;
+
+            IF @TempSheets <= 0
+                BREAK;
+
+            UPDATE dbo.MaterialLocationwiseStatus
+            SET SheetsIssued = ISNULL(SheetsIssued, 0) + @TempSheets
+            WHERE EntryID = @EntryID;
+
+            IF @DetailEntryID > 0
+                INSERT INTO dbo.RMID_MLS_Sheets_Details (RMID_RefID, MLS_RefID, Sheets)
+                VALUES (@DetailEntryID, @EntryID, @TempSheets);
+
+            IF @Access = 1
+            BEGIN
+                INSERT INTO dbo.MaterialLocationwiseStatus (Rcvd_RefID, Shelf_RefID, SheetsPlaced, SheetsIssued, UserName, MachineName, BatchNo, LotNo)
+                VALUES (@Rcvd_RefID, @NewLocationID, @TempSheets, 0, @UserName, @MachineName, @RowBatchNo, @RowLotNo);
+
+                SET @RefID = CAST(SCOPE_IDENTITY() AS INT);
+
+                INSERT INTO dbo.MaterialMovements (MLS_From_RefID, MLS_To_RefID, UserName, MachineName)
+                VALUES (@EntryID, @RefID, @UserName, @MachineName);
+            END
+
+            SET @TempSheetsTot = @TempSheetsTot + @TempSheets;
+            FETCH NEXT FROM @Cursor_UpdateLocationSheets INTO @EntryID, @CurrSheets, @Rcvd_RefID, @RowBatchNo, @RowLotNo;
+        END
+
+        CLOSE @Cursor_UpdateLocationSheets;
+        DEALLOCATE @Cursor_UpdateLocationSheets;
+    END
 END
 GO
 
+-- [MODIFIED] Stored Procedure [dbo].[UpdateMaterialLocation_Deletion_SP]
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER PROCEDURE [dbo].[UpdateMaterialLocation_Deletion_SP]
+(
+    @IssNo VARCHAR(255)
+)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @StartedTran BIT = 0;
+    IF @@TRANCOUNT = 0
+    BEGIN
+        BEGIN TRAN;
+        SET @StartedTran = 1;
+    END
+
+    BEGIN TRY
+        -- 1. Restore MaterialLocationwiseStatus.QtyIssued (aggregated per MLS row)
+        UPDATE mls
+        SET mls.QtyIssued = CASE
+            WHEN ROUND(CAST(ISNULL(mls.QtyIssued, 0) AS DECIMAL(18, 4)) - Agg.TotalQty, 4) < 0 THEN 0
+            ELSE CAST(ROUND(CAST(ISNULL(mls.QtyIssued, 0) AS DECIMAL(18, 4)) - Agg.TotalQty, 4) AS REAL)
+        END
+        FROM dbo.MaterialLocationwiseStatus AS mls
+        INNER JOIN (
+            SELECT d.MLS_RefID, SUM(CAST(ISNULL(d.Qty, 0) AS DECIMAL(18, 4))) AS TotalQty
+            FROM dbo.RMID_MLS_Details AS d
+            INNER JOIN dbo.RawMaterialIssuanceDetail AS rmid ON d.RMID_RefID = rmid.EntryID
+            WHERE rmid.IssNo = @IssNo
+            GROUP BY d.MLS_RefID
+        ) AS Agg ON mls.EntryID = Agg.MLS_RefID;
+
+        -- 2. Restore MaterialLocationwiseStatus.SheetsIssued (aggregated per MLS row)
+        UPDATE mls
+        SET mls.SheetsIssued = CASE
+            WHEN ISNULL(mls.SheetsIssued, 0) - Agg.TotalSheets < 0 THEN 0
+            ELSE ISNULL(mls.SheetsIssued, 0) - Agg.TotalSheets
+        END
+        FROM dbo.MaterialLocationwiseStatus AS mls
+        INNER JOIN (
+            SELECT d.MLS_RefID, SUM(ISNULL(d.Sheets, 0)) AS TotalSheets
+            FROM dbo.RMID_MLS_Sheets_Details AS d
+            INNER JOIN dbo.RawMaterialIssuanceDetail AS rmid ON d.RMID_RefID = rmid.EntryID
+            WHERE rmid.IssNo = @IssNo
+            GROUP BY d.MLS_RefID
+        ) AS Agg ON mls.EntryID = Agg.MLS_RefID;
+
+        -- 3. Restore RM.QtyInStock (+ Qty, aggregated per RMID1)
+        UPDATE rm
+        SET rm.QtyInStock = ISNULL(rm.QtyInStock, 0) + Agg.TotalQty
+        FROM dbo.RM AS rm
+        INNER JOIN (
+            SELECT rmid.RMID1, SUM(ISNULL(rmid.Qty, 0)) AS TotalQty
+            FROM dbo.RawMaterialIssuanceDetail AS rmid
+            WHERE rmid.IssNo = @IssNo
+            GROUP BY rmid.RMID1
+        ) AS Agg ON rm.RMID1 = Agg.RMID1;
+
+        -- 4. Delete link, detail, and header records
+        DELETE FROM dbo.RMID_MLS_Details
+        WHERE RMID_RefID IN (SELECT EntryID FROM dbo.RawMaterialIssuanceDetail WHERE IssNo = @IssNo);
+
+        DELETE FROM dbo.RMID_MLS_Sheets_Details
+        WHERE RMID_RefID IN (SELECT EntryID FROM dbo.RawMaterialIssuanceDetail WHERE IssNo = @IssNo);
+
+        DELETE FROM dbo.RawMaterialIssuanceDetail WHERE IssNo = @IssNo;
+        DELETE FROM dbo.RawMaterialIssuance WHERE IssNo = @IssNo;
+
+        IF @StartedTran = 1
+            COMMIT TRAN;
+    END TRY
+    BEGIN CATCH
+        IF @StartedTran = 1 AND @@TRANCOUNT > 0
+            ROLLBACK TRAN;
+        THROW;
+    END CATCH
+END
+GO
+
+-- [MISSING] Stored Procedure [dbo].[User_Activity_Report_SP]
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
 -- =============================================
 -- Author:		<Author,,Name>
 -- Create date: <Create Date,,>
 -- Description:	<Description,,>
 -- =============================================
-CREATE   PROCEDURE [dbo].[User_Activity_Report_SP] (@UserName VARCHAR(50),@DTFrom DATETIME,@DTTO DATETIME)
+CREATE OR ALTER PROCEDURE [dbo].[User_Activity_Report_SP] (@UserName VARCHAR(50),@DTFrom DATETIME,@DTTO DATETIME)
 
 AS
 BEGIN
@@ -7881,22 +8294,13 @@ END
 
 
 SELECT * FROM VendIssued
-
 GO
+
+-- [MISSING] Stored Procedure [dbo].[VendorLoanBalanceReport_SP]
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-IF EXISTS (SELECT 1 FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[VendorLoanBalanceReport_SP]') AND type IN (N'P'))
-BEGIN
-    DROP PROCEDURE [dbo].[VendorLoanBalanceReport_SP];
-END
-GO
-
-CREATE   PROCEDURE [dbo].[VendorLoanBalanceReport_SP] (@DT AS DATETIME,@InActive AS BIT) AS
+CREATE OR ALTER PROCEDURE [dbo].[VendorLoanBalanceReport_SP] (@DT AS DATETIME,@InActive AS BIT) AS
 SET @DT=CAST(CONVERT(VARCHAR(50),@DT,6) AS DATETIME)
 
 SELECT     TotalAmountTaken-TotalAmountCleared AS LongTermBalance, VVendersAndMakers.SubAccOf, VVendersAndMakers.AccTitle_Parent, VVendersAndMakers.AccNo, VVendersAndMakers.AccTitle,VVendersAndMakers.MakerNo,
@@ -7905,34 +8309,180 @@ FROM         VVendersAndMakers
 		LEFT OUTER JOIN VMakerAdvancesShortDeduction ON VVendersANDMakers.AccNo=VMakerAdvancesShortDeduction.AccNo
 		LEFT OUTER JOIN VMakerAdvancesDeduction ON VVendersAndMakers.AccNo=VMakerAdvancesDeduction.AccNo
 	WHERE (Active=0 OR @InActive=0)
-
-GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
 GO
 
 -- =============================================================================
--- PHASE 7: REFRESH ALL VIEWS
+-- SECTION 7: CONFIG SEEDS & METRO DATA TRANSFER FROM [Impulse_AWM_Web_Metro]
+-- Transfers: GeneralData (missing keys), Hub_Names, Processes, ProcessGroups,
+--            ProcessGroupsProcesses, ProcessGroup_Hub_Supervisors,
+--            EmpDailyTargets, and Web config lookups.
 -- =============================================================================
-DECLARE @vName nvarchar(512);
-DECLARE v_cur CURSOR LOCAL FAST_FORWARD FOR
-    SELECT QUOTENAME(s.name) + '.' + QUOTENAME(v.name)
-    FROM sys.views v
-    JOIN sys.schemas s ON v.schema_id = s.schema_id
-    WHERE v.is_ms_shipped = 0
-    ORDER BY v.name;
-OPEN v_cur;
-FETCH NEXT FROM v_cur INTO @vName;
-WHILE @@FETCH_STATUS = 0
+IF DB_ID(N'Impulse_AWM_Web_Metro') IS NOT NULL
 BEGIN
-    BEGIN TRY
-        EXEC sp_refreshview @vName;
-    END TRY
-    BEGIN CATCH
-        PRINT 'Warning refreshing ' + @vName + ': ' + ERROR_MESSAGE();
-    END CATCH
-    FETCH NEXT FROM v_cur INTO @vName;
+    PRINT 'Starting data transfer from [Impulse_AWM_Web_Metro]...';
+
+    -- 7.1 Missing GeneralData keys
+    INSERT INTO [dbo].[GeneralData] ([DataName], [DataValue])
+    SELECT src.[DataName], src.[DataValue]
+    FROM [Impulse_AWM_Web_Metro].[dbo].[GeneralData] src
+    WHERE NOT EXISTS (
+        SELECT 1 FROM [dbo].[GeneralData] tgt WHERE tgt.[DataName] = src.[DataName]
+    );
+    PRINT 'Synced missing GeneralData keys.';
+
+    -- 7.2 Hub_Names (needed for ProcessGroup_Hub_Supervisors & ProcessGroupsProcesses)
+    INSERT INTO [dbo].[Hub_Names] ([Hub_Name])
+    SELECT src.[Hub_Name]
+    FROM [Impulse_AWM_Web_Metro].[dbo].[Hub_Names] src
+    WHERE NOT EXISTS (
+        SELECT 1 FROM [dbo].[Hub_Names] tgt WHERE tgt.[Hub_Name] = src.[Hub_Name]
+    );
+    PRINT 'Synced Hub_Names.';
+
+    -- 7.3 Processes (Update existing & insert missing by ProcessID)
+    SET IDENTITY_INSERT [dbo].[Processes] ON;
+    MERGE [dbo].[Processes] AS tgt
+    USING [Impulse_AWM_Web_Metro].[dbo].[Processes] AS src
+       ON tgt.[ProcessID] = src.[ProcessID]
+    WHEN MATCHED THEN
+        UPDATE SET
+            tgt.[SNO]                  = src.[SNO],
+            tgt.[Description]          = src.[Description],
+            tgt.[Supervisor]           = src.[Supervisor],
+            tgt.[Operation]            = src.[Operation],
+            tgt.[AuthRequired]         = src.[AuthRequired],
+            tgt.[Code]                 = src.[Code],
+            tgt.[ProcessNameUrdu]      = src.[ProcessNameUrdu],
+            tgt.[Insp_RefID]           = src.[Insp_RefID],
+            tgt.[Fix_Maker_RefID]      = src.[Fix_Maker_RefID],
+            tgt.[InspectionProcess]    = src.[InspectionProcess],
+            tgt.[ProcessNameUrduOther] = src.[ProcessNameUrduOther],
+            tgt.[BillingProcessID]     = src.[BillingProcessID],
+            tgt.[Zone]                 = src.[Zone],
+            tgt.[Process_Type_Costing] = src.[Process_Type_Costing],
+            tgt.[Rate_Factory_Process] = src.[Rate_Factory_Process],
+            tgt.[EstimatedMinutes]     = src.[EstimatedMinutes]
+    WHEN NOT MATCHED BY TARGET THEN
+        INSERT ([ProcessID], [SNO], [Description], [Supervisor], [Operation], [AuthRequired], [Code],
+                [ProcessNameUrdu], [Insp_RefID], [Fix_Maker_RefID], [InspectionProcess], [ProcessNameUrduOther],
+                [BillingProcessID], [Zone], [Process_Type_Costing], [Rate_Factory_Process], [EstimatedMinutes])
+        VALUES (src.[ProcessID], src.[SNO], src.[Description], src.[Supervisor], src.[Operation], src.[AuthRequired], src.[Code],
+                src.[ProcessNameUrdu], src.[Insp_RefID], src.[Fix_Maker_RefID], src.[InspectionProcess], src.[ProcessNameUrduOther],
+                src.[BillingProcessID], src.[Zone], src.[Process_Type_Costing], src.[Rate_Factory_Process], src.[EstimatedMinutes]);
+    SET IDENTITY_INSERT [dbo].[Processes] OFF;
+    PRINT 'Synced Processes.';
+
+    -- 7.4 ProcessGroups (Update existing & insert missing by EntryID)
+    SET IDENTITY_INSERT [dbo].[ProcessGroups] ON;
+    MERGE [dbo].[ProcessGroups] AS tgt
+    USING [Impulse_AWM_Web_Metro].[dbo].[ProcessGroups] AS src
+       ON tgt.[EntryID] = src.[EntryID]
+    WHEN MATCHED THEN
+        UPDATE SET
+            tgt.[GroupName]   = src.[GroupName],
+            tgt.[PGReference] = src.[PGReference]
+    WHEN NOT MATCHED BY TARGET THEN
+        INSERT ([EntryID], [GroupName], [PGReference])
+        VALUES (src.[EntryID], src.[GroupName], src.[PGReference]);
+    SET IDENTITY_INSERT [dbo].[ProcessGroups] OFF;
+    PRINT 'Synced ProcessGroups.';
+
+    -- 7.5 ProcessGroupsProcesses (Process Group <-> Process mappings & Hub_Name / SeqNo)
+    MERGE [dbo].[ProcessGroupsProcesses] AS tgt
+    USING [Impulse_AWM_Web_Metro].[dbo].[ProcessGroupsProcesses] AS src
+       ON tgt.[Group_RefID] = src.[Group_RefID] AND tgt.[Process_RefID] = src.[Process_RefID]
+    WHEN MATCHED THEN
+        UPDATE SET
+            tgt.[Scanning] = src.[Scanning],
+            tgt.[SeqNo]    = src.[SeqNo],
+            tgt.[Hub_Name] = src.[Hub_Name]
+    WHEN NOT MATCHED BY TARGET THEN
+        INSERT ([Group_RefID], [Process_RefID], [Scanning], [SeqNo], [Hub_Name])
+        VALUES (src.[Group_RefID], src.[Process_RefID], src.[Scanning], src.[SeqNo], src.[Hub_Name]);
+    PRINT 'Synced ProcessGroupsProcesses.';
+
+    -- 7.6 ProcessGroup_Hub_Supervisors
+    MERGE [dbo].[ProcessGroup_Hub_Supervisors] AS tgt
+    USING [Impulse_AWM_Web_Metro].[dbo].[ProcessGroup_Hub_Supervisors] AS src
+       ON tgt.[GroupID] = src.[GroupID]
+      AND tgt.[Hub_Name] = src.[Hub_Name]
+      AND tgt.[UserID] = src.[UserID]
+    WHEN MATCHED THEN
+        UPDATE SET
+            tgt.[UserName]   = src.[UserName],
+            tgt.[AssignedAt] = src.[AssignedAt]
+    WHEN NOT MATCHED BY TARGET THEN
+        INSERT ([GroupID], [Hub_Name], [UserID], [UserName], [AssignedAt])
+        VALUES (src.[GroupID], src.[Hub_Name], src.[UserID], src.[UserName], src.[AssignedAt]);
+    PRINT 'Synced ProcessGroup_Hub_Supervisors.';
+
+    -- 7.7 EmpDailyTargets (Employee Targets)
+    MERGE [dbo].[EmpDailyTargets] AS tgt
+    USING [Impulse_AWM_Web_Metro].[dbo].[EmpDailyTargets] AS src
+       ON tgt.[EmpID]     = src.[EmpID]
+      AND tgt.[GroupID]   = src.[GroupID]
+      AND tgt.[ProcessID] = src.[ProcessID]
+      AND tgt.[OverTime]  = src.[OverTime]
+    WHEN MATCHED THEN
+        UPDATE SET
+            tgt.[Qty]           = src.[Qty],
+            tgt.[DTEntry]       = src.[DTEntry],
+            tgt.[DTLastUpdated] = src.[DTLastUpdated],
+            tgt.[UserName]      = src.[UserName],
+            tgt.[MachineName]   = src.[MachineName]
+    WHEN NOT MATCHED BY TARGET THEN
+        INSERT ([EmpID], [GroupID], [ProcessID], [Qty], [DTEntry], [DTLastUpdated], [UserName], [MachineName], [OverTime])
+        VALUES (src.[EmpID], src.[GroupID], src.[ProcessID], src.[Qty], src.[DTEntry], src.[DTLastUpdated], src.[UserName], src.[MachineName], src.[OverTime]);
+    PRINT 'Synced EmpDailyTargets.';
+
+    -- 7.8 Web App Config / Role Lookups (only if target table is currently empty)
+    DECLARE @seedTables TABLE (Tbl NVARCHAR(128));
+    INSERT INTO @seedTables (Tbl) VALUES
+        (N'Processes_Purchase'),
+        (N'User_Roles'),
+        (N'Users_User_Roles'),
+        (N'Task_Roles'),
+        (N'WorkflowConfigurations'),
+        (N'WorkflowExemptRoles');
+
+    DECLARE @tbl NVARCHAR(128), @cols NVARCHAR(MAX), @sql NVARCHAR(MAX), @hasData INT;
+    DECLARE curSeed CURSOR LOCAL FAST_FORWARD FOR SELECT Tbl FROM @seedTables;
+    OPEN curSeed;
+    FETCH NEXT FROM curSeed INTO @tbl;
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        SET @hasData = 0;
+        SET @sql = N'SELECT @c = CASE WHEN EXISTS (SELECT 1 FROM [dbo].' + QUOTENAME(@tbl) + N') THEN 1 ELSE 0 END;';
+        EXEC sp_executesql @sql, N'@c INT OUTPUT', @c = @hasData OUTPUT;
+
+        IF @hasData = 0
+        BEGIN
+            SELECT @cols = STUFF((
+                SELECT ', ' + QUOTENAME(name)
+                FROM sys.columns
+                WHERE object_id = OBJECT_ID(N'[dbo].' + QUOTENAME(@tbl))
+                  AND is_computed = 0
+                ORDER BY column_id
+                FOR XML PATH(''), TYPE
+            ).value('.', 'NVARCHAR(MAX)'), 1, 2, '');
+
+            IF EXISTS (SELECT 1 FROM sys.identity_columns WHERE object_id = OBJECT_ID(N'[dbo].' + QUOTENAME(@tbl)))
+                SET @sql = N'SET IDENTITY_INSERT [dbo].' + QUOTENAME(@tbl) + N' ON; INSERT INTO [dbo].' + QUOTENAME(@tbl) + N' (' + @cols + N') SELECT ' + @cols + N' FROM [Impulse_AWM_Web_Metro].[dbo].' + QUOTENAME(@tbl) + N'; SET IDENTITY_INSERT [dbo].' + QUOTENAME(@tbl) + N' OFF;';
+            ELSE
+                SET @sql = N'INSERT INTO [dbo].' + QUOTENAME(@tbl) + N' (' + @cols + N') SELECT ' + @cols + N' FROM [Impulse_AWM_Web_Metro].[dbo].' + QUOTENAME(@tbl) + N';';
+
+            EXEC(@sql);
+            PRINT 'Seeded ' + @tbl + '.';
+        END
+        FETCH NEXT FROM curSeed INTO @tbl;
+    END
+    CLOSE curSeed;
+    DEALLOCATE curSeed;
+
+    PRINT 'Data transfer completed successfully.';
 END
-CLOSE v_cur;
-DEALLOCATE v_cur;
+ELSE
+BEGIN
+    PRINT 'Skipped data transfer: database [Impulse_AWM_Web_Metro] not found on this instance.';
+END
 GO

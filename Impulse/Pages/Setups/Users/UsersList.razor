@@ -19,6 +19,14 @@
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
+                    <button class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-sm px-2" @onclick="ToggleShowAllPasswords" title="@(ShowAllPasswords ? "Hide All Passwords" : "Show All Passwords")">
+                        <i class="fas @(ShowAllPasswords ? "fa-eye-slash" : "fa-eye") text-primary"></i>
+                        <span>@(ShowAllPasswords ? "Hide Passwords" : "Show Passwords")</span>
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-sm px-3" @onclick="() => PrintUserRightsReportAsync(null)" title="Print User Rights Report (All Users)">
+                        <i class="fas fa-user-shield text-primary"></i>
+                        <span>User Rights Report</span>
+                    </button>
                     <button class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-sm px-3" @onclick="OpenUserActivityReportModal" title="Print User Activity Report">
                         <i class="fas fa-file-alt text-primary"></i>
                         <span>User Activity Report</span>
@@ -113,6 +121,7 @@
                             <tr>
                                 <th style="width: 70px;">ID</th>
                                 <th style="width: 130px;">Username</th>
+                                <th style="width: 145px;">Password</th>
                                 <th style="width: 160px;">Full Name</th>
                                 <th>Linked Employee</th>
                                 <th style="width: 140px;">Department</th>
@@ -131,6 +140,33 @@
                                         <div class="fw-bold text-dark d-flex align-items-center gap-1">
                                             <i class="fas fa-user text-primary" style="font-size: 0.8rem;"></i>
                                             <span>@user.UserName</span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        @{
+                                            bool isPwdVisible = ShowAllPasswords || RevealedPasswordUserIds.Contains(user.UserID);
+                                        }
+                                        <div class="d-flex align-items-center gap-1">
+                                            @if (string.IsNullOrEmpty(user.Password))
+                                            {
+                                                <span class="text-muted small fst-italic">(empty)</span>
+                                            }
+                                            else if (isPwdVisible)
+                                            {
+                                                <code class="text-dark fw-semibold small">@user.Password</code>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-secondary small" style="letter-spacing: 1.5px;">••••••</span>
+                                            }
+                                            @if (!string.IsNullOrEmpty(user.Password))
+                                            {
+                                                <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-secondary"
+                                                        @onclick="() => ToggleRevealPassword(user.UserID)"
+                                                        title="@(isPwdVisible ? "Hide Password" : "Show Password")">
+                                                    <i class="fas @(isPwdVisible ? "fa-eye-slash" : "fa-eye")" style="font-size: 0.78rem;"></i>
+                                                </button>
+                                            }
                                         </div>
                                     </td>
                                     <td>
@@ -198,6 +234,9 @@
                                         <div class="btn-group btn-group-sm">
                                             <button class="btn btn-xs btn-outline-primary" @onclick="() => OpenEditModal(user)" title="Edit Permissions">
                                                 <i class="fas fa-pencil-alt"></i>
+                                            </button>
+                                            <button class="btn btn-xs btn-outline-secondary" @onclick="() => PrintUserRightsReportAsync(user)" title="Print User Rights Report">
+                                                <i class="fas fa-print text-primary"></i>
                                             </button>
                                             <button class="btn btn-xs btn-outline-info" @onclick="() => OpenCopyUserModal(user)" title="Copy User Profile">
                                                 <i class="fas fa-copy"></i>

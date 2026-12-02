@@ -73,4 +73,11 @@ namespace DataAccessLibrary.Models.Setup
         public bool ShowTips { get; set; }
         public bool Show_Customer_Order_No { get; set; }
     }
+
+    public class UserAllowedComputerModel
+    {
+        public int EntryID { get; set; }
+        public int UserID { get; set; }
+        public string MachineName { get; set; } = string.Empty;
+    }
 }

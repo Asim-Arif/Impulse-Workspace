@@ -1,0 +1,176 @@
+@page "/company/security"
+@attribute [Authorize]
+@using DataAccessLibrary.Models.ViewModels.Company
+@using BlazorContextMenu
+
+<PageTitle>Security Passwords - Company</PageTitle>
+
+<div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
+    <div class="card border-0 shadow-sm" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+        <div class="card-body pt-3">
+
+            <!-- Header -->
+            <div class="d-flex flex-wrap justify-content-between align-items-end pb-2 mb-3 border-bottom gap-2">
+                <div>
+                    <h5 class="mb-0 fw-bold text-dark-emphasis">
+                        <i class="fas fa-shield-alt text-primary me-2"></i>Security Passwords
+                    </h5>
+                    <small class="text-secondary">Double-click a row or click Edit to update any security password (Enter to save, Esc to cancel)</small>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <div class="input-group input-group-sm" style="width: 240px;">
+                        <span class="input-group-text bg-white text-secondary"><i class="fas fa-search"></i></span>
+                        <input type="text" class="form-control form-control-sm"
+                               placeholder="Search security setting..."
+                               @bind="searchText" @bind:event="oninput" />
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="ToggleRevealAll"
+                            title="@(revealAll ? "Hide All Passwords" : "Show All Passwords")">
+                        <i class="fas @(revealAll ? "fa-eye-slash" : "fa-eye") me-1"></i>
+                        @(revealAll ? "Hide All" : "Show All")
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="LoadSettingsAsync" disabled="@isLoading" title="Refresh">
+                        <i class="fas fa-sync-alt @(isLoading ? "fa-spin" : "")"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Table -->
+            @if (isLoading)
+            {
+                <div class="d-flex align-items-center justify-content-center py-5">
+                    <div class="spinner-border text-primary me-2" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <span class="text-secondary fw-semibold">Loading security settings...</span>
+                </div>
+            }
+            else
+            {
+                var rows = FilteredItems.ToList();
+                <div class="card border border-light-subtle rounded-3 overflow-hidden shadow-xs">
+                    <div class="table-responsive" style="max-height: 68vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th class="ps-3" style="width: 70px;">S.#</th>
+                                    <SortableTh State="sortState" Column="@nameof(SecuritySettingItem.SettingName)" OnSort="StateHasChanged">Security</SortableTh>
+                                    <th style="width: 320px;">Password</th>
+                                    <th class="text-center" style="width: 140px;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (rows.Count == 0)
+                                {
+                                    <tr>
+                                        <td colspan="4" class="text-center text-secondary py-4">
+                                            <i class="fas fa-info-circle me-1"></i> No security settings found.
+                                        </td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    int sno = 0;
+                                    @foreach (var item in rows)
+                                    {
+                                        sno++;
+                                        bool isEditing = editingEntryId == item.EntryID;
+                                        bool isRevealed = revealAll || revealedIds.Contains(item.EntryID);
+
+                                        <ContextMenuTrigger MenuId="rowContextMenu" Data="@item" WrapperTag="tr"
+                                                            class="@(isEditing ? "table-primary" : "")"
+                                                            style="cursor: pointer;"
+                                                            @ondblclick="() => StartEdit(item)">
+                                            <td class="ps-3 text-secondary">@sno</td>
+                                            <td class="fw-semibold text-dark-emphasis">@item.SettingName</td>
+                                            <td @onclick:stopPropagation="true">
+                                                @if (isEditing)
+                                                {
+                                                    <input type="text"
+                                                           class="form-control form-control-sm"
+                                                           autocomplete="off"
+                                                           maxlength="50"
+                                                           @bind="editPasswordValue"
+                                                           @bind:event="oninput"
+                                                           @onkeydown="HandleEditKeyDown"
+                                                           placeholder="Enter new password..." />
+                                                }
+                                                else if (string.IsNullOrEmpty(item.DecryptedPassword))
+                                                {
+                                                    <span class="text-muted fst-italic">(empty)</span>
+                                                }
+                                                else if (isRevealed)
+                                                {
+                                                    <code class="text-dark fw-semibold">@item.DecryptedPassword</code>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-secondary" style="letter-spacing: 2px;">••••••••</span>
+                                                }
+                                            </td>
+                                            <td class="text-center" @onclick:stopPropagation="true">
+                                                @if (isEditing)
+                                                {
+                                                    <button type="button" class="btn btn-primary btn-sm py-0 px-2 me-1"
+                                                            @onclick="() => SaveEditAsync(item)" disabled="@isSaving" title="Save">
+                                                        <i class="fas fa-check"></i>
+                                                    </button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2"
+                                                            @onclick="CancelEdit" disabled="@isSaving" title="Cancel">
+                                                        <i class="fas fa-times"></i>
+                                                    </button>
+                                                }
+                                                else
+                                                {
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 me-1"
+                                                            @onclick="() => ToggleRevealRow(item.EntryID)"
+                                                            title="@(isRevealed ? "Hide Password" : "Show Password")">
+                                                        <i class="fas @(isRevealed ? "fa-eye-slash" : "fa-eye")"></i>
+                                                    </button>
+                                                    <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2"
+                                                            @onclick="() => StartEdit(item)" title="Edit Password">
+                                                        <i class="fas fa-pencil-alt"></i>
+                                                    </button>
+                                                }
+                                            </td>
+                                        </ContextMenuTrigger>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center px-3 py-2 bg-light border-top" style="font-size: 0.82rem;">
+                        <span class="text-secondary">
+                            Showing <strong>@rows.Count</strong> of <strong>@items.Count</strong> security setting(s)
+                        </span>
+                        <span class="text-secondary">
+                            <i class="fas fa-lock me-1"></i> Stored directly in <code>dbo.Security</code>
+                        </span>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- Row Right-Click Context Menu -->
+<ContextMenu Id="rowContextMenu" UseDefaultEventHandlers="true" Template="Win11Style">
+    @if (context.Data is SecuritySettingItem setting)
+    {
+        <div class="win11-section-header">@setting.SettingName</div>
+        <Item class="win11-menu-item" OnClick="@(() => StartEdit(setting))">
+            <i class="fas fa-pencil-alt fa-fw win11-icon text-primary"></i> Edit Password
+        </Item>
+        <Item class="win11-menu-item" OnClick="@(() => ToggleRevealRow(setting.EntryID))">
+            <i class="fas @(revealAll || revealedIds.Contains(setting.EntryID) ? "fa-eye-slash" : "fa-eye") fa-fw win11-icon"></i>
+            @(revealAll || revealedIds.Contains(setting.EntryID) ? "Hide Password" : "Show Password")
+        </Item>
+    }
+</ContextMenu>
+
+<style>
+    ::deep .blazor-context-menu {
+        max-height: 40vh;
+        overflow-y: auto;
+    }
+</style>

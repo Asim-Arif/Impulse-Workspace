@@ -278,7 +278,6 @@ namespace Impulse.Pages.Production.ReceivingList
         protected override async Task OnInitializedAsync()
         {
             await LoadLookupsAsync();
-            await LoadDataAsync();
         }
 
         private async Task LoadLookupsAsync()

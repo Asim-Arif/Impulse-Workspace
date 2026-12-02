@@ -609,5 +609,72 @@ namespace DataAccessLibrary.DAC.Setup
                 return false;
             }
         }
+
+        public async Task<List<UserAllowedComputerModel>> GetAllowedComputersAsync(int userId)
+        {
+            try
+            {
+                using var db = CreateConnection();
+                const string sql = @"
+                    SELECT EntryID, UserID, ISNULL(MachineName, '') AS MachineName
+                    FROM dbo.Users_AllowedComputers
+                    WHERE UserID = @UserId
+                    ORDER BY EntryID";
+                var rows = await db.QueryAsync<UserAllowedComputerModel>(sql, new { UserId = userId });
+                return rows.ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error loading allowed computers for User ID {UserId}", userId);
+                return new List<UserAllowedComputerModel>();
+            }
+        }
+
+        public async Task<int> AddAllowedComputerAsync(int userId, string machineName)
+        {
+            string trimmed = (machineName ?? string.Empty).Trim();
+            if (userId <= 0 || string.IsNullOrWhiteSpace(trimmed))
+                return 0;
+
+            try
+            {
+                using var db = CreateConnection();
+                const string checkSql = @"
+                    SELECT TOP 1 EntryID
+                    FROM dbo.Users_AllowedComputers
+                    WHERE UserID = @UserId AND LOWER(LTRIM(RTRIM(ISNULL(MachineName, '')))) = LOWER(@MachineName)";
+                var existing = await db.QueryFirstOrDefaultAsync<int?>(checkSql, new { UserId = userId, MachineName = trimmed });
+                if (existing.HasValue && existing.Value > 0)
+                    return existing.Value;
+
+                const string insertSql = @"
+                    INSERT INTO dbo.Users_AllowedComputers (UserID, MachineName)
+                    VALUES (@UserId, @MachineName);
+                    SELECT CAST(SCOPE_IDENTITY() AS INT);";
+                return await db.ExecuteScalarAsync<int>(insertSql, new { UserId = userId, MachineName = trimmed });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error adding allowed computer {MachineName} for User ID {UserId}", trimmed, userId);
+                throw;
+            }
+        }
+
+        public async Task<bool> RemoveAllowedComputerAsync(int entryId)
+        {
+            try
+            {
+                using var db = CreateConnection();
+                int affected = await db.ExecuteAsync(
+                    "DELETE FROM dbo.Users_AllowedComputers WHERE EntryID = @EntryId",
+                    new { EntryId = entryId });
+                return affected > 0;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error removing allowed computer EntryID {EntryId}", entryId);
+                return false;
+            }
+        }
     }
 }

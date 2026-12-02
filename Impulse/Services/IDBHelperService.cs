@@ -14,6 +14,7 @@ namespace Impulse.Services
         Task<List<T>> GetListAsync<T>(string strFieldName, string strTableName, string strCondition = "", IDbConnection? existingDb = null, IDbTransaction? existingTrans = null);
         Task<string> getGeneralDataValueAsync(string strDataSetting);
         Task<string> getDatabasePasswordAsync(string strSetting);
+        Task<bool> VerifySecurityPasswordAsync(string strSetting, string enteredPassword);
         Task<int> ExecuteAsync(string sql, object? param = null);
         Task<double> getSingleDoubleValueasync(string strFieldName, string strTableName, string strCondition = "");
 

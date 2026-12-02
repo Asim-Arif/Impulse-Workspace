@@ -98,7 +98,7 @@
                         </div>
                         <div class="col-md-2">
                             <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">Date</label>
-                            <input type="date" class="form-control form-control-sm" @bind="Invoice.DT" />
+                            <input type="date" class="form-control form-control-sm" @bind="Invoice.DT" @bind:after="OnDateChanged" />
                         </div>
                         @if (!string.IsNullOrEmpty(Invoice.Currency))
                         {

@@ -62,10 +62,8 @@ namespace Impulse.Pages.Export.CustomInvoices
                 else
                 {
                     Invoice.CompanyRefID = int.TryParse(Companies.FirstOrDefault()?.DropDownValue_ID, out int compId) ? compId : 1;
-                    // Legacy logic for "IAA"
-                    var comp = Companies.FirstOrDefault(c => c.DropDownValue_ID == Invoice.CompanyRefID.ToString())?.DropDownValue_Description ?? "IAA";
-                    Invoice.CustomInvoiceNo = await InvoiceService.GetNextCustomInvoiceNumberAsync(comp);
                     await OnCompanyChanged();
+                    await OnDateChanged();
                 }
             }
             catch (Exception ex)
@@ -143,9 +141,16 @@ namespace Impulse.Pages.Export.CustomInvoices
             // Recalculate invoice number if new mode
             if (!IsEditMode)
             {
-                var comp = Companies.FirstOrDefault(c => c.DropDownValue_ID == Invoice.CompanyRefID.ToString())?.DropDownValue_Description ?? "IAA";
-                Invoice.CustomInvoiceNo = await InvoiceService.GetNextCustomInvoiceNumberAsync(comp);
+                await OnDateChanged();
             }
+        }
+
+        private async Task OnDateChanged()
+        {
+            // Legacy OrderDT_Change: only auto-generate invoice # when creating a new invoice
+            if (IsEditMode) return;
+
+            Invoice.CustomInvoiceNo = await InvoiceService.GetNextCustomInvoiceNumberAsync("IAA", Invoice.DT);
         }
 
         private async Task OnCustomerChanged(CustomerLookupModel? customer)
@@ -275,8 +280,8 @@ namespace Impulse.Pages.Export.CustomInvoices
                         ItemCode = item.ItemCode,
                         Description = item.Description,
                         Qty = totalQtyForThisEntry,
-                        Price = 0, // Legacy logic often resets price or keeps it
-                        CustomPrice = 0
+                        Price = item.Price,
+                        CustomPrice = item.CustomPrice
                     });
                 }
 

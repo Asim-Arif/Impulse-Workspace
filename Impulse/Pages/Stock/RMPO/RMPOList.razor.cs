@@ -81,8 +81,7 @@ namespace Impulse.Pages.Stock.RMPO
         {
             try
             {
-                string correctPassword = await DbHelper.getDatabasePasswordAsync(passwordSettingName);
-                if (enteredPassword == (correctPassword ?? string.Empty))
+                if (await DbHelper.VerifySecurityPasswordAsync(passwordSettingName, enteredPassword))
                 {
                     showPasswordModal = false;
                     if (postPasswordAction != null)

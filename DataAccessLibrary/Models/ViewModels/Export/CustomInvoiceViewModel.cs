@@ -141,6 +141,8 @@ namespace DataAccessLibrary.Models.ViewModels.Export
         public string ProformaInvoice { get; set; } = string.Empty;
         public string ItemCode { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
+        public double Price { get; set; }
+        public double CustomPrice { get; set; }
     }
 
     public class CustomInvoiceOtherChargeModel

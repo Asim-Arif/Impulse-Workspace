@@ -387,14 +387,14 @@ namespace Impulse.Pages.Production.MakerPO
         {
             if (string.IsNullOrWhiteSpace(searchText))
             {
-                return Task.FromResult<IEnumerable<PpcMakerPoOrderHeaderDto>>(ActiveOrdersWithPurchases.Take(25));
+                return Task.FromResult<IEnumerable<PpcMakerPoOrderHeaderDto>>(ActiveOrdersWithPurchases);
             }
 
             var filtered = ActiveOrdersWithPurchases
-                .Where(o => o.OrderNo.Contains(searchText, StringComparison.OrdinalIgnoreCase)
-                         || o.CustomerName.Contains(searchText, StringComparison.OrdinalIgnoreCase)
-                         || (o.CustomerPoNo != null && o.CustomerPoNo.Contains(searchText, StringComparison.OrdinalIgnoreCase)))
-                .Take(25);
+                .Where(o => (o.CustomerPoNo != null && o.CustomerPoNo.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+                         || (o.CustCode != null && o.CustCode.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+                         || o.OrderNo.Contains(searchText, StringComparison.OrdinalIgnoreCase)
+                         || o.CustomerName.Contains(searchText, StringComparison.OrdinalIgnoreCase));
 
             return Task.FromResult(filtered);
         }
