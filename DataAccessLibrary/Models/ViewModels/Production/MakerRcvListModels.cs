@@ -112,6 +112,8 @@ namespace DataAccessLibrary.Models.ViewModels.Production
                     return "Dispatch";
                 if (hasStore)
                     return $"Store - {StoreName ?? string.Empty} {RackNo ?? string.Empty}".Trim();
+                if (IsLotClosed)
+                    return "Manually Closed";
                 if (string.IsNullOrWhiteSpace(Lot_Current_Process))
                     return Description ?? string.Empty;
                 return Lot_Current_Process;

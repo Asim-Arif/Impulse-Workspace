@@ -24,6 +24,9 @@ namespace Impulse.Pages.Production.ReceivingList
         [Inject] public SecurityService SecurityService { get; set; } = default!;
         [Inject] public Impulse.Services.WorkflowTasks.IWorkflowTaskEngine WorkflowTaskEngine { get; set; } = default!;
         [Inject] public DataAccessLibrary.Interface.Production.IProductionDeletionDataAccess ProductionDeletionDataAccess { get; set; } = default!;
+        [Inject] public IDBHelperService DbHelper { get; set; } = default!;
+
+        public bool HasClosingProcessConfigured { get; set; } = false;
 
         // ─────────────────────────────────────────────────────────────
         // State
@@ -277,6 +280,16 @@ namespace Impulse.Pages.Production.ReceivingList
         // ─────────────────────────────────────────────────────────────
         protected override async Task OnInitializedAsync()
         {
+            try
+            {
+                string closingProcVal = await DbHelper.getGeneralDataValueAsync("ReceivingList_ClosingProcessID");
+                HasClosingProcessConfigured = int.TryParse(closingProcVal?.Trim(), out int cpId) && cpId > 0;
+            }
+            catch
+            {
+                HasClosingProcessConfigured = false;
+            }
+
             await LoadLookupsAsync();
         }
 
@@ -1537,76 +1550,19 @@ namespace Impulse.Pages.Production.ReceivingList
         public async Task PrintPTC(ItemClickEventArgs args)
         {
             ResolveRowItem(args);
-            if (!HasValidLotNo)
-            {
-                NotificationService.Notify(new Radzen.NotificationMessage
-                {
-                    Severity = Radzen.NotificationSeverity.Warning,
-                    Summary = "Print PTC",
-                    Detail = "Please select a record with a valid Lot No.",
-                    Duration = 4000
-                });
-                return;
-            }
-
-            await ReportNavigationService.PrintReportAsync(new ReportRequest
-            {
-                ReportName = "PTCQel.rpt",
-                Parameters = new Dictionary<string, object>
-                {
-                    { "@LotNo", SelectedItem!.LotNo }
-                }
-            });
+            await ReportNavigationService.PrintPtcAsync(SelectedItem?.LotNo, PtcReportVariant.Standard);
         }
 
         public async Task PrintPTCMini(ItemClickEventArgs args)
         {
             ResolveRowItem(args);
-            if (!HasValidLotNo)
-            {
-                NotificationService.Notify(new Radzen.NotificationMessage
-                {
-                    Severity = Radzen.NotificationSeverity.Warning,
-                    Summary = "Print PTC (Mini)",
-                    Detail = "Please select a record with a valid Lot No.",
-                    Duration = 4000
-                });
-                return;
-            }
-
-            await ReportNavigationService.PrintReportAsync(new ReportRequest
-            {
-                ReportName = "PTCQEL_Mini.rpt",
-                Parameters = new Dictionary<string, object>
-                {
-                    { "@LotNo", SelectedItem!.LotNo }
-                }
-            });
+            await ReportNavigationService.PrintPtcAsync(SelectedItem?.LotNo, PtcReportVariant.Mini);
         }
 
         public async Task PrintPTCWithCost(ItemClickEventArgs args)
         {
             ResolveRowItem(args);
-            if (!HasValidLotNo)
-            {
-                NotificationService.Notify(new Radzen.NotificationMessage
-                {
-                    Severity = Radzen.NotificationSeverity.Warning,
-                    Summary = "Print PTC (With Cost)",
-                    Detail = "Please select a record with a valid Lot No.",
-                    Duration = 4000
-                });
-                return;
-            }
-
-            await ReportNavigationService.PrintReportAsync(new ReportRequest
-            {
-                ReportName = "PTCQELWithPrice.rpt",
-                Parameters = new Dictionary<string, object>
-                {
-                    { "@LotNo", SelectedItem!.LotNo }
-                }
-            });
+            await ReportNavigationService.PrintPtcAsync(SelectedItem?.LotNo, PtcReportVariant.WithPrice);
         }
 
         public async Task PrintRepairSlip(ItemClickEventArgs args)
@@ -1996,6 +1952,41 @@ namespace Impulse.Pages.Production.ReceivingList
                 }
             });
         }
+
+        private async Task PrintMilestoneReportAsync(string reportName, string extraCondition)
+        {
+            string filtersStr = BuildFiltersString();
+            string baseFormula = BuildSelectionFormula(out string dateRangeStr);
+            string selectionFormula = string.IsNullOrWhiteSpace(baseFormula)
+                ? extraCondition
+                : $"({baseFormula}) and ({extraCondition})";
+
+            await ReportNavigationService.PrintReportAsync(new ReportRequest
+            {
+                ReportName = reportName,
+                SelectionFormula = selectionFormula,
+                FormulaValues = new Dictionary<string, object>
+                {
+                    { "Filters", $"'{filtersStr}'" },
+                    { "DateRange", $"'{dateRangeStr}'" }
+                }
+            });
+        }
+
+        public Task PrintMilestoneOpenLots(ItemClickEventArgs args)
+            => PrintMilestoneReportAsync(
+                "ReceivingList_Milestore_OpenLots.rpt",
+                "{VVendReceivingList.LotNo} <> '0' and {VVendReceivingList.IsClosingProcessReceived} = false");
+
+        public Task PrintMilestoneBilledNotClosed(ItemClickEventArgs args)
+            => PrintMilestoneReportAsync(
+                "ReceivingList_Milestore_Billed_NotClosed.rpt",
+                "{VVendReceivingList.LotNo} <> '0' and (not IsNull({VVendReceivingList.MPB_D_EntryID}) and {VVendReceivingList.MPB_D_EntryID} > 0) and {VVendReceivingList.IsClosingProcessReceived} = false");
+
+        public Task PrintMilestoneBilledClosed(ItemClickEventArgs args)
+            => PrintMilestoneReportAsync(
+                "ReceivingList_Milestore_Billed_Closed.rpt",
+                "{VVendReceivingList.LotNo} <> '0' and (not IsNull({VVendReceivingList.MPB_D_EntryID}) and {VVendReceivingList.MPB_D_EntryID} > 0) and {VVendReceivingList.IsClosingProcessReceived} = true");
 
         public async Task PrintDeletedLots(ItemClickEventArgs args)
         {

@@ -128,6 +128,7 @@ namespace DataAccessLibrary.Models.ViewModels.Export
     {
         public int ID { get; set; }
         public int OrderItemID { get; set; } // FK to CustomInvoiceItems.EntryID
+        public int ProformaRefID { get; set; } // FK to FProformaOrders.EntryID (tracks parent Proforma item before/after save)
         public int CartonFrom { get; set; }
         public int CartonTo { get; set; }
         public int CartonQty { get; set; }
@@ -151,7 +152,7 @@ namespace DataAccessLibrary.Models.ViewModels.Export
         public int SNo { get; set; }
         public string ChargesDetail { get; set; } = string.Empty;
         public double ChargesAmt { get; set; }
-        public bool Custom { get; set; }
+        public bool Custom { get; set; } = true;
     }
 
     public class AdvancePaymentModel

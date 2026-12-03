@@ -372,6 +372,10 @@
                                         {
                                             <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">@currentItem.LotStatus</span>
                                         }
+                                        else if (currentItem.LotStatus == "Manually Closed")
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">@currentItem.LotStatus</span>
+                                        }
                                         else if (!string.IsNullOrWhiteSpace(currentItem.LotStatus))
                                         {
                                             <span class="badge bg-light text-dark border">@currentItem.LotStatus</span>
@@ -1010,6 +1014,13 @@
     <Item OnClick="@PrintBillingPlan"><i class="fas fa-calendar-alt text-success me-2"></i> Print Billing Plan</Item>
     <Item OnClick="@PrintDelayedLots"><i class="fas fa-hourglass-half text-danger me-2"></i> Delayed Lots</Item>
     <Item OnClick="@PrintDeletedLots"><i class="fas fa-trash-restore text-secondary me-2"></i> Print Deleted Lots</Item>
+    @if (HasClosingProcessConfigured)
+    {
+        <div class="win11-section-header px-3 py-1 text-muted small fw-bold border-bottom border-top mt-1">MILESTONE LOT REPORTS</div>
+        <Item OnClick="@PrintMilestoneOpenLots"><i class="fas fa-folder-open text-warning me-2"></i> Open Lots</Item>
+        <Item OnClick="@PrintMilestoneBilledNotClosed"><i class="fas fa-file-invoice-dollar text-danger me-2"></i> Billed but Not Closed</Item>
+        <Item OnClick="@PrintMilestoneBilledClosed"><i class="fas fa-check-double text-success me-2"></i> Billed &amp; Closed</Item>
+    }
 </ContextMenu>
 
 <style>

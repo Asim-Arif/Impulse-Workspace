@@ -390,11 +390,11 @@ namespace DataAccessLibrary.DAC.Export
                 SELECT 
                     i.EntryID,
                     i.RefID,
-                    o.PInvoice AS ProformaInvoice,
-                    o.OrderNo,
-                    o.ItemID AS ItemCode,
-                    o.ItemName AS Description,
-                    o.Unit,
+                    fp.PInvoice AS ProformaInvoice,
+                    fo.OrderNo,
+                    it.ItemID AS ItemCode,
+                    it.ItemName AS Description,
+                    it.Unit,
                     i.Qty,
                     i.Price,
                     i.CustomPrice,
@@ -404,7 +404,9 @@ namespace DataAccessLibrary.DAC.Export
                     i.BatchNo,
                     i.CII_LotNo AS CIILotNo
                 FROM CustomInvoiceItems i
-                INNER JOIN VFProformas o ON i.RefID = o.EntryID
+                INNER JOIN FProformaOrders fp ON i.RefID = fp.EntryID
+                INNER JOIN FOrderItems fo ON fp.OrderEntryID = fo.ID
+                INNER JOIN Items it ON fo.CompItemCode = it.ItemID
                 WHERE i.CustomInvoice = @CustomInvoiceNo";
             
             model.LineItems = (await db.QueryAsync<CustomInvoiceItemModel>(sqlItems, new { CustomInvoiceNo = customInvoiceNo })).ToList();
@@ -413,18 +415,23 @@ namespace DataAccessLibrary.DAC.Export
                 SELECT 
                     p.ID,
                     p.OrderItemID,
+                    i.RefID AS ProformaRefID,
                     p.CartonFrom,
                     p.CartonTo,
                     p.Qty,
                     p.LotNo,
                     p.BatchNo,
-                    o.OrderNo,
-                    o.PInvoice AS ProformaInvoice,
-                    o.ItemID AS ItemCode,
-                    o.ItemName AS Description
+                    COALESCE(d.DP_RefID, 0) AS DP_RefID,
+                    fo.OrderNo,
+                    fp.PInvoice AS ProformaInvoice,
+                    it.ItemID AS ItemCode,
+                    it.ItemName AS Description
                 FROM CustomPList p
                 INNER JOIN CustomInvoiceItems i ON p.OrderItemID = i.EntryID
-                INNER JOIN VFProformas o ON i.RefID = o.EntryID
+                INNER JOIN FProformaOrders fp ON i.RefID = fp.EntryID
+                INNER JOIN FOrderItems fo ON fp.OrderEntryID = fo.ID
+                INNER JOIN Items it ON fo.CompItemCode = it.ItemID
+                LEFT JOIN CustomPList_DispatchListDetail d ON p.ID = d.CustomPList_RefID
                 WHERE p.CustomInvoice = @CustomInvoiceNo";
             
             model.PackingListItems = (await db.QueryAsync<CustomPListModel>(sqlPList, new { CustomInvoiceNo = customInvoiceNo })).ToList();
@@ -499,13 +506,16 @@ namespace DataAccessLibrary.DAC.Export
                 }
 
                 // Delete removed items
-                if (dto.DeletedLineItemIds.Any())
-                {
-                    await db.ExecuteAsync("DELETE FROM CustomInvoiceItems WHERE EntryID IN @Ids", new { Ids = dto.DeletedLineItemIds }, tr);
-                }
                 if (dto.DeletedPackingListIds.Any())
                 {
+                    await db.ExecuteAsync("DELETE FROM CustomPList_DispatchListDetail WHERE CustomPList_RefID IN @Ids", new { Ids = dto.DeletedPackingListIds }, tr);
                     await db.ExecuteAsync("DELETE FROM CustomPList WHERE ID IN @Ids", new { Ids = dto.DeletedPackingListIds }, tr);
+                }
+                if (dto.DeletedLineItemIds.Any())
+                {
+                    await db.ExecuteAsync("DELETE FROM CustomPList_DispatchListDetail WHERE CustomPList_RefID IN (SELECT ID FROM CustomPList WHERE OrderItemID IN @Ids)", new { Ids = dto.DeletedLineItemIds }, tr);
+                    await db.ExecuteAsync("DELETE FROM CustomPList WHERE OrderItemID IN @Ids", new { Ids = dto.DeletedLineItemIds }, tr);
+                    await db.ExecuteAsync("DELETE FROM CustomInvoiceItems WHERE EntryID IN @Ids", new { Ids = dto.DeletedLineItemIds }, tr);
                 }
                 if (dto.DeletedOtherChargeIds.Any())
                 {
@@ -515,6 +525,7 @@ namespace DataAccessLibrary.DAC.Export
                 await db.ExecuteAsync("DELETE FROM FCustAdvancePaymentsAdjusted WHERE CustomInvoice = @CustomInvoiceNo", new { dto.CustomInvoiceNo }, tr);
 
                 // Upsert Line Items
+                var refIdToCiiEntryId = new Dictionary<int, int>();
                 foreach (var item in dto.LineItems)
                 {
                     if (item.EntryID == 0)
@@ -539,11 +550,39 @@ namespace DataAccessLibrary.DAC.Export
                             item.ItemForLabTest, item.BatchNo, CIILotNo = item.CIILotNo, item.EntryID
                         }, tr);
                     }
+
+                    if (item.RefID > 0 && item.EntryID > 0)
+                    {
+                        refIdToCiiEntryId[item.RefID] = item.EntryID;
+                    }
                 }
 
-                // Upsert Packing List
+                // Fallback map from DB in case any existing CustomInvoiceItems exist on this invoice
+                var existingCiiRows = await db.QueryAsync<(int EntryID, int RefID)>(
+                    "SELECT EntryID, RefID FROM CustomInvoiceItems WHERE CustomInvoice = @CustomInvoiceNo",
+                    new { dto.CustomInvoiceNo }, tr);
+                var validCiiEntryIds = new HashSet<int>();
+                foreach (var row in existingCiiRows)
+                {
+                    validCiiEntryIds.Add(row.EntryID);
+                    if (!refIdToCiiEntryId.ContainsKey(row.RefID))
+                        refIdToCiiEntryId[row.RefID] = row.EntryID;
+                }
+
+                // Upsert Packing List (CustomPList.OrderItemID MUST be CustomInvoiceItems.EntryID, never FProformaOrders.EntryID)
                 foreach (var pl in dto.PackingListItems)
                 {
+                    int resolvedOrderItemId = pl.OrderItemID;
+                    if (pl.ProformaRefID > 0 && refIdToCiiEntryId.TryGetValue(pl.ProformaRefID, out int mappedEntryId))
+                    {
+                        resolvedOrderItemId = mappedEntryId;
+                    }
+                    else if (!validCiiEntryIds.Contains(resolvedOrderItemId) && refIdToCiiEntryId.TryGetValue(resolvedOrderItemId, out int fallbackEntryId))
+                    {
+                        resolvedOrderItemId = fallbackEntryId;
+                    }
+                    pl.OrderItemID = resolvedOrderItemId;
+
                     if (pl.ID == 0)
                     {
                         var sql = @"INSERT INTO CustomPList (CustomInvoice, OrderItemID, CartonFrom, CartonTo, Qty, LotNo, BatchNo)
@@ -551,12 +590,13 @@ namespace DataAccessLibrary.DAC.Export
                                     SELECT CAST(SCOPE_IDENTITY() as int);";
                         pl.ID = await db.QuerySingleAsync<int>(sql, new { 
                             CustomInvoice = dto.CustomInvoiceNo,
-                            pl.OrderItemID, pl.CartonFrom, pl.CartonTo, pl.Qty, pl.LotNo, pl.BatchNo
+                            OrderItemID = resolvedOrderItemId,
+                            pl.CartonFrom, pl.CartonTo, pl.Qty, pl.LotNo, pl.BatchNo
                         }, tr);
 
                         if (pl.DP_RefID > 0)
                         {
-                            var dispatchSql = @"INSERT INTO CustomPList_DispatchListDetail (CustomPlist_RefID, ItemCode, CartonNo, DP_RefID, FromOrderNo) 
+                            var dispatchSql = @"INSERT INTO CustomPList_DispatchListDetail (CustomPList_RefID, ItemCode, CartonNo, DP_RefID, FromOrderNo) 
                                                 VALUES (@ID, @ItemCode, @CartonNo, @DP_RefID, @OrderNo)";
                             await db.ExecuteAsync(dispatchSql, new {
                                 pl.ID, pl.ItemCode, CartonNo = pl.CartonFrom, pl.DP_RefID, pl.OrderNo
@@ -566,10 +606,14 @@ namespace DataAccessLibrary.DAC.Export
                     else
                     {
                         var sql = @"UPDATE CustomPList SET 
+                                        OrderItemID = @OrderItemID,
                                         CartonFrom = @CartonFrom, CartonTo = @CartonTo, 
                                         Qty = @Qty, LotNo = @LotNo, BatchNo = @BatchNo
                                     WHERE ID = @ID";
-                        await db.ExecuteAsync(sql, pl, tr);
+                        await db.ExecuteAsync(sql, new {
+                            OrderItemID = resolvedOrderItemId,
+                            pl.CartonFrom, pl.CartonTo, pl.Qty, pl.LotNo, pl.BatchNo, pl.ID
+                        }, tr);
                     }
                 }
 
@@ -579,8 +623,9 @@ namespace DataAccessLibrary.DAC.Export
                     if (oc.EntryID == 0)
                     {
                         var sql = @"INSERT INTO CustomInvoiceOtherCharges (CustomInvoice, ChargesDetail, ChargesAmt, SNo, Custom)
-                                    VALUES (@CustomInvoice, @ChargesDetail, @ChargesAmt, @SNo, @Custom)";
-                        await db.ExecuteAsync(sql, new { 
+                                    VALUES (@CustomInvoice, @ChargesDetail, @ChargesAmt, @SNo, @Custom);
+                                    SELECT CAST(SCOPE_IDENTITY() as int);";
+                        oc.EntryID = await db.QuerySingleAsync<int>(sql, new { 
                             CustomInvoice = dto.CustomInvoiceNo,
                             oc.ChargesDetail, oc.ChargesAmt, oc.SNo, oc.Custom
                         }, tr);
@@ -610,21 +655,13 @@ namespace DataAccessLibrary.DAC.Export
                     }
                 }
 
-                // Legacy update procedures
-                // Wait, in legacy, it updates CustomInvoiceItems Qty by summing CustomPList
+                // Legacy update procedure: sync CustomInvoiceItems.Qty by summing CustomPList
                 await db.ExecuteAsync(@"
                     UPDATE CustomInvoiceItems 
                     SET CustomInvoiceItems.Qty = T1.Qty 
                     FROM CustomInvoiceItems 
                     INNER JOIN (SELECT OrderItemID, SUM(((CartonTo-CartonFrom)+1)*Qty) AS Qty FROM CustomPList WHERE CustomInvoice=@CustomInvoiceNo GROUP BY OrderItemID) T1 ON CustomInvoiceItems.EntryID = T1.OrderItemID
                     WHERE CustomInvoiceItems.CustomInvoice = @CustomInvoiceNo", 
-                new { CustomInvoiceNo = dto.CustomInvoiceNo }, tr);
-
-                // Proforma update procedure
-                await db.ExecuteAsync(@"
-                    UPDATE FProformaOrders 
-                    SET InvQty = InvQty - IsNull((SELECT Qty FROM CustomInvoiceItems WHERE CustomInvoice=@CustomInvoiceNo AND RefID=FProformaOrders.EntryID), 0)
-                    WHERE EntryID IN (SELECT RefID FROM CustomInvoiceItems WHERE CustomInvoice=@CustomInvoiceNo)",
                 new { CustomInvoiceNo = dto.CustomInvoiceNo }, tr);
 
                 tr.Commit();
@@ -647,13 +684,7 @@ namespace DataAccessLibrary.DAC.Export
             using var tr = db.BeginTransaction();
             try
             {
-                // Restore Proforma quantities before deleting
-                await db.ExecuteAsync(@"
-                    UPDATE FProformaOrders 
-                    SET InvQty = InvQty + IsNull((SELECT Qty FROM CustomInvoiceItems WHERE CustomInvoice=@CustomInvoiceNo AND RefID=FProformaOrders.EntryID), 0)
-                    WHERE EntryID IN (SELECT RefID FROM CustomInvoiceItems WHERE CustomInvoice=@CustomInvoiceNo)",
-                new { CustomInvoiceNo = customInvoiceNo }, tr);
-
+                await db.ExecuteAsync("DELETE FROM CustomPList_DispatchListDetail WHERE CustomPList_RefID IN (SELECT ID FROM CustomPList WHERE CustomInvoice = @CustomInvoiceNo)", new { CustomInvoiceNo = customInvoiceNo }, tr);
                 await db.ExecuteAsync("DELETE FROM CustomInvoice WHERE CustomInvoice = @CustomInvoiceNo", new { CustomInvoiceNo = customInvoiceNo }, tr);
                 tr.Commit();
                 return true;

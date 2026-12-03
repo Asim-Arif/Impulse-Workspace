@@ -448,13 +448,15 @@ namespace Impulse.Pages.Export.Invoices
 
         private void AddInvoice(ItemClickEventArgs e)
         {
-            NavigationManager.NavigateTo("/export/custominvoices/new-custominvoice");
+            var returnUrl = Uri.EscapeDataString($"/export/invoices/{InvoiceTypeString}");
+            NavigationManager.NavigateTo($"/export/custominvoices/new-custominvoice?returnUrl={returnUrl}");
         }
 
         private void EditInvoice(ItemClickEventArgs e)
         {
             if (contextMenuRowItem == null) return;
-            NavigationManager.NavigateTo($"/export/custominvoices/new-custominvoice/{contextMenuRowItem.CustomInvoice}");
+            var returnUrl = Uri.EscapeDataString($"/export/invoices/{InvoiceTypeString}");
+            NavigationManager.NavigateTo($"/export/custominvoices/new-custominvoice/{contextMenuRowItem.CustomInvoice}?returnUrl={returnUrl}");
         }
 
         private void UpdateRebateRates(ItemClickEventArgs e)

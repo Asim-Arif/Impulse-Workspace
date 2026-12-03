@@ -1239,14 +1239,7 @@ namespace Impulse.Pages.Production.MakerPOList
                 return;
             }
 
-            await ReportNavigationService.PrintReportAsync(new ReportRequest
-            {
-                ReportName = "PTCQel.rpt",
-                Parameters = new Dictionary<string, object>
-                {
-                    { "@LotNo", SelectedItem.LotNo }
-                }
-            });
+            await ReportNavigationService.PrintPtcAsync(SelectedItem.LotNo, PtcReportVariant.Standard);
         }
 
         public async Task PrintPTCMini(ItemClickEventArgs args)
@@ -1276,14 +1269,7 @@ namespace Impulse.Pages.Production.MakerPOList
                 return;
             }
 
-            await ReportNavigationService.PrintReportAsync(new ReportRequest
-            {
-                ReportName = "PTCQEL_Mini.rpt",
-                Parameters = new Dictionary<string, object>
-                {
-                    { "@LotNo", SelectedItem.LotNo }
-                }
-            });
+            await ReportNavigationService.PrintPtcAsync(SelectedItem.LotNo, PtcReportVariant.Mini);
         }
 
         public async Task PrintPTCWithPrice(ItemClickEventArgs args)
@@ -1313,14 +1299,7 @@ namespace Impulse.Pages.Production.MakerPOList
                 return;
             }
 
-            await ReportNavigationService.PrintReportAsync(new ReportRequest
-            {
-                ReportName = "PTCQELWithPrice.rpt",
-                Parameters = new Dictionary<string, object>
-                {
-                    { "@LotNo", SelectedItem.LotNo }
-                }
-            });
+            await ReportNavigationService.PrintPtcAsync(SelectedItem.LotNo, PtcReportVariant.WithPrice);
         }
 
         public async Task PrintOrdersOfPurchaser(ItemClickEventArgs args)

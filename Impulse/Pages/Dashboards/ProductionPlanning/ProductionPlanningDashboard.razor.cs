@@ -410,14 +410,7 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             if (string.IsNullOrWhiteSpace(lotNo)) return;
             try
             {
-                await ReportNavigationService.PrintReportAsync(new ReportRequest
-                {
-                    ReportName = mini ? "PTCQEL_Mini.rpt" : "PTCQel.rpt",
-                    Parameters = new Dictionary<string, object>
-                    {
-                        { "@LotNo", lotNo }
-                    }
-                });
+                await ReportNavigationService.PrintPtcAsync(lotNo, mini ? PtcReportVariant.Mini : PtcReportVariant.Standard);
             }
             catch (Exception ex)
             {
@@ -430,14 +423,7 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             if (string.IsNullOrWhiteSpace(lotNo)) return;
             try
             {
-                await ReportNavigationService.PrintReportAsync(new ReportRequest
-                {
-                    ReportName = "PTCQELWithPrice.rpt",
-                    Parameters = new Dictionary<string, object>
-                    {
-                        { "@LotNo", lotNo }
-                    }
-                });
+                await ReportNavigationService.PrintPtcAsync(lotNo, PtcReportVariant.WithPrice);
             }
             catch (Exception ex)
             {

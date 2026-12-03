@@ -18,7 +18,7 @@ namespace Impulse.Components.Production.MakerBilling
 
         public void AddManualDeduction()
         {
-            if (string.IsNullOrWhiteSpace(NewDescription) || NewAmount <= 0) return;
+            if (string.IsNullOrWhiteSpace(NewDescription) || NewAmount == 0) return;
 
             Items.Add(new MakerManualDedItem
             {

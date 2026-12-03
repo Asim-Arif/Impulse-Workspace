@@ -13,12 +13,13 @@
             <div class="col-md-3">
                 <label class="form-label form-label-sm mb-1 fw-bold text-secondary">
                     <i class="fas fa-dollar-sign text-danger me-1"></i> Amount (PKR) <span class="text-danger">*</span>
+                    <small class="text-muted fw-normal">(− to pay)</small>
                 </label>
-                <input type="number" class="form-control form-control-sm text-end fw-bold text-danger" placeholder="0.00" @bind="NewAmount" />
+                <input type="number" step="any" class="form-control form-control-sm text-end fw-bold @(NewAmount < 0 ? "text-success" : "text-danger")" placeholder="0.00" @bind="NewAmount" />
             </div>
             <div class="col-md-3">
-                <button type="button" class="btn btn-sm btn-primary w-100 fw-bold" @onclick="AddManualDeduction" disabled="@(string.IsNullOrWhiteSpace(NewDescription) || NewAmount <= 0)">
-                    <i class="fas fa-plus me-1"></i> Add Deduction Line
+                <button type="button" class="btn btn-sm btn-primary w-100 fw-bold" @onclick="AddManualDeduction" disabled="@(string.IsNullOrWhiteSpace(NewDescription) || NewAmount == 0)">
+                    <i class="fas fa-plus me-1"></i> Add Adjustment Line
                 </button>
             </div>
         </div>
@@ -52,7 +53,7 @@
                         <tr>
                             <td>@(idx++)</td>
                             <td class="fw-semibold text-dark">@item.Description</td>
-                            <td class="text-end fw-bold text-danger fs-6">@item.Amount.ToString("N2")</td>
+                            <td class="text-end fw-bold @(item.Amount < 0 ? "text-success" : "text-danger") fs-6">@item.Amount.ToString("N2")</td>
                             <td class="text-center">
                                 <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" @onclick="() => RemoveItem(item)" title="Remove deduction">
                                     <i class="fas fa-trash-alt"></i>
@@ -65,7 +66,7 @@
             <tfoot class="table-light fw-bold text-dark border-top">
                 <tr>
                     <td colspan="2" class="text-end">Total Manual Deductions:</td>
-                    <td class="text-end text-danger fs-6">@TotalManualAmount.ToString("N2")</td>
+                    <td class="text-end @(TotalManualAmount < 0 ? "text-success" : "text-danger") fs-6">@TotalManualAmount.ToString("N2")</td>
                     <td></td>
                 </tr>
             </tfoot>

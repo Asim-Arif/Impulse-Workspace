@@ -8,6 +8,7 @@ using Impulse.Components.Export.NewCustomInvoiceTabs;
 using Impulse.Services.Export;
 using Impulse.Utilities;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using Radzen;
 
 namespace Impulse.Pages.Export.CustomInvoices
@@ -15,9 +16,12 @@ namespace Impulse.Pages.Export.CustomInvoices
     public partial class NewCustomInvoice
     {
         [Parameter] public string? CustomInvoiceNo { get; set; }
+        [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
 
         [Inject] private ICustomInvoiceService InvoiceService { get; set; } = default!;
         [Inject] private NotificationService NotificationService { get; set; } = default!;
+        [Inject] private DialogService DialogService { get; set; } = default!;
+        [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
         [Inject] private Impulse.Services.Common.IEntityAttachmentService AttachmentService { get; set; } = default!;
 
         // ── Main Model ─────────────────────────────────────────────────────
@@ -101,7 +105,7 @@ namespace Impulse.Pages.Export.CustomInvoices
             if (data == null)
             {
                 ShowError("Invoice not found.");
-                GoBack();
+                await GoBack();
                 return;
             }
             Invoice = data;
@@ -241,19 +245,25 @@ namespace Impulse.Pages.Export.CustomInvoices
                 }
 
                 var otherCharges = await InvoiceService.GetProformaOtherChargesAsync(proformaNo);
-                if (otherCharges != null && otherCharges.Any())
+                if (otherCharges != null && otherCharges.Any() && Invoice.OtherCharges.Count == 0)
                 {
-                    // Add other charges if empty
-                    if (Invoice.OtherCharges.Count == 0)
+                    bool? confirmAdd = await DialogService.Confirm(
+                        $"Proforma {proformaNo} has {otherCharges.Count} Other Charge(s). Do you want to add them to this invoice?",
+                        "Proforma Other Charges",
+                        new ConfirmOptions { OkButtonText = "Yes, Add", CancelButtonText = "No" });
+
+                    if (confirmAdd == true)
                     {
-                        foreach (var charge in otherCharges)
+                        int nextSno = 1;
+                        foreach (var charge in otherCharges.OrderBy(c => c.SNo))
                         {
                             Invoice.OtherCharges.Add(new CustomInvoiceOtherChargeModel
                             {
-                                SNo = charge.SNo,
+                                EntryID = 0,
+                                SNo = nextSno++,
                                 ChargesDetail = charge.ChargesDetail,
                                 ChargesAmt = charge.ChargesAmt,
-                                Custom = false
+                                Custom = true
                             });
                         }
                     }
@@ -262,10 +272,12 @@ namespace Impulse.Pages.Export.CustomInvoices
 
             foreach (var item in selectedItems)
             {
-                int totalQtyForThisEntry = ((item.CartonTo - item.CartonFrom) + 1) * item.Qty;
+                int totalQtyForThisEntry = Math.Max(1, (item.CartonTo - item.CartonFrom) + 1) * item.Qty;
+                int proformaRefId = item.ProformaRefID > 0 ? item.ProformaRefID : item.OrderItemID;
+                item.ProformaRefID = proformaRefId;
                 
                 // Add to InvoiceItems
-                var existingItem = Invoice.LineItems.FirstOrDefault(x => x.RefID == item.OrderItemID);
+                var existingItem = Invoice.LineItems.FirstOrDefault(x => x.RefID == proformaRefId);
                 if (existingItem != null)
                 {
                     existingItem.Qty += totalQtyForThisEntry;
@@ -274,7 +286,7 @@ namespace Impulse.Pages.Export.CustomInvoices
                 {
                     Invoice.LineItems.Add(new CustomInvoiceItemModel
                     {
-                        RefID = item.OrderItemID,
+                        RefID = proformaRefId,
                         ProformaInvoice = item.ProformaInvoice,
                         OrderNo = item.OrderNo,
                         ItemCode = item.ItemCode,
@@ -287,6 +299,7 @@ namespace Impulse.Pages.Export.CustomInvoices
 
                 // Add to Packing List
                 item.ID = 0; // mark as new
+                item.OrderItemID = 0; // resolved to CustomInvoiceItems.EntryID on save
                 Invoice.PackingListItems.Add(item);
             }
             CalculateTotals();
@@ -307,7 +320,8 @@ namespace Impulse.Pages.Export.CustomInvoices
         {
             if (await SaveInvoice(false))
             {
-                NavManager.NavigateTo("/export/custominvoices/new-custominvoice", forceLoad: true);
+                var query = !string.IsNullOrWhiteSpace(ReturnUrl) ? $"?returnUrl={Uri.EscapeDataString(ReturnUrl)}" : string.Empty;
+                NavManager.NavigateTo($"/export/custominvoices/new-custominvoice{query}", forceLoad: true);
             }
         }
 
@@ -332,17 +346,28 @@ namespace Impulse.Pages.Export.CustomInvoices
             IsLoading = true;
             try
             {
-                Invoice.DeletedLineItemIds = Invoice.LineItems.Where(x => x.Qty <= 0 && x.EntryID > 0).Select(x => x.EntryID).ToList();
+                // Append zero-qty line items to DeletedLineItemIds without overwriting already-removed IDs
+                foreach (var zeroItem in Invoice.LineItems.Where(x => x.Qty <= 0 && x.EntryID > 0))
+                {
+                    if (!Invoice.DeletedLineItemIds.Contains(zeroItem.EntryID))
+                        Invoice.DeletedLineItemIds.Add(zeroItem.EntryID);
+                }
                 Invoice.LineItems.RemoveAll(x => x.Qty <= 0); // Cleanup
 
                 bool success = await InvoiceService.SaveCustomInvoiceAsync(Invoice);
                 if (success)
                 {
+                    Invoice.DeletedLineItemIds.Clear();
+                    Invoice.DeletedPackingListIds.Clear();
+                    Invoice.DeletedOtherChargeIds.Clear();
                     ShowSuccess("Saved successfully.");
                     if (closeAfterSave)
-                        GoBack();
+                        await GoBack();
                     else if (!IsEditMode)
-                        NavManager.NavigateTo($"/export/custominvoices/new-custominvoice/{Invoice.CustomInvoiceNo}");
+                    {
+                        var query = !string.IsNullOrWhiteSpace(ReturnUrl) ? $"?returnUrl={Uri.EscapeDataString(ReturnUrl)}" : string.Empty;
+                        NavManager.NavigateTo($"/export/custominvoices/new-custominvoice/{Invoice.CustomInvoiceNo}{query}");
+                    }
                     return true;
                 }
                 return false;
@@ -367,7 +392,7 @@ namespace Impulse.Pages.Export.CustomInvoices
                 if (await InvoiceService.DeleteCustomInvoiceAsync(Invoice.CustomInvoiceNo))
                 {
                     ShowSuccess("Deleted successfully.");
-                    GoBack();
+                    await GoBack();
                 }
             }
             catch (Exception ex)
@@ -380,10 +405,16 @@ namespace Impulse.Pages.Export.CustomInvoices
             }
         }
 
-        private void GoBack()
+        private async Task GoBack()
         {
-            // NavManager.NavigateTo("/export/custominvoices"); // Adjust route
-            NavManager.NavigateTo("/"); // fallback for now
+            if (!string.IsNullOrWhiteSpace(ReturnUrl))
+            {
+                NavManager.NavigateTo(ReturnUrl);
+            }
+            else
+            {
+                await JSRuntime.InvokeVoidAsync("history.back");
+            }
         }
 
         private void ShowSuccess(string msg) => NotificationService.Notify(NotificationSeverity.Success, "Success", msg, 3000);

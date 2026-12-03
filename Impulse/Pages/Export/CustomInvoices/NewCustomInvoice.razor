@@ -184,13 +184,15 @@
                     <ProformaItemsTab Invoice="Invoice"
                                       CustCode="@Invoice.CustCode"
                                       Country="@Invoice.Country"
-                                      OnAddItems="HandleAddItems" />
+                                      OnAddItems="HandleAddItems"
+                                      OnItemsChanged="OnTotalsChanged" />
                 </div>
                 <div style="display: @(ActiveTab == 3 ? "block" : "none")">
                     <CommercialInvoiceTab Invoice="Invoice" />
                 </div>
                 <div style="display: @(ActiveTab == 4 ? "block" : "none")">
                     <OtherChargesTab OtherCharges="Invoice.OtherCharges"
+                                     DeletedOtherChargeIds="Invoice.DeletedOtherChargeIds"
                                      OnChargesUpdated="OnTotalsChanged" />
                 </div>
                 <div style="display: @(ActiveTab == 5 ? "block" : "none")">

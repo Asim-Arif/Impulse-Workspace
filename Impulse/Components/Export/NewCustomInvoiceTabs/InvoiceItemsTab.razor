@@ -43,15 +43,15 @@
                                 <td class="text-center">@item.Unit</td>
                                 <td class="text-end">
                                     <input type="number" class="form-control form-control-sm text-end bg-light fw-bold" 
-                                           @bind="item.Price" @bind:event="oninput" @onchange="OnTotalsChanged" step="0.0001" style="width:100px;" />
+                                           @bind="item.Price" @bind:after="@(() => OnTotalsChanged.InvokeAsync())" step="0.0001" style="width:100px;" />
                                 </td>
                                 <td class="text-end">
                                     <input type="number" class="form-control form-control-sm text-end" 
-                                           @bind="item.CustomPrice" @bind:event="oninput" step="0.0001" style="width:100px;" />
+                                           @bind="item.CustomPrice" step="0.0001" style="width:100px;" />
                                 </td>
                                 <td class="text-center">
                                     <input type="number" class="form-control form-control-sm text-center fw-bold" 
-                                           @bind="item.Qty" @bind:event="oninput" @onchange="OnTotalsChanged" style="width:80px;" />
+                                           @bind="item.Qty" @bind:after="@(() => OnTotalsChanged.InvokeAsync())" style="width:80px;" />
                                 </td>
                                 <td class="text-end fw-bold text-success">
                                     @item.Amount.ToString("N4")
@@ -81,17 +81,21 @@
     {
         // Actually, we should probably set Qty to 0 so it gets marked for deletion, or just remove it
         Invoice.LineItems.Remove(item);
-        if (item.EntryID > 0)
+        if (item.EntryID > 0 && !Invoice.DeletedLineItemIds.Contains(item.EntryID))
         {
             Invoice.DeletedLineItemIds.Add(item.EntryID);
         }
         
-        // Also remove associated packing list items
-        var plToRemove = Invoice.PackingListItems.Where(p => p.OrderItemID == item.RefID).ToList(); // Note: OrderItemID maps to RefID locally or EntryID in DB. In local list we use RefID.
+        // Also remove associated packing list items (works for both new and edit-mode items)
+        var plToRemove = Invoice.PackingListItems
+            .Where(p => (p.ProformaRefID > 0 ? p.ProformaRefID : p.OrderItemID) == item.RefID
+                     || (item.EntryID > 0 && p.OrderItemID == item.EntryID))
+            .ToList();
         foreach (var pl in plToRemove)
         {
             Invoice.PackingListItems.Remove(pl);
-            if (pl.ID > 0) Invoice.DeletedPackingListIds.Add(pl.ID);
+            if (pl.ID > 0 && !Invoice.DeletedPackingListIds.Contains(pl.ID))
+                Invoice.DeletedPackingListIds.Add(pl.ID);
         }
         
         await OnTotalsChanged.InvokeAsync();

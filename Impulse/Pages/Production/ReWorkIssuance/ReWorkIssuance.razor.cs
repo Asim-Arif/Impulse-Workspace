@@ -375,13 +375,7 @@ namespace Impulse.Pages.Production.ReWorkIssuance
 
         public async Task PrintPTCForLot(string lotNo)
         {
-            if (string.IsNullOrWhiteSpace(lotNo)) return;
-
-            await ReportNavigationService.PrintReportAsync(new ReportRequest
-            {
-                ReportName = "PTCQel.rpt",
-                SelectionFormula = $"{{VFOrderItemPTC.LotNo}}='{lotNo}'"
-            });
+            await ReportNavigationService.PrintPtcAsync(lotNo, PtcReportVariant.Standard);
         }
 
         public async Task PrintPendingReport()

@@ -382,14 +382,7 @@ namespace Impulse.Pages.Production.OrderManagement
 
             try
             {
-                await ReportNavigationService.PrintReportAsync(new ReportRequest
-                {
-                    ReportName = "PTCQel.rpt",
-                    Parameters = new Dictionary<string, object>
-                    {
-                        { "@LotNo", lotNo.Trim() }
-                    }
-                });
+                await ReportNavigationService.PrintPtcAsync(lotNo, PtcReportVariant.Standard);
             }
             catch (Exception ex)
             {

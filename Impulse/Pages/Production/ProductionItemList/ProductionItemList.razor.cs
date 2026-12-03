@@ -373,20 +373,7 @@ namespace Impulse.Pages.Production.ProductionItemList
         public async Task PrintPTCFromRow(ItemClickEventArgs args)
         {
             var item = args.Data as ProductionItemListItem;
-            if (item == null || string.IsNullOrWhiteSpace(item.LotNo))
-            {
-                NotificationService.Notify(NotificationSeverity.Warning, "Print PTC", "No lot selected.");
-                return;
-            }
-
-            await ReportNavigationService.PrintReportAsync(new ReportRequest
-            {
-                ReportName = "PTCQel.rpt",
-                Parameters = new Dictionary<string, object>
-                {
-                    { "@LotNo", item.LotNo }
-                }
-            });
+            await ReportNavigationService.PrintPtcAsync(item?.LotNo, PtcReportVariant.Standard);
         }
 
         // ── Helpers ──────────────────────────────────────────────────────────

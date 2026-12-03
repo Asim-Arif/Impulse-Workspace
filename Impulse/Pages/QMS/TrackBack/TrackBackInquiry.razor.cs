@@ -311,14 +311,7 @@ namespace Impulse.Pages.QMS.TrackBack
 
             try
             {
-                await ReportNavigationService.PrintReportAsync(new ReportRequest
-                {
-                    ReportName = "PTCQEL.rpt",
-                    Parameters = new Dictionary<string, object>
-                    {
-                        { "@LotNo", lotNo }
-                    }
-                });
+                await ReportNavigationService.PrintPtcAsync(lotNo, PtcReportVariant.Standard);
             }
             catch (Exception ex)
             {

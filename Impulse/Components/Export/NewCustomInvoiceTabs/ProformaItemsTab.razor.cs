@@ -15,6 +15,10 @@ namespace Impulse.Components.Export.NewCustomInvoiceTabs
         [Parameter] public string CustCode { get; set; } = string.Empty;
         [Parameter] public string Country { get; set; } = string.Empty;
         [Parameter] public EventCallback<(List<CustomPListModel> Items, string ProformaNo)> OnAddItems { get; set; }
+        [Parameter] public EventCallback OnItemsChanged { get; set; }
+
+        private static int GetProformaRefId(CustomPListModel item) => item.ProformaRefID > 0 ? item.ProformaRefID : item.OrderItemID;
+        private static int GetTotalQty(CustomPListModel item) => Math.Max(1, (item.CartonTo - item.CartonFrom) + 1) * item.Qty;
 
         private List<GenericDropDownModel> CustomerItems = new();
         private List<GenericDropDownModel> ProformaOrders = new();
@@ -104,7 +108,9 @@ namespace Impulse.Components.Export.NewCustomInvoiceTabs
         private void CalculateUsedAndAvailable()
         {
             if (SelectedProforma == null) return;
-            Used = Invoice.PackingListItems.Where(x => x.OrderItemID.ToString() == SelectedProforma.DropDownValue_ID).Sum(x => x.Qty);
+            Used = Invoice.PackingListItems
+                .Where(x => GetProformaRefId(x).ToString() == SelectedProforma.DropDownValue_ID)
+                .Sum(x => GetTotalQty(x));
             Available = Balance - Used;
         }
 
@@ -122,15 +128,23 @@ namespace Impulse.Components.Export.NewCustomInvoiceTabs
             if (InputQtyPerCarton <= 0 || Available <= 0 || SelectedProformaData == null)
                 return;
 
-            if (InputQtyPerCarton > Available)
+            if (InputCartonTo < InputCartonFrom)
             {
-                NotificationService.Notify(NotificationSeverity.Warning, "Warning", "Quantity exceeds available amount.");
+                NotificationService.Notify(NotificationSeverity.Warning, "Warning", "Carton To cannot be less than Carton From.");
+                return;
+            }
+
+            int totalQtyToAdd = ((InputCartonTo - InputCartonFrom) + 1) * InputQtyPerCarton;
+            if (totalQtyToAdd > Available)
+            {
+                NotificationService.Notify(NotificationSeverity.Warning, "Warning", $"Total quantity ({totalQtyToAdd}) exceeds available amount ({Available}).");
                 return;
             }
 
             var newItem = new CustomPListModel
             {
-                OrderItemID = SelectedProformaData.OrderItemID,
+                OrderItemID = 0, // Resolved to CustomInvoiceItems.EntryID on save
+                ProformaRefID = SelectedProformaData.OrderItemID, // FProformaOrders.EntryID
                 ProformaInvoice = SelectedProformaData.ProformaInvoice,
                 OrderNo = SelectedProformaData.OrderNo,
                 ItemCode = SelectedProformaData.ItemCode,
@@ -155,22 +169,32 @@ namespace Impulse.Components.Export.NewCustomInvoiceTabs
             StateHasChanged();
         }
 
-        private void RemoveItem(CustomPListModel item)
+        private async Task RemoveItem(CustomPListModel item)
         {
             Invoice.PackingListItems.Remove(item);
+            if (item.ID > 0 && !Invoice.DeletedPackingListIds.Contains(item.ID))
+            {
+                Invoice.DeletedPackingListIds.Add(item.ID);
+            }
             
-            // Also need to adjust LineItems. HandleAddItems added to LineItems.
-            var lineItem = Invoice.LineItems.FirstOrDefault(x => x.RefID == item.OrderItemID);
+            // Also adjust LineItems matching this proforma item
+            int proformaRefId = GetProformaRefId(item);
+            var lineItem = Invoice.LineItems.FirstOrDefault(x => x.RefID == proformaRefId || (item.OrderItemID > 0 && x.EntryID == item.OrderItemID));
             if (lineItem != null)
             {
-                lineItem.Qty -= item.Qty;
+                lineItem.Qty -= GetTotalQty(item);
                 if (lineItem.Qty <= 0)
                 {
+                    if (lineItem.EntryID > 0 && !Invoice.DeletedLineItemIds.Contains(lineItem.EntryID))
+                    {
+                        Invoice.DeletedLineItemIds.Add(lineItem.EntryID);
+                    }
                     Invoice.LineItems.Remove(lineItem);
                 }
             }
 
             CalculateUsedAndAvailable();
+            await OnItemsChanged.InvokeAsync();
             StateHasChanged();
         }
 
@@ -223,7 +247,7 @@ namespace Impulse.Components.Export.NewCustomInvoiceTabs
                 {
                     if (cartonQtyAvailable <= 0) break;
 
-                    long dbUsedQty = Invoice.PackingListItems?.Where(i => i.OrderItemID == p.OrderItemID).Sum(i => i.Qty) ?? 0;
+                    long dbUsedQty = Invoice.PackingListItems?.Where(i => GetProformaRefId(i) == p.OrderItemID).Sum(i => (long)GetTotalQty(i)) ?? 0;
                     long thisSessionUsed = sessionUsedQty.ContainsKey(p.OrderItemID) ? sessionUsedQty[p.OrderItemID] : 0;
                     
                     long availableInProforma = p.Qty - (dbUsedQty + thisSessionUsed);
@@ -241,7 +265,8 @@ namespace Impulse.Components.Export.NewCustomInvoiceTabs
                     var newItem = new CustomPListModel
                     {
                         ID = 0,
-                        OrderItemID = p.OrderItemID,
+                        OrderItemID = 0, // Resolved to CustomInvoiceItems.EntryID on save
+                        ProformaRefID = p.OrderItemID, // FProformaOrders.EntryID
                         ProformaInvoice = p.ProformaInvoice,
                         OrderNo = p.OrderNo,
                         ItemCode = p.ItemCode,

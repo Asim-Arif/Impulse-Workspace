@@ -388,11 +388,7 @@ namespace Impulse.Pages.Production.TransferToReadyFinishStock
             ResolveRowItem(args);
             if (ContextRowItem == null) return;
 
-            await ReportNavigationService.PrintReportAsync(new ReportRequest
-            {
-                ReportName = "PTCQel.rpt",
-                SelectionFormula = $"{{VFOrderItemPTC.LotNo}}='{ContextRowItem.LotNo}'"
-            });
+            await ReportNavigationService.PrintPtcAsync(ContextRowItem.LotNo, PtcReportVariant.Standard);
         }
 
         private void ResolveRowItem(ItemClickEventArgs args)

@@ -456,50 +456,12 @@ namespace Impulse.Pages.Production.MakerBillingRcvingWise
 
         public async Task HandlePrintPTC(MakerBillingLotItem lot)
         {
-            if (lot == null || string.IsNullOrWhiteSpace(lot.LotNo) || lot.LotNo == "0")
-            {
-                NotificationService.Notify(new Radzen.NotificationMessage
-                {
-                    Severity = Radzen.NotificationSeverity.Warning,
-                    Summary = "Print PTC",
-                    Detail = "Please select a record with a valid Lot No.",
-                    Duration = 4000
-                });
-                return;
-            }
-
-            await ReportNavigationService.PrintReportAsync(new ReportRequest
-            {
-                ReportName = "PTCQel.rpt",
-                Parameters = new Dictionary<string, object>
-                {
-                    { "@LotNo", lot.LotNo }
-                }
-            });
+            await ReportNavigationService.PrintPtcAsync(lot?.LotNo, PtcReportVariant.Standard);
         }
 
         public async Task HandlePrintPTCFromHidden(MakerHiddenLotItem hidden)
         {
-            if (hidden == null || string.IsNullOrWhiteSpace(hidden.LotNo) || hidden.LotNo == "0")
-            {
-                NotificationService.Notify(new Radzen.NotificationMessage
-                {
-                    Severity = Radzen.NotificationSeverity.Warning,
-                    Summary = "Print PTC",
-                    Detail = "Please select a record with a valid Lot No.",
-                    Duration = 4000
-                });
-                return;
-            }
-
-            await ReportNavigationService.PrintReportAsync(new ReportRequest
-            {
-                ReportName = "PTCQel.rpt",
-                Parameters = new Dictionary<string, object>
-                {
-                    { "@LotNo", hidden.LotNo }
-                }
-            });
+            await ReportNavigationService.PrintPtcAsync(hidden?.LotNo, PtcReportVariant.Standard);
         }
 
         // ── Context Menu Actions ──────────────────────────────────────────
