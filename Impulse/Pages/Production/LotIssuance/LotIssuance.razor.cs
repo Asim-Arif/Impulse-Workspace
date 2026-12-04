@@ -458,6 +458,8 @@ namespace Impulse.Pages.Production.LotIssuance
 
         public async Task SaveLotIssuance()
         {
+            if (IsSaving) return;
+
             if (SelectedProcessID <= 0)
             {
                 NotificationService.Notify(new Radzen.NotificationMessage
@@ -520,6 +522,7 @@ namespace Impulse.Pages.Production.LotIssuance
             }
 
             IsSaving = true;
+            StateHasChanged();
             try
             {
                 var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();

@@ -22,6 +22,40 @@ namespace DataAccessLibrary.DAC.Payroll
 
         public async Task<bool> ProcessPunchAsync(string empId, DateTime date, string punchTimeStr, string userName = "System", string computerName = "Unknown", IDbConnection? db = null, IDbTransaction? trans = null)
         {
+            return await ProcessPunchInternalAsync(empId, date, punchTimeStr, userName, computerName, db, trans, allowAutoBreakInjection: true);
+        }
+
+        public async Task LogRawBiometricPunchAsync(string empId, DateTime date, string punchTimeStr)
+        {
+            if (string.IsNullOrWhiteSpace(empId)) return;
+            try
+            {
+                using var db = new SqlConnection(_connectionString);
+                string formattedTime = FormatTimeStringTo24Hr(punchTimeStr, "00:00");
+                const string sql = @"
+                    IF OBJECT_ID('dbo.EmployeeTimings_All', 'U') IS NOT NULL
+                    BEGIN
+                        INSERT INTO dbo.EmployeeTimings_All (EmpID, DT, Timing)
+                        VALUES (@EmpID, @DT, @Timing);
+                    END";
+                await db.ExecuteAsync(sql, new { EmpID = empId, DT = date.Date, Timing = formattedTime });
+            }
+            catch
+            {
+                // Non-critical raw audit log; do not block attendance processing
+            }
+        }
+
+        private async Task<bool> ProcessPunchInternalAsync(
+            string empId,
+            DateTime date,
+            string punchTimeStr,
+            string userName,
+            string computerName,
+            IDbConnection? db,
+            IDbTransaction? trans,
+            bool allowAutoBreakInjection)
+        {
             if (string.IsNullOrWhiteSpace(empId)) return false;
 
             bool isLocalConn = false;
@@ -34,97 +68,324 @@ namespace DataAccessLibrary.DAC.Payroll
 
             try
             {
+                string safeComputer = string.IsNullOrWhiteSpace(computerName) ? "Unknown" : computerName;
+                DateTime attDate = date.Date;
+                string currTimeStr = FormatTimeStringTo24Hr(punchTimeStr, "08:00");
+                TimeSpan currTime = ParseTimeSpan(currTimeStr);
+
                 // 1. Fetch Employee Details
-                string empInfoSql = "SELECT DeptID, ISNULL(ExemptSettings, 0) AS ExemptSettings FROM Employees WHERE EmpID = @EmpID";
+                const string empInfoSql = "SELECT DeptID, EmpID, ISNULL(EmpType, 0) AS EmpType, ISNULL(ExemptSettings, 0) AS ExemptSettings FROM Employees WHERE EmpID = @EmpID";
                 var empInfo = await db.QueryFirstOrDefaultAsync(empInfoSql, new { EmpID = empId }, trans);
                 if (empInfo == null) return false;
 
-                string deptId = (string)empInfo.DeptID ?? "";
-                bool bExempt = empInfo.ExemptSettings != null && (bool)empInfo.ExemptSettings;
+                string resolvedEmpId = Convert.ToString(empInfo.EmpID) ?? empId;
+                string deptId = Convert.ToString(empInfo.DeptID) ?? string.Empty;
+                bool bExempt = empInfo.ExemptSettings != null && Convert.ToBoolean(empInfo.ExemptSettings);
 
-                // 2. Fetch Shift Timings & Category Settings
-                string enterTime = "08:00";
-                bool deductLHrs = true;
+                // 2. Overnight OT check (< 07:30 AM): if today has no entries and previous day's SecondOutTime is still NULL, attach to previous day
+                bool bNextDayOT = false;
+                if (allowAutoBreakInjection && currTime < new TimeSpan(7, 30, 0))
+                {
+                    int todayCount = await db.ExecuteScalarAsync<int>(
+                        "SELECT COUNT(*) FROM EmpTimes WHERE EmpID = @EmpID AND CAST(DT AS DATE) = @DT",
+                        new { EmpID = resolvedEmpId, DT = attDate }, trans);
+
+                    if (todayCount == 0)
+                    {
+                        DateTime prevDate = attDate.AddDays(-1);
+                        var prevDay = await db.QueryFirstOrDefaultAsync(
+                            "SELECT TotalEntries, SecondOutTime FROM VEmpTimes2 WHERE EmpID = @EmpID AND CAST(DT AS DATE) = @DT",
+                            new { EmpID = resolvedEmpId, DT = prevDate }, trans);
+
+                        if (prevDay != null && (prevDay.SecondOutTime == null || string.IsNullOrWhiteSpace(Convert.ToString(prevDay.SecondOutTime))))
+                        {
+                            attDate = prevDate;
+                            bNextDayOT = true;
+                        }
+                    }
+                }
+
+                // 3. Fetch Shift Timings (EmpSettings if Exempt, otherwise GeneralSettings by DeptID)
+                string empInTimeStr = "08:00";
+                string empOutTimeStr = "17:00";
+                string empLunchInStr = "13:00";
+                string empLunchOutStr = "13:30";
+                bool bDeductLHrs = true;
                 int attCat = 0;
+                double dFridayExtraHrs = 0;
 
-                string shiftSql;
-                if (bExempt)
-                {
-                    shiftSql = @"SELECT EmpAttCat_RefID, EnterTime, ExitTime, LunchInTime, LunchOutTime, ISNULL(DeductLHrs, 1) AS DeductLHrs,
-                                        FridayBreakStartTime, FridayBreakEndTime, FridayCheckOut
-                                 FROM EmpSettings WHERE EmpID = @EmpID";
-                }
-                else
-                {
-                    shiftSql = @"SELECT EmpAttCat_RefID, EnterTime, ExitTime, LunchInTime, LunchOutTime, ISNULL(DeductLHrs, 1) AS DeductLHrs,
-                                        FridayBreakStartTime, FridayBreakEndTime, FridayCheckOut
-                                 FROM GeneralSettings WHERE DeptID = @DeptID";
-                }
+                string shiftSql = bExempt
+                    ? @"SELECT EmpAttCat_RefID, EnterTime, ExitTime, LunchInTime, LunchOutTime, ISNULL(DeductLHrs, 1) AS DeductLHrs,
+                               FridayBreakStartTime, FridayBreakEndTime, FridayCheckOut
+                        FROM EmpSettings WHERE EmpID = @EmpID"
+                    : @"SELECT EmpAttCat_RefID, EnterTime, ExitTime, LunchInTime, LunchOutTime, ISNULL(DeductLHrs, 1) AS DeductLHrs,
+                               FridayBreakStartTime, FridayBreakEndTime, FridayCheckOut
+                        FROM GeneralSettings WHERE DeptID = @DeptID";
 
-                var shiftRes = await db.QueryFirstOrDefaultAsync(shiftSql, new { EmpID = empId, DeptID = deptId }, trans);
+                var shiftRes = await db.QueryFirstOrDefaultAsync(shiftSql, new { EmpID = resolvedEmpId, DeptID = deptId }, trans);
                 if (shiftRes != null)
                 {
                     attCat = shiftRes.EmpAttCat_RefID != null ? Convert.ToInt32(shiftRes.EmpAttCat_RefID) : 0;
-                    if (shiftRes.DeductLHrs != null) deductLHrs = (bool)shiftRes.DeductLHrs;
+                    if (shiftRes.DeductLHrs != null) bDeductLHrs = Convert.ToBoolean(shiftRes.DeductLHrs);
 
-                    bool isFriday = date.DayOfWeek == DayOfWeek.Friday;
-                    if (isFriday && shiftRes.FridayCheckOut != null)
+                    empInTimeStr = FormatTimeStringTo24Hr(Convert.ToString(shiftRes.EnterTime), "08:00");
+                    empOutTimeStr = FormatTimeStringTo24Hr(Convert.ToString(shiftRes.ExitTime), "17:00");
+                    empLunchInStr = FormatTimeStringTo24Hr(Convert.ToString(shiftRes.LunchInTime), "13:00");
+                    empLunchOutStr = FormatTimeStringTo24Hr(Convert.ToString(shiftRes.LunchOutTime), "13:30");
+
+                    if (attDate.DayOfWeek == DayOfWeek.Friday)
                     {
-                        enterTime = shiftRes.EnterTime != null ? FormatTimeStringTo24Hr(Convert.ToString(shiftRes.EnterTime), "08:00") : "08:00";
-                    }
-                    else if (shiftRes.EnterTime != null)
-                    {
-                        enterTime = FormatTimeStringTo24Hr(Convert.ToString(shiftRes.EnterTime), "08:00");
+                        string friOut = Convert.ToString(shiftRes.FridayCheckOut) ?? string.Empty;
+                        string friBrkStart = Convert.ToString(shiftRes.FridayBreakStartTime) ?? string.Empty;
+                        string friBrkEnd = Convert.ToString(shiftRes.FridayBreakEndTime) ?? string.Empty;
+
+                        if (!string.IsNullOrWhiteSpace(friOut)) empOutTimeStr = FormatTimeStringTo24Hr(friOut, empOutTimeStr);
+                        if (!string.IsNullOrWhiteSpace(friBrkStart)) empLunchInStr = FormatTimeStringTo24Hr(friBrkStart, empLunchInStr);
+                        if (!string.IsNullOrWhiteSpace(friBrkEnd)) empLunchOutStr = FormatTimeStringTo24Hr(friBrkEnd, empLunchOutStr);
+
+                        double friWorkMins = (ParseTimeSpan(empOutTimeStr) - ParseTimeSpan(empInTimeStr)).TotalMinutes
+                                           - (ParseTimeSpan(empLunchOutStr) - ParseTimeSpan(empLunchInStr)).TotalMinutes;
+                        double friWorkHrs = friWorkMins / 60.0;
+                        dFridayExtraHrs = friWorkHrs < 8.0 ? (8.0 - friWorkHrs) : 0.0;
                     }
                 }
 
-                // 3. Category Settings (LateDeduction, LateDeductionAfter)
+                TimeSpan empInTime = ParseTimeSpan(empInTimeStr);
+                TimeSpan empOutTime = ParseTimeSpan(empOutTimeStr);
+                TimeSpan empLunchIn = ParseTimeSpan(empLunchInStr);
+                TimeSpan empLunchOut = ParseTimeSpan(empLunchOutStr);
+                bool hasBreak = empLunchIn != empLunchOut;
+
+                // 4. Fetch Attendance Category Settings (LunchTimeScanning, LateDeduction, LateDeductionAfter, OverTimePaid)
+                bool bLunchTimeScanning = false;
+                bool bLateDeduction = false;
                 int lateDeductionAfter = 0;
+                bool bOverTimePaid = false;
+
                 if (attCat > 0)
                 {
-                    string catSql = "SELECT ISNULL(LateDeductionAfter, 0) AS LateDeductionAfter FROM EmployeeAttendanceCatagories WHERE EntryID = @EntryID";
-                    lateDeductionAfter = await db.ExecuteScalarAsync<int>(catSql, new { EntryID = attCat }, trans);
+                    const string catSql = @"SELECT ISNULL(LunchTimeScanning, 0) AS LunchTimeScanning,
+                                                   ISNULL(LateDeduction, 0) AS LateDeduction,
+                                                   ISNULL(LateDeductionAfter, 0) AS LateDeductionAfter,
+                                                   ISNULL(OverTimePaid, 0) AS OverTimePaid
+                                            FROM EmployeeAttendanceCatagories WHERE EntryID = @EntryID";
+                    var catRes = await db.QueryFirstOrDefaultAsync(catSql, new { EntryID = attCat }, trans);
+                    if (catRes != null)
+                    {
+                        bLunchTimeScanning = Convert.ToBoolean(catRes.LunchTimeScanning);
+                        bLateDeduction = Convert.ToBoolean(catRes.LateDeduction);
+                        lateDeductionAfter = Convert.ToInt32(catRes.LateDeductionAfter);
+                        bOverTimePaid = Convert.ToBoolean(catRes.OverTimePaid);
+                    }
                 }
 
-                DateTime lateDeductionCutoff = ParseTimeString(enterTime, date).AddMinutes(lateDeductionAfter);
+                // 5. Minimum debounce TimeDiff from TimeSettings (e.g. 3 minutes)
+                int timeDiff = await db.ExecuteScalarAsync<int?>(
+                    "SELECT TOP 1 CAST(ISNULL(TimeDiff, 0) AS INT) FROM TimeSettings", transaction: trans) ?? 0;
 
-                // 3. Query existing entries for target date
-                string existingSql = "SELECT EntryID, InTime, OutTime FROM EmpTimes WHERE EmpID = @EmpID AND CAST(DT AS DATE) = @DT ORDER BY EntryID";
-                var existingEntries = (await db.QueryAsync(existingSql, new { EmpID = empId, DT = date.Date }, trans)).AsList();
+                // 6. Query existing EmpTimes for this employee & date
+                const string existingSql = "SELECT EntryID, InTime, OutTime, ISNULL(OverTime, 0) AS OverTime FROM EmpTimes WHERE EmpID = @EmpID AND CAST(DT AS DATE) = @DT ORDER BY EntryID";
+                var existingEntries = (await db.QueryAsync(existingSql, new { EmpID = resolvedEmpId, DT = attDate }, trans)).AsList();
+                int totalEntries = existingEntries.Count;
 
-                if (existingEntries.Count == 0)
+                // 7. Legacy TakeAtt rule (frmEmpLedger_Biometrics.frm lines 1091-1109):
+                // When LunchTimeScanning = False and employee only punches In (morning) and Out (evening > 14:00),
+                // auto-insert Break-Out (LunchInTime) & Break-In (LunchOutTime) so evening punch lands on Check-Out (Row 2 OutTime).
+                if (allowAutoBreakInjection && !bLunchTimeScanning && hasBreak && totalEntries == 1)
                 {
-                    DateTime pTime = ParseTimeString(punchTimeStr, date);
-                    double lateHours = 0;
-                    if (deductLHrs && pTime > lateDeductionCutoff)
+                    var firstRow = existingEntries[0];
+                    string firstRowOut = Convert.ToString(firstRow.OutTime) ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(firstRowOut) && (currTime > new TimeSpan(14, 0, 0) || bNextDayOT))
                     {
-                        DateTime eTime = ParseTimeString(enterTime, date);
-                        lateHours = Math.Round((pTime - eTime).TotalHours, 2);
+                        await ProcessPunchInternalAsync(resolvedEmpId, attDate, empLunchInStr, userName, safeComputer, db, trans, allowAutoBreakInjection: false);
+                        await ProcessPunchInternalAsync(resolvedEmpId, attDate, empLunchOutStr, userName, safeComputer, db, trans, allowAutoBreakInjection: false);
+
+                        // Reload existing entries after auto-inserting break out & break in
+                        existingEntries = (await db.QueryAsync(existingSql, new { EmpID = resolvedEmpId, DT = attDate }, trans)).AsList();
+                        totalEntries = existingEntries.Count;
+                    }
+                }
+
+                // 8. Core Legacy TakeAttendance logic (PayrollFunctions.bas lines 542-832)
+                if (totalEntries == 0)
+                {
+                    double lateHours = 0;
+                    double lateMins = (currTime - empInTime).TotalMinutes;
+                    if (bDeductLHrs && lateMins > lateDeductionAfter)
+                    {
+                        lateHours = Math.Round(lateMins / 60.0, 2);
                     }
 
-                    await db.ExecuteAsync("DELETE FROM AttendanceSheet WHERE EmpID = @EmpID AND CAST(DT AS DATE) = @DT", new { EmpID = empId, DT = date.Date }, trans);
-                    await db.ExecuteAsync("INSERT INTO AttendanceSheet (EmpID, DT, Attendance, LateHours, ExtraHrsToDeduct) VALUES (@EmpID, @DT, 1, @LateHours, 0)",
-                        new { EmpID = empId, DT = date.Date, LateHours = lateHours }, trans);
+                    await db.ExecuteAsync("DELETE FROM AttendanceSheet WHERE EmpID = @EmpID AND CAST(DT AS DATE) = @DT",
+                        new { EmpID = resolvedEmpId, DT = attDate }, trans);
+                    await db.ExecuteAsync(
+                        "INSERT INTO AttendanceSheet (EmpID, DT, Attendance, LateHours, ExtraHrsToDeduct) VALUES (@EmpID, @DT, 1, @LateHours, 0)",
+                        new { EmpID = resolvedEmpId, DT = attDate, LateHours = lateHours }, trans);
 
-                    await InsertEmpTimeRowAsync(db, trans, empId, date.Date, punchTimeStr, "", 0, 0, false, userName, computerName);
+                    await InsertEmpTimeRowAsync(db, trans, resolvedEmpId, attDate, currTimeStr, "", 0, 0, false, userName, safeComputer);
+                    return true;
                 }
-                else
-                {
-                    var openEntry = existingEntries.FirstOrDefault(e => string.IsNullOrWhiteSpace((string)e.OutTime));
-                    if (openEntry != null)
-                    {
-                        string inTimeStr = (string)openEntry.InTime;
-                        DateTime tIn = ParseTimeString(inTimeStr, date);
-                        DateTime tOut = ParseTimeString(punchTimeStr, date);
-                        double hrs = tOut > tIn ? Math.Round((tOut - tIn).TotalHours, 2) : 0;
 
-                        string updateSql = "UPDATE EmpTimes SET OutTime = @OutTime, Hrs = @Hrs, PayableHrs = @Hrs, UserName = @UserName, ComputerName = @ComputerName WHERE EntryID = @EntryID";
-                        await db.ExecuteAsync(updateSql, new { OutTime = punchTimeStr, Hrs = hrs, UserName = userName, ComputerName = string.IsNullOrWhiteSpace(computerName) ? "Unknown" : computerName, EntryID = (int)openEntry.EntryID }, trans);
+                var lastEntry = existingEntries[totalEntries - 1];
+                int lastEntryId = Convert.ToInt32(lastEntry.EntryID);
+                string lastInStr = FormatTimeStringTo24Hr(Convert.ToString(lastEntry.InTime), "08:00");
+                string lastOutRaw = Convert.ToString(lastEntry.OutTime) ?? string.Empty;
+                bool lastIsOpen = string.IsNullOrWhiteSpace(lastOutRaw);
+                TimeSpan lastInTime = ParseTimeSpan(lastInStr);
+                int iMinutes = lateDeductionAfter + 1;
+
+                if (totalEntries < 3)
+                {
+                    if (lastIsOpen)
+                    {
+                        double extraHrs = 0;
+                        double extraDeds = 0;
+                        double dTotalHrs = 0;
+                        double hrsMins = 0;
+
+                        if (totalEntries == 1 && hasBreak)
+                        {
+                            // Row 1 OutTime = Break-Out
+                            dTotalHrs = (empLunchIn - empInTime).TotalMinutes / 60.0;
+                            double inDiff = (lastInTime - empInTime).TotalMinutes;
+                            if (inDiff > 0 && inDiff < iMinutes)
+                                extraHrs = inDiff / 60.0;
+                            else if (inDiff < 0)
+                                extraDeds += (empInTime - lastInTime).TotalMinutes / 60.0;
+
+                            if (inDiff > iMinutes)
+                                extraHrs = Math.Round((iMinutes - 1) / 60.0);
+
+                            TimeSpan outCheck = currTime > empOutTime ? empOutTime : currTime;
+                            if (currTime > empLunchIn.Add(TimeSpan.FromMinutes(-6)))
+                            {
+                                if (lastInTime > empLunchIn)
+                                {
+                                    hrsMins = lastInTime > empLunchOut
+                                        ? (outCheck - lastInTime).TotalMinutes
+                                        : (outCheck - empLunchOut).TotalMinutes;
+                                }
+                                else
+                                {
+                                    hrsMins = (empLunchIn - lastInTime).TotalMinutes;
+                                }
+                            }
+                            else
+                            {
+                                hrsMins = (currTime - lastInTime).TotalMinutes;
+                            }
+                        }
+                        else
+                        {
+                            // Row 2 OutTime = Check-Out (or Row 1 OutTime when LunchIn == LunchOut)
+                            if ((currTime > empOutTime && bOverTimePaid) || bNextDayOT)
+                            {
+                                double otMins = bNextDayOT
+                                    ? (attDate.AddDays(1).Add(currTime) - attDate.Add(empOutTime)).TotalMinutes
+                                    : (currTime - empOutTime).TotalMinutes;
+                                double otHrs = Math.Round(Math.Max(0, otMins / 60.0), 2);
+
+                                await InsertEmpTimeRowAsync(db, trans, resolvedEmpId, attDate, empOutTimeStr, currTimeStr, otHrs, otHrs, isOverTime: true, userName, safeComputer);
+                                currTime = empOutTime;
+                                currTimeStr = empOutTimeStr;
+                            }
+
+                            dTotalHrs = hasBreak
+                                ? (empOutTime - empLunchOut).TotalMinutes / 60.0
+                                : (empOutTime - empInTime).TotalMinutes / 60.0;
+
+                            if (attDate.DayOfWeek == DayOfWeek.Friday)
+                            {
+                                extraHrs = dFridayExtraHrs;
+                            }
+
+                            if (!hasBreak)
+                            {
+                                double inDiff = (lastInTime - empInTime).TotalMinutes;
+                                if (inDiff > 0 && inDiff < iMinutes)
+                                    extraHrs = inDiff / 60.0;
+                            }
+                            else
+                            {
+                                double brkInDiff = (lastInTime - empLunchOut).TotalMinutes;
+                                if (brkInDiff > 0 && brkInDiff < 6)
+                                    extraHrs += brkInDiff / 60.0;
+                                else if (brkInDiff < 0)
+                                    extraDeds = (empLunchOut - lastInTime).TotalMinutes / 60.0;
+                            }
+
+                            TimeSpan effectiveOut = currTime > empOutTime ? empOutTime : currTime;
+                            hrsMins = (effectiveOut - lastInTime).TotalMinutes;
+                        }
+
+                        // Minimum TimeDiff debounce (skip duplicate tap within TimeDiff minutes)
+                        if (hrsMins < timeDiff) return true;
+
+                        double hrs = Math.Round(hrsMins / 60.0, 2);
+                        double payableHrs = bLateDeduction
+                            ? Math.Round(hrs + extraHrs - extraDeds, 2)
+                            : Math.Round(dTotalHrs + extraHrs, 2);
+
+                        const string updateSql = "UPDATE EmpTimes SET OutTime = @OutTime, Hrs = @Hrs, PayableHrs = @PayableHrs, UserName = @UserName, ComputerName = @ComputerName WHERE EntryID = @EntryID";
+                        await db.ExecuteAsync(updateSql, new
+                        {
+                            OutTime = currTimeStr,
+                            Hrs = hrs,
+                            PayableHrs = payableHrs,
+                            UserName = userName,
+                            ComputerName = safeComputer,
+                            EntryID = lastEntryId
+                        }, trans);
+                        return true;
                     }
                     else
                     {
-                        await InsertEmpTimeRowAsync(db, trans, empId, date.Date, punchTimeStr, "", 0, 0, false, userName, computerName);
+                        // Last entry is closed — check debounce before opening next entry
+                        TimeSpan lastOutTime = ParseTimeSpan(FormatTimeStringTo24Hr(lastOutRaw, "13:00"));
+                        if (totalEntries != 2 && (currTime - lastOutTime).TotalMinutes < timeDiff)
+                            return true;
+
+                        if (totalEntries == 1)
+                        {
+                            // Open Row 2 (Break-In)
+                            await InsertEmpTimeRowAsync(db, trans, resolvedEmpId, attDate, currTimeStr, "", 0, 0, isOverTime: false, userName, safeComputer);
+                            return true;
+                        }
                     }
+                }
+
+                // TotalEntries >= 2 (and either Row 2 is closed or Row 3+ exists) => OverTime handling
+                if (!bOverTimePaid) return true;
+
+                if (!lastIsOpen)
+                {
+                    // Debounce duplicate tap right after closing Row 2 / OT row (e.g. 18:03 followed by 18:03)
+                    TimeSpan lastOutTime = ParseTimeSpan(FormatTimeStringTo24Hr(lastOutRaw, "17:00"));
+                    if (Math.Abs((currTime - lastOutTime).TotalMinutes) < timeDiff)
+                        return true;
+
+                    // Open a new OT row
+                    await InsertEmpTimeRowAsync(db, trans, resolvedEmpId, attDate, currTimeStr, "", 0, 0, isOverTime: true, userName, safeComputer);
+                }
+                else
+                {
+                    // Close the open OT row
+                    double otMins = (currTime - lastInTime).TotalMinutes;
+                    if (otMins < timeDiff) return true;
+
+                    double otHrs = Math.Round(otMins / 60.0, 2);
+                    if (otHrs > 5) otHrs = 6; // Matches legacy PayrollFunctions.bas line 804-806
+
+                    const string updateOtSql = "UPDATE EmpTimes SET OutTime = @OutTime, Hrs = @Hrs, PayableHrs = @PayableHrs, UserName = @UserName, ComputerName = @ComputerName WHERE EntryID = @EntryID";
+                    await db.ExecuteAsync(updateOtSql, new
+                    {
+                        OutTime = currTimeStr,
+                        Hrs = otHrs,
+                        PayableHrs = otHrs,
+                        UserName = userName,
+                        ComputerName = safeComputer,
+                        EntryID = lastEntryId
+                    }, trans);
                 }
 
                 return true;
@@ -136,6 +397,15 @@ namespace DataAccessLibrary.DAC.Payroll
                     db.Dispose();
                 }
             }
+        }
+
+        private static TimeSpan ParseTimeSpan(string timeStr)
+        {
+            if (TimeSpan.TryParse(timeStr, CultureInfo.InvariantCulture, out TimeSpan ts))
+                return ts;
+            if (DateTime.TryParse(timeStr, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dt))
+                return dt.TimeOfDay;
+            return TimeSpan.Zero;
         }
 
         public async Task<int> ReCalculateAttendanceAsync(DateTime dateFrom, DateTime dateTo, string deptId, string empId)

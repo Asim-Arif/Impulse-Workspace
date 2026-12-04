@@ -62,6 +62,7 @@ namespace DataAccessLibrary.Models.ViewModels.Production
         public decimal TotIssdProc { get; set; }
         public decimal AdjustedQty { get; set; }
         public string InternalRefNo { get; set; } = string.Empty;
+        public DateTime? Hub1EndDate { get; set; }
         public bool IsSelected { get; set; }
 
         public decimal CalculatedIssQty

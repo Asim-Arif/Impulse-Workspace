@@ -225,6 +225,17 @@
                                 <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">Order Rcvd Via</label>
                                 <input type="text" class="form-control form-control-sm" @bind="Order.OrderRcvdVia" />
                             </div>
+
+                            <!-- Order Type -->
+                            <div class="col-md-2">
+                                <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">Order Type</label>
+                                <select class="form-select form-select-sm" @bind="Order.OrderType">
+                                    <option value="Stock Order">Stock Order</option>
+                                    <option value="Sample Order">Sample Order</option>
+                                    <option value="Customer Order">Customer Order</option>
+                                    <option value="Replacement Order">Replacement Order</option>
+                                </select>
+                            </div>
                         </div>
                     </div>
                 </div>

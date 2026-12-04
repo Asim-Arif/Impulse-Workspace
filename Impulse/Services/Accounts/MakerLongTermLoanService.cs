@@ -110,7 +110,7 @@ namespace Impulse.Services.Accounts
                     voucher.ChequeDetails = new ChequeViewModel
                     {
                         CDate = dto.IssueDate,
-                        AccNo = dto.PaymentAccNo,
+                        AccNo = dto.AccNo,
                         BankAccNo = dto.PaymentAccNo,
                         BankID = bankIdVal,
                         ChequeNo = dto.ChequeNo,

@@ -3,6 +3,7 @@ using DataAccessLibrary.Models.ViewModels.Payroll;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -129,11 +130,12 @@ namespace Impulse.Services.Payroll
                     return (0, 0, $"No new punch records found on machine ({ipAddress}).");
                 }
 
-                // Process each punch through the central attendance engine
-                foreach (var punch in punches)
+                // Process each punch chronologically through the central attendance engine
+                foreach (var punch in punches.OrderBy(p => p.AttDate).ThenBy(p => p.AttTime))
                 {
                     try
                     {
+                        await _takeAttendance.LogRawBiometricPunchAsync(punch.EmpID, punch.AttDate, punch.AttTime);
                         await _takeAttendance.ProcessPunchAsync(punch.EmpID, punch.AttDate, punch.AttTime, userName, computerName);
                         recordsProcessed++;
                     }

@@ -318,12 +318,42 @@ namespace DataAccessLibrary.DAC.Accounts
                     );
 
                 //First Save Cheque Details in Cheque Table.
-                //Get the SNo from Cheque and use it in vouchers for the Bank Account Heaad Only
+                //Get the SNo from Cheque and use it in vouchers for the Bank Account Head Only
                 // 2. CALL THE LINE ITEM SP (TVP)
                 // This call uses the VoucherID obtained in Step 1
                 long? returnSNo = null;
                 if (voucher.ChequeDetails != null)
                 {
+                    // Centralize Cheque SNo generation & Voucher CSNo/AccNo linking for all callers (including direct DAC transactions)
+                    if (voucher.ChequeDetails.SNo <= 0)
+                    {
+                        voucher.ChequeDetails.SNo = await GetNextSNo(voucher.DT, "Cheque", db, transaction);
+                    }
+
+                    long chequeSNo = (long)voucher.ChequeDetails.SNo;
+                    decimal largestDebit = 0m;
+                    string? largestDebitAccNo = null;
+
+                    foreach (var line in voucher.LineItems)
+                    {
+                        if (line.AccNo == voucher.ChequeDetails.BankAccNo && line.CSNo <= 0)
+                        {
+                            line.CSNo = chequeSNo;
+                        }
+                        if (line.Debit > largestDebit)
+                        {
+                            largestDebit = line.Debit;
+                            largestDebitAccNo = line.AccNo;
+                        }
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(largestDebitAccNo) &&
+                        (string.IsNullOrWhiteSpace(voucher.ChequeDetails.AccNo) ||
+                         string.Equals(voucher.ChequeDetails.AccNo, voucher.ChequeDetails.BankAccNo, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        voucher.ChequeDetails.AccNo = largestDebitAccNo;
+                    }
+
                     returnSNo = await InsertChequeDetailsAsync(db, transaction, voucher.ChequeDetails);
                 }
                 await InsertVoucherLineItemsAsync(db, transaction, voucher.LineItems, strVchrNo);

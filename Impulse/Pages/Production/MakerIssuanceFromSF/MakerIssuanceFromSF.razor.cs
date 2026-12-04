@@ -829,6 +829,8 @@ namespace Impulse.Pages.Production.MakerIssuanceFromSF
 
         public async Task SaveSFIssuance()
         {
+            if (IsSaving) return;
+
             if (SelectedProcess == null || SelectedMaker == null)
             {
                 NotificationService.Notify(new Radzen.NotificationMessage
@@ -854,6 +856,7 @@ namespace Impulse.Pages.Production.MakerIssuanceFromSF
             }
 
             IsSaving = true;
+            StateHasChanged();
             try
             {
                 var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();

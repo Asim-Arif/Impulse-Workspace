@@ -11504,3 +11504,47 @@ SELECT myTBL.* FROM @myTBL myTBL
 SET ANSI_WARNINGS ON
 END
 GO
+
+-- ============================================================================
+-- Seed Security Password Setting: Delete_RM_Receiving (Stock Vendor Receiving Delete)
+-- ============================================================================
+IF OBJECT_ID('dbo.Security', 'U') IS NOT NULL
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM dbo.Security WHERE SettingName = 'Delete_RM_Receiving')
+    BEGIN
+        INSERT INTO dbo.Security (SettingName, Password, PasswordEncrypted)
+        VALUES ('Delete_RM_Receiving', '1234', 0);
+    END
+END
+GO
+
+-- ============================================================================
+-- Fix dbo.VendReceived_Employees_F: Remove XML .value() for ANSI_WARNINGS OFF compatibility
+-- ============================================================================
+CREATE OR ALTER FUNCTION [dbo].[VendReceived_Employees_F] (@EntryID INT)
+RETURNS VARCHAR(1000)
+AS
+BEGIN
+    DECLARE @ReturnStr VARCHAR(1000);
+
+    SELECT @ReturnStr = STRING_AGG(CAST(E.Name AS VARCHAR(1000)), ', ')
+    FROM dbo.VendReceived_Employees VRE
+    INNER JOIN dbo.Employees E ON VRE.EmpID = E.EmpID
+    WHERE VRE.VR_RefID = @EntryID;
+
+    RETURN ISNULL(@ReturnStr, '');
+END
+GO
+
+-- ============================================================================
+-- Seed GeneralData Setting: SalarySheet_Profile ('Default' | 'Metro' | 'Wrangler' | 'Tecno')
+-- ============================================================================
+IF OBJECT_ID('dbo.GeneralData', 'U') IS NOT NULL
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM dbo.GeneralData WHERE DataName = 'SalarySheet_Profile')
+    BEGIN
+        INSERT INTO dbo.GeneralData (DataName, DataValue)
+        VALUES ('SalarySheet_Profile', 'Default');
+    END
+END
+GO

@@ -271,6 +271,8 @@ namespace Impulse.Pages.Production.ReWorkIssuance
 
         public async Task PostReWorkIssuance()
         {
+            if (IsSaving) return;
+
             if (!StagedLots.Any())
             {
                 NotificationService.Notify(new Radzen.NotificationMessage
@@ -308,6 +310,7 @@ namespace Impulse.Pages.Production.ReWorkIssuance
             }
 
             IsSaving = true;
+            StateHasChanged();
             try
             {
                 string userName = await GetCurrentUserName();

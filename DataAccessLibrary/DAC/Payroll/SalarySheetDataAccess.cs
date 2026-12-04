@@ -18,10 +18,51 @@ namespace DataAccessLibrary.DAC.Payroll
         private readonly string _connectionString;
         private readonly IVouchersDataAccess _vouchersDataAccess;
 
+        private enum SalarySheetProfile
+        {
+            Default,  // MedKind & new clients (current calculation + universal bug fixes)
+            Metro,    // Legacy Metro (frmSalarySheet.frm)
+            Wrangler, // Legacy Wrangler (frmSalarySheet - Wrangler.frm)
+            Tecno,    // Legacy Tecno (frmSalarySheet - Tecno.frm)
+            ARI       // Legacy ARI (frmSalarySheet - ARI.frm)
+        }
+
         public SalarySheetDataAccess(IConfiguration config, IVouchersDataAccess vouchersDataAccess)
         {
             _connectionString = config.GetConnectionString("DefaultConnection");
             _vouchersDataAccess = vouchersDataAccess;
+        }
+
+        private static async Task<SalarySheetProfile> GetSalarySheetProfileAsync(IDbConnection db, IDbTransaction? trans = null)
+        {
+            try
+            {
+                string? val = await db.ExecuteScalarAsync<string?>(
+                    "SELECT TOP 1 DataValue FROM GeneralData WHERE DataName = 'SalarySheet_Profile'",
+                    transaction: trans);
+                if (!string.IsNullOrWhiteSpace(val))
+                {
+                    return val.Trim().ToLowerInvariant() switch
+                    {
+                        "metro" => SalarySheetProfile.Metro,
+                        "wrangler" => SalarySheetProfile.Wrangler,
+                        "tecno" => SalarySheetProfile.Tecno,
+                        "ari" => SalarySheetProfile.ARI,
+                        _ => SalarySheetProfile.Default
+                    };
+                }
+            }
+            catch
+            {
+                // Fallback safely to Default if GeneralData doesn't have the setting yet
+            }
+            return SalarySheetProfile.Default;
+        }
+
+        private static decimal RoundToMultiple(decimal value, decimal multiple)
+        {
+            if (multiple <= 1m) return Math.Round(value, 0);
+            return Math.Round(value / multiple, 0) * multiple;
         }
 
         public async Task<bool> IsSalarySheetFinalizedAsync(int year, int month, bool isExternal)
@@ -131,6 +172,9 @@ namespace DataAccessLibrary.DAC.Payroll
         {
             using IDbConnection db = new SqlConnection(_connectionString);
 
+            // Load client calculation profile from GeneralData ('Default', 'Metro', 'Wrangler', 'Tecno')
+            SalarySheetProfile profile = await GetSalarySheetProfileAsync(db);
+
             // Fetch department name map to ensure DeptName is never blank
             const string deptSql = "SELECT DeptID, Name FROM Departments";
             var deptMap = (await db.QueryAsync<(string DeptID, string Name)>(deptSql, commandTimeout: 180))
@@ -200,14 +244,20 @@ namespace DataAccessLibrary.DAC.Payroll
                 int holidayEndDay   = joinedThisMonth ? monthDays : totalSalDays;
                 int holidayCount    = monthHolidayDays.Count(d => d >= holidayStartDay && d <= holidayEndDay);
 
-                double holidays = TotalSundays(filter.Year, filter.Month, totalSalDays,
-                    joinedThisMonth ? joinDate.Value.Day : 1) + holidayCount;
+                int totalSundays = TotalSundays(filter.Year, filter.Month, totalSalDays,
+                    joinedThisMonth ? joinDate.Value.Day : 1);
+                double holidays = totalSundays + holidayCount;
+                int netMonthDays = Math.Max(1, monthDays - totalSundays);
+                int daysToExclude = joinedThisMonth ? joinDate.Value.Day - 1 : 0;
 
-                decimal basicSal   = GetDecimalValue(dict, "StartingSalary", "BSal", "BasicSalary", "Salary");
-                decimal dailyRate  = Math.Round(basicSal / 30.0m, 2);
-                // Legacy uses the raw (unrounded) rate for the earned salary calculation
-                decimal calcDailyRate = basicSal / 30.0m;
-                decimal hourlyRate = dailyRate / 8.0m;
+                decimal basicSal = GetDecimalValue(dict, "StartingSalary", "BSal", "BasicSalary", "Salary");
+                decimal calcDailyRate = profile == SalarySheetProfile.Default
+                    ? basicSal / 30.0m
+                    : basicSal / (decimal)monthDays;
+                decimal dailyRate  = Math.Round(calcDailyRate, 2);
+                decimal hourlyRate = profile == SalarySheetProfile.Default
+                    ? dailyRate / 8.0m
+                    : calcDailyRate / 8.0m;
 
                 double presentDays      = GetDoubleValue(dict, "presentDays", "PresentDays", "Presents");
                 double absAllowed       = GetDoubleValue(dict, "AbsAllowed", "AbsentAllowed");
@@ -215,14 +265,16 @@ namespace DataAccessLibrary.DAC.Payroll
                 double approvedLeaves   = GetDoubleValue(dict, "ApprovedLeaves");
                 double wpLeaves         = GetDoubleValue(dict, "WPLeaves", "WithoutPayLeaves");
                 double halfLeaves       = GetDoubleValue(dict, "HalfLeaves");
+                double sickLeaves       = GetDoubleValue(dict, "SickLeaves", "SL");
+                int empType             = (int)GetDoubleValue(dict, "Emp_Type", "EmpType");
 
                 // Legacy: internal sheet counts APPROVED leaves only; external sheet counts all leaves.
-                // AbsAllowed is NOT part of the earned days formula (display/absent-allowed amount only).
                 double leavesForCalc = filter.IsExternal ? leaves : approvedLeaves;
 
-                // Legacy does not clamp present/absent days in the earned salary block
                 double dPresentDays = presentDays + holidays + leavesForCalc - wpLeaves - halfLeaves;
-                double dAbsentDays  = monthDays - dPresentDays;
+                double dAbsentDays  = profile == SalarySheetProfile.Wrangler
+                    ? netMonthDays - dPresentDays
+                    : monthDays - dPresentDays;
 
                 double dAbsDaysForSalCalc = dAbsentDays;
                 bool deductionSpecialAbsents = GetBoolValue(dict, "DeductionSpecialAbsents");
@@ -230,22 +282,118 @@ namespace DataAccessLibrary.DAC.Payroll
 
                 if (deductionSpecialAbsents)
                 {
-                    dPresentDays       = dPresentDays - spAbsentDays;
+                    dPresentDays       -= spAbsentDays;
                     dAbsDaysForSalCalc += spAbsentDays;
+                }
+                if (profile == SalarySheetProfile.Wrangler && dPresentDays < 0)
+                {
+                    dPresentDays = 0;
                 }
 
                 bool payFullSalary = GetBoolValue(dict, "Pay_Full_Salary", "PayFullSalary");
 
-                decimal earnedSalary = 0;
-                double earnedDays = 0;
+                double otHrs  = GetDoubleValue(dict, "OverTimeHours", "OHrs", "OTHours");
+                double otRate = GetDoubleValue(dict, "OTRate", "OverTimeRate");
+                if (otRate == 0) otRate = 1.3333;
+
+                double lateComingHrs      = GetDoubleValue(dict, "LateComingHrs", "lHrs", "LateHrs");
+                double lateComingAdjusted = GetDoubleValue(dict, "LateComingHrs_Adjusted");
+                double netLateComingHrs   = Math.Max(0, lateComingHrs - lateComingAdjusted);
+                double gpHrs              = GetDoubleValue(dict, "GPHrs", "GatePassHours");
+
+                double hrsWorked = GetDoubleValue(dict, "HrsWorked", "WorkedHrs", "HOURS", "SalHrs");
+                double extraHrsToDeduct = GetDoubleValue(dict, "ExtraHrsToDeduct");
+                double salHrs;
+                if (hrsWorked > 0)
+                {
+                    salHrs = Math.Round(hrsWorked, 2) + (holidays * 8.0) + (leaves * 8.0) - (wpLeaves * 8.0) - extraHrsToDeduct;
+                    // Wrangler: Labour (Emp_Type = 0) deducts 4 hrs per sick leave
+                    if (profile == SalarySheetProfile.Wrangler && empType == 0)
+                    {
+                        salHrs -= sickLeaves * 4.0;
+                    }
+                    if (salHrs > monthDays * 8.0) salHrs = monthDays * 8.0;
+                }
+                else
+                {
+                    salHrs = (presentDays + holidays + absAllowed + leaves - wpLeaves) * 8.0;
+                }
+                if (deductionSpecialAbsents) salHrs -= spAbsentDays * 8.0;
+                if (salHrs < 0) salHrs = 0;
+
+                // Tecno profile: OT hours automatically offset Short SalHrs -> LateComingHrs -> GPHrs
+                double lTotalEmpHrsMonth = (monthDays - daysToExclude) * 8.0;
+                if (profile == SalarySheetProfile.Tecno && salHrs < lTotalEmpHrsMonth && otHrs > 0)
+                {
+                    double shortfall = lTotalEmpHrsMonth - salHrs;
+                    double otAdjHrs;
+                    if (shortfall > otHrs)
+                    {
+                        salHrs += otHrs;
+                        otAdjHrs = otHrs;
+                        otHrs = 0;
+                    }
+                    else
+                    {
+                        salHrs += shortfall;
+                        otHrs -= shortfall;
+                        otAdjHrs = Math.Round(shortfall, 4);
+                    }
+
+                    if (netLateComingHrs > 0)
+                    {
+                        netLateComingHrs = otAdjHrs >= netLateComingHrs
+                            ? 0
+                            : Math.Round(netLateComingHrs, 2) - Math.Round(otAdjHrs, 2);
+                        if (netLateComingHrs < 0) netLateComingHrs = 0;
+                    }
+
+                    if (gpHrs > otHrs)
+                    {
+                        gpHrs -= otHrs;
+                        otHrs = 0;
+                    }
+                    else
+                    {
+                        otHrs -= gpHrs;
+                        gpHrs = 0;
+                    }
+                }
+
+                // Earned Salary calculation per profile
+                decimal earnedSalary = 0m;
+                double earnedDays = dPresentDays;
 
                 if (payFullSalary)
                 {
                     earnedSalary = basicSal;
-                    // Legacy leaves dPresentDays at its computed value for full-salary employees
                     earnedDays   = dPresentDays;
                 }
-                else
+                else if (profile == SalarySheetProfile.Metro)
+                {
+                    earnedSalary = Math.Round((decimal)dPresentDays * calcDailyRate, 0);
+                    earnedDays   = dPresentDays;
+                }
+                else if (profile == SalarySheetProfile.Wrangler)
+                {
+                    earnedSalary = RoundToMultiple((decimal)dPresentDays * calcDailyRate, 10m);
+                    earnedDays   = dPresentDays;
+                }
+                else if (profile == SalarySheetProfile.ARI)
+                {
+                    earnedSalary = RoundToMultiple((decimal)salHrs * hourlyRate, 10m);
+                    earnedDays   = dPresentDays;
+                }
+                else if (profile == SalarySheetProfile.Tecno)
+                {
+                    double absHrsForCalc = (monthDays * 8.0) - salHrs;
+                    decimal rawSal = salHrs > absHrsForCalc
+                        ? basicSal - (hourlyRate * (decimal)absHrsForCalc)
+                        : hourlyRate * (decimal)salHrs;
+                    earnedSalary = RoundToMultiple(rawSal, 5m);
+                    earnedDays   = dPresentDays;
+                }
+                else // Default (MedKind)
                 {
                     if (dPresentDays > dAbsDaysForSalCalc)
                     {
@@ -259,72 +407,77 @@ namespace DataAccessLibrary.DAC.Payroll
                     }
                 }
 
-                double otHrs  = GetDoubleValue(dict, "OverTimeHours", "OHrs", "OTHours");
-                double otRate = GetDoubleValue(dict, "OTRate", "OverTimeRate");
-                if (otRate == 0) otRate = 1.3333;
-
                 decimal otAmt = Math.Round((decimal)otHrs * hourlyRate * (decimal)otRate, 0);
 
-                decimal fixAllow   = GetDecimalValue(dict, "FixAllowance", "FixAllow");
-                decimal foodAllow  = GetDecimalValue(dict, "Food_Allowance", "FoodAllowance", "LunchAmt");
-                decimal totalAllowances = fixAllow + foodAllow;
-
-                double lateComingHrs      = GetDoubleValue(dict, "LateComingHrs", "lHrs", "LateHrs");
-                double lateComingAdjusted = GetDoubleValue(dict, "LateComingHrs_Adjusted");
-                double netLateComingHrs   = Math.Max(0, lateComingHrs - lateComingAdjusted);
-
-                double hrsWorked = GetDoubleValue(dict, "HrsWorked", "WorkedHrs", "HOURS", "SalHrs");
-                double salHrs = 0;
-                if (hrsWorked > 0)
+                decimal fixAllow = GetDecimalValue(dict, "FixAllowance", "FixAllow");
+                decimal foodAllow;
+                if (profile == SalarySheetProfile.Metro)
                 {
-                    salHrs = hrsWorked + (holidays * 8.0) + (leaves * 8.0) - (wpLeaves * 8.0);
+                    decimal empLunchAmt = GetDecimalValue(dict, "EmpLunchAmt");
+                    foodAllow = empLunchAmt > 0
+                        ? Math.Floor((decimal)otHrs) * empLunchAmt
+                        : GetDecimalValue(dict, "Food_Allowance", "FoodAllowance", "LunchAmt");
+                }
+                else if (profile == SalarySheetProfile.Wrangler)
+                {
+                    decimal empLunchAmt = GetDecimalValue(dict, "EmpLunchAmt");
+                    foodAllow = empLunchAmt > 0
+                        ? empLunchAmt
+                        : GetDecimalValue(dict, "Food_Allowance", "FoodAllowance", "LunchAmt");
+                }
+                else if (profile == SalarySheetProfile.Tecno || profile == SalarySheetProfile.ARI)
+                {
+                    foodAllow = 0m; // Tecno & ARI add OTDinnerAmount directly to NetPayable
                 }
                 else
                 {
-                    salHrs = (presentDays + holidays + absAllowed + leaves - wpLeaves) * 8.0;
+                    foodAllow = GetDecimalValue(dict, "Food_Allowance", "FoodAllowance", "LunchAmt");
                 }
+                decimal totalAllowances = fixAllow + foodAllow;
 
-                double dLateHrs = (monthDays * 8.0) - salHrs - (dAbsentDays * 8.0) - lateComingAdjusted;
+                // Universal Fix: Late/Short hours properly subtract WPLeaves*8 and SPAbsentDays*8
+                double baseMonthHrsForLate = profile == SalarySheetProfile.Wrangler
+                    ? netMonthDays * 8.0
+                    : monthDays * 8.0;
+                double dLateHrs = baseMonthHrsForLate - salHrs - (wpLeaves * 8.0) - (dAbsentDays * 8.0) - lateComingAdjusted;
+                if (deductionSpecialAbsents) dLateHrs -= spAbsentDays * 8.0;
                 if (dLateHrs < 0) dLateHrs = 0;
 
-                double dShortHrs = dLateHrs - netLateComingHrs;
-                if (dShortHrs < 0) dShortHrs = 0;
+                double dShortHrs = profile == SalarySheetProfile.Tecno
+                    ? Math.Max(0, lTotalEmpHrsMonth - salHrs - netLateComingHrs)
+                    : Math.Max(0, dLateHrs - netLateComingHrs);
 
-                // Legacy (frmSalarySheet.frm:2291): full-salary employees get no late/short deduction
-                if (payFullSalary)
+                // Full-salary employees (and ARI, whose EarnedSalary is already pure SalHrs * HourlyRate) get no late/short deduction
+                if (payFullSalary || profile == SalarySheetProfile.ARI)
                 {
                     netLateComingHrs = 0;
                     dShortHrs        = 0;
                     dLateHrs         = 0;
                 }
 
+                // Universal Fix: Respect DeductionPercentage = 0 (do NOT override 0 -> 100%)
                 decimal deductionPercentage = GetDecimalValue(dict, "DeductionPercentage");
-                if (deductionPercentage == 0) deductionPercentage = 100;
 
                 decimal lateAmt = Math.Round((decimal)netLateComingHrs * hourlyRate * (deductionPercentage / 100m), 0);
+                if (profile == SalarySheetProfile.Tecno)
+                {
+                    lateAmt = RoundToMultiple((decimal)netLateComingHrs * hourlyRate * (deductionPercentage / 100m), 5m);
+                }
                 decimal shortAmt = Math.Round((decimal)dShortHrs * hourlyRate, 0);
                 decimal totalLateShortDed = lateAmt + shortAmt;
 
-                // ── Legacy-layout values for MonthlySalaries persistence only ────────
-                // Everything below mirrors frmSalarySheet.frm display/storage logic and
-                // has NO effect on the salary calculation above or the grid.
-
-                // Display absent days (frm:2041-2103) — based on SalDays, not dAbsDaysForSalCalc
+                // ── Legacy-layout values for MonthlySalaries persistence ────────
                 double totalSalDaysDisp = totalSalDays;
-                if (filter.IsExternal) totalSalDaysDisp -= holidays; // frm:1862
-
-                int daysToExclude = joinedThisMonth ? joinDate.Value.Day - 1 : 0;
+                if (filter.IsExternal) totalSalDaysDisp -= holidays;
 
                 double salDays = filter.IsExternal
-                    ? presentDays + absAllowed               // frm:2051
-                    : presentDays + holidays + absAllowed;   // frm:2041
+                    ? presentDays + absAllowed
+                    : presentDays + holidays + absAllowed;
                 if (salDays > totalSalDaysDisp) salDays = totalSalDaysDisp;
                 if (salDays < 0) salDays = 0;
 
-                // Internal sheet only: unapproved leaves reduce SalDays (frm:2095)
                 if (!filter.IsExternal) salDays -= Math.Max(0, leaves - approvedLeaves);
 
-                // Employees with DeductAbsents = 0 are always fully present (frm:2097)
                 string deductAbsentsRaw = GetStringValue(dict, "DeductAbsents");
                 if (deductAbsentsRaw == "0" || deductAbsentsRaw.Equals("False", StringComparison.OrdinalIgnoreCase))
                 {
@@ -334,7 +487,7 @@ namespace DataAccessLibrary.DAC.Payroll
                 double displayAbsentDays = totalSalDaysDisp - salDays - daysToExclude;
                 if (displayAbsentDays < 0) displayAbsentDays = 0;
 
-                // Absent-allowed amount (frm:2137-2144)
+                // Absent-allowed amount
                 double netAbsAllowed = 0;
                 if (displayAbsentDays > 0)
                 {
@@ -342,54 +495,71 @@ namespace DataAccessLibrary.DAC.Payroll
                 }
                 decimal absentAllowedAmount = Math.Round((decimal)netAbsAllowed * dailyRate, 2);
 
-                // Legacy SalHrs (frm:2158-2207) — external path ported; internal is best-effort
                 double legacySalHrs;
                 if (filter.IsExternal)
                 {
-                    if (payFullSalary)
-                    {
-                        legacySalHrs = monthDays * 8.0; // txtTotalHrs
-                    }
-                    else
-                    {
-                        double extraHrsToDeduct = GetDoubleValue(dict, "ExtraHrsToDeduct");
-                        legacySalHrs = Math.Round(hrsWorked, 2) + (holidays * 8.0) + (leaves * 8.0)
-                                     - (wpLeaves * 8.0) - extraHrsToDeduct;
-                        if (legacySalHrs > monthDays * 8.0) legacySalHrs = monthDays * 8.0; // IAA <> Dr-Frgz
-                    }
-                    if (deductionSpecialAbsents) legacySalHrs -= spAbsentDays * 8.0;
-                    if (legacySalHrs < 0) legacySalHrs = 0;
+                    legacySalHrs = payFullSalary ? monthDays * 8.0 : salHrs;
                 }
                 else
                 {
-                    legacySalHrs = salDays - wpLeaves - (GetDoubleValue(dict, "SickLeaves", "SL") / 2.0);
+                    legacySalHrs = salDays - wpLeaves - (sickLeaves / 2.0);
                     if (legacySalHrs > monthDays) legacySalHrs = monthDays;
                     if (legacySalHrs < 0) legacySalHrs = 0;
                 }
 
-                // Legacy dLateHrs (frm:2264-2270), unclamped — stored as 'HH:MM' in LHrs
-                double legacyLateHrs = (monthDays * 8.0) - legacySalHrs - (wpLeaves * 8.0)
+                double legacyLateHrs = baseMonthHrsForLate - legacySalHrs - (wpLeaves * 8.0)
                                      - (dAbsentDays * 8.0) - lateComingAdjusted;
                 if (deductionSpecialAbsents) legacyLateHrs -= spAbsentDays * 8.0;
                 if (payFullSalary) legacyLateHrs = 0;
 
-                // Sunday OT: legacy stores the AMOUNT in SundayOTRate (frm:2366)
-                double sundayOTHrs  = GetDoubleValue(dict, "SundayOTHrs");
-                double otRateRaw    = GetDoubleValue(dict, "OTRate", "OverTimeRate");
-                double sundayOTAmt  = sundayOTHrs * ((double)dailyRate / 8.0) * otRateRaw;
+                // Sunday OT per profile (ARI = 0; Wrangler & Tecno = 2x; Metro & Default = OTRate)
+                double sundayOTHrs = GetDoubleValue(dict, "SundayOTHrs");
+                double sundayOtMult = profile == SalarySheetProfile.ARI
+                    ? 0.0
+                    : (profile == SalarySheetProfile.Wrangler || profile == SalarySheetProfile.Tecno)
+                        ? 2.0
+                        : GetDoubleValue(dict, "OTRate", "OverTimeRate");
+                double sundayOTAmt = sundayOTHrs * (double)hourlyRate * sundayOtMult;
 
-                // Legacy stores NET late-coming hours, rounded to 4dp, unclamped (frm:2215, 2520).
-                // Full-salary employees are zeroed (frm:2291-2295 runs before the value is stored).
+                // Zero-Absent Bonus per profile (Wrangler uses tenure tiers 2/3/4+ yrs)
+                decimal zeroAbsentBonus;
+                if (profile == SalarySheetProfile.Wrangler)
+                {
+                    int joinYears = 0;
+                    if (joinDate.HasValue)
+                    {
+                        int totalMonths = ((targetDate.Year - joinDate.Value.Year) * 12) + (targetDate.Month - joinDate.Value.Month);
+                        joinYears = totalMonths / 12;
+                    }
+                    zeroAbsentBonus = joinYears >= 4 ? 1500m
+                                    : joinYears >= 3 ? 1000m
+                                    : joinYears >= 2 ? 500m
+                                    : 0m;
+                }
+                else if (profile == SalarySheetProfile.Metro || profile == SalarySheetProfile.Tecno || profile == SalarySheetProfile.ARI)
+                {
+                    zeroAbsentBonus = 0m;
+                }
+                else
+                {
+                    zeroAbsentBonus = GetDecimalValue(dict, "ZeroAbsentBonus");
+                }
+
                 double netLateComingHrsRaw = payFullSalary ? 0 : Math.Round(lateComingHrs - lateComingAdjusted, 4);
 
-                // ── End of legacy-layout values ──────────────────────────────────────
-
-                decimal grossEarnings = earnedSalary + otAmt + totalAllowances - totalLateShortDed;
+                // Universal Fix: Include AbsentAllowedAmount, SundayOTAmt, and ZeroAbsentBonus in GrossEarnings
+                // (Tecno does not deduct LateAmt/ShortAmt in Total since SalHrs already reflects short hours)
+                decimal grossEarnings = profile == SalarySheetProfile.Tecno
+                    ? earnedSalary + absentAllowedAmount + otAmt + (decimal)Math.Round(sundayOTAmt, 2) + totalAllowances + zeroAbsentBonus
+                    : earnedSalary + absentAllowedAmount + otAmt + (decimal)Math.Round(sundayOTAmt, 2) + totalAllowances + zeroAbsentBonus - totalLateShortDed;
+                if (profile == SalarySheetProfile.ARI)
+                {
+                    grossEarnings = RoundToMultiple(grossEarnings, 10m);
+                }
 
                 decimal tax         = GetDecimalValue(dict, "TaxAmt", "Tax", "TaxDeduction");
                 decimal netEarnings = grossEarnings - tax;
 
-                // VAdvanceSalary returns Short Term advance deduction in 'Payed' column
                 decimal stAdv = GetDecimalValue(dict, "Payed", "ShortTerm", "STAdv", "ShortTermAdvance");
 
                 decimal lDedAmt = GetDecimalValue(dict, "DedAmt");
@@ -405,27 +575,59 @@ namespace DataAccessLibrary.DAC.Payroll
                 }
                 else
                 {
-                    if (remBal > 0 && lDedAmt > remBal)
-                    {
-                        ltLoan = remBal;
-                    }
-                    else
-                    {
-                        ltLoan = lDedAmt;
-                    }
+                    ltLoan = (remBal > 0 && lDedAmt > remBal) ? remBal : lDedAmt;
                 }
 
                 decimal advSalPaid = GetDecimalValue(dict, "AdvSalpaid", "AdvSal", "AdvanceSalary");
                 decimal fine       = GetDecimalValue(dict, "TotalFine", "Fine", "FineDeduction");
-                decimal eobi       = GetDecimalValue(dict, "EOBIAmt", "EOBI");
 
-                double gpHrs      = GetDoubleValue(dict, "GPHrs", "GatePassHours");
-                decimal gpHrsAmt  = Math.Round((decimal)gpHrs * hourlyRate, 0);
+                // EOBI per profile
+                decimal eobi;
+                if (profile == SalarySheetProfile.Metro || profile == SalarySheetProfile.Tecno)
+                {
+                    eobi = 0m;
+                }
+                else if (profile == SalarySheetProfile.Wrangler)
+                {
+                    bool oldAge = GetBoolValue(dict, "OldAge");
+                    eobi = oldAge ? 200m : 0m;
+                }
+                else if (profile == SalarySheetProfile.ARI)
+                {
+                    bool oldAge = GetBoolValue(dict, "OldAge");
+                    eobi = oldAge ? 90m : 0m;
+                }
+                else
+                {
+                    eobi = GetDecimalValue(dict, "EOBIAmt", "EOBI");
+                }
+
+                decimal gpHrsAmt = Math.Round((decimal)gpHrs * hourlyRate, 0);
 
                 bool unionFundFlag = GetBoolValue(dict, "UnionFund");
                 decimal unionFund  = unionFundFlag ? 20m : 0m;
 
-                decimal netPayable = grossEarnings + fine - (stAdv + ltLoan + advSalPaid + eobi + unionFund + gpHrsAmt);
+                decimal otDinnerAmt = GetDecimalValue(dict, "LunchAmt", "OTDinnerAmount");
+
+                // Universal Fix: NetPayable starts from netEarnings (GrossEarnings - Tax)!
+                // Metro & Tecno subtract Fine; Wrangler & Default (MedKind) add signed Fine.
+                decimal netPayable;
+                if (profile == SalarySheetProfile.Metro)
+                {
+                    netPayable = Math.Round(netEarnings - (stAdv + ltLoan + advSalPaid + eobi + unionFund + gpHrsAmt + fine), 0);
+                }
+                else if (profile == SalarySheetProfile.Tecno)
+                {
+                    netPayable = RoundToMultiple(netEarnings + otDinnerAmt - (stAdv + ltLoan + advSalPaid + eobi + unionFund + gpHrsAmt + fine), 5m);
+                }
+                else if (profile == SalarySheetProfile.ARI)
+                {
+                    netPayable = RoundToMultiple(netEarnings + otDinnerAmt - (stAdv + ltLoan + advSalPaid + eobi + unionFund + gpHrsAmt + fine), 10m);
+                }
+                else // Default (MedKind) & Wrangler
+                {
+                    netPayable = Math.Round(netEarnings + fine - (stAdv + ltLoan + advSalPaid + eobi + unionFund + gpHrsAmt), 0);
+                }
 
                 list.Add(new SalarySheetRowModel
                 {
@@ -485,9 +687,9 @@ namespace DataAccessLibrary.DAC.Payroll
                     AmtPaid                    = GetDecimalValue(dict, "AmtPaid"), // legacy: SalaryAlreadyPaid only (frm:2519)
                     GPHrs                      = gpHrs,
                     OTDinnerCount              = (int)GetDoubleValue(dict, "DinnerCount", "OTDinnerCount"),
-                    OTDinnerAmount             = GetDecimalValue(dict, "LunchAmt", "OTDinnerAmount"),
+                    OTDinnerAmount             = otDinnerAmt,
                     DedOnePercent              = 0m, // legacy hardcodes 0 — 1% deduction is disabled (frm:2469)
-                    ZeroAbsentBonus            = GetDecimalValue(dict, "ZeroAbsentBonus"),
+                    ZeroAbsentBonus            = zeroAbsentBonus,
                     OTHrs_Original             = GetDoubleValue(dict, "OTHrs_Actual"),
                     LateHrs_Original           = GetDoubleValue(dict, "LateComingHrs_Actual"),
                     OTHrs_Net                  = otHrs,
@@ -622,6 +824,8 @@ namespace DataAccessLibrary.DAC.Payroll
 
             try
             {
+                SalarySheetProfile profile = await GetSalarySheetProfileAsync(db, trans);
+                bool requireOnePercentAcc = profile == SalarySheetProfile.Wrangler || profile == SalarySheetProfile.Default;
                 DateTime dtMonthEnd = new DateTime(year, month, DateTime.DaysInMonth(year, month));
 
                 // ── 0a. Prevent double-finalization ──────────────────────────
@@ -673,7 +877,7 @@ namespace DataAccessLibrary.DAC.Payroll
                     if (string.IsNullOrWhiteSpace(dept.AccruedAccNo)) missingCols.Add("AccruedAccNo");
                     if (string.IsNullOrWhiteSpace(dept.SalaryAccNo)) missingCols.Add("SalaryAccNo");
                     if (string.IsNullOrWhiteSpace(dept.SchAccNo)) missingCols.Add("SchAccNo");
-                    if (string.IsNullOrWhiteSpace(dept.OnePercentAccNo)) missingCols.Add("OnePercentAccNo");
+                    if (requireOnePercentAcc && string.IsNullOrWhiteSpace(dept.OnePercentAccNo)) missingCols.Add("OnePercentAccNo");
                     if (grp.Any(r => r.OTAmount != 0) && string.IsNullOrWhiteSpace(dept.AccruedUnionAccNo)) missingCols.Add("AccruedUnionAccNo (OT)");
                     if (grp.Any(r => r.EOBIDeduction != 0) && string.IsNullOrWhiteSpace(dept.AccruedEOBIAccNo)) missingCols.Add("AccruedEOBIAccNo (EOBI)");
                     if (grp.Any(r => r.TaxDeduction > 0) && string.IsNullOrWhiteSpace(dept.TaxAccNo)) missingCols.Add("TaxAccNo (Tax)");
@@ -807,7 +1011,19 @@ namespace DataAccessLibrary.DAC.Payroll
                 await db.ExecuteAsync(updateSTAdvSql, new { Month = month, Year = year }, transaction: trans);
 
                 // ── 4. Post Department Salary Journal Vouchers inside the SAME atomic transaction ──
-                const string deptSummarySql = @"
+                string totalAmtExpr = profile == SalarySheetProfile.Tecno
+                    ? "SUM(ISNULL(SAmt,0))"
+                    : (profile == SalarySheetProfile.Metro || profile == SalarySheetProfile.ARI)
+                        ? "SUM(ISNULL(Total,0) - ISNULL(OAmt,0) - ISNULL(ZeroAbsentBonus,0))"
+                        : "SUM(ISNULL(Total,0) - ISNULL(OAmt,0) - ISNULL(ZeroAbsentBonus,0) - ISNULL(GPHrsAmt,0))";
+                string dedOnePercentExpr = (profile == SalarySheetProfile.Metro || profile == SalarySheetProfile.Tecno || profile == SalarySheetProfile.ARI)
+                    ? "SUM(ISNULL(DedOnePercent,0))"
+                    : "SUM(ISNULL(Fine,0))";
+                string onePercentWhere = requireOnePercentAcc
+                    ? " AND ISNULL(d.OnePercentAccNo, '') <> ''"
+                    : "";
+
+                string deptSummarySql = $@"
                     SELECT
                         d.Name,
                         ISNULL(d.AccruedAccNo, '') AS AccruedAccNo,
@@ -835,7 +1051,7 @@ namespace DataAccessLibrary.DAC.Payroll
                     FROM (
                         SELECT
                             DeptID,
-                            SUM(ISNULL(Total,0) - ISNULL(OAmt,0) - ISNULL(ZeroAbsentBonus,0) - ISNULL(GPHrsAmt,0)) AS TotalAmt,
+                            {totalAmtExpr} AS TotalAmt,
                             SUM(ISNULL(Bonus,0)) AS SchAmt,
                             SUM(ISNULL(Lunch,0)) AS LunchAmt,
                             SUM(ISNULL(UnionFund,0)) AS UnionAmt,
@@ -845,7 +1061,7 @@ namespace DataAccessLibrary.DAC.Payroll
                             SUM(ISNULL(EOBI,0)) AS EOBIAmt,
                             SUM(ISNULL(Tax,0)) AS TaxAmt,
                             SUM(ISNULL(OAmt,0)) AS OTAmt,
-                            SUM(ISNULL(Fine,0)) AS DedOnePercentAmt,
+                            {dedOnePercentExpr} AS DedOnePercentAmt,
                             SUM(ISNULL(ZeroAbsentBonus,0)) AS ZeroAbsentBonus,
                             SUM(ISNULL(GPHrsAmt,0)) AS GPHrsAmt
                         FROM VMonthlySalaries
@@ -855,8 +1071,7 @@ namespace DataAccessLibrary.DAC.Payroll
                     INNER JOIN Departments d ON t.DeptID = d.DeptID
                     WHERE ISNULL(d.AccruedAccNo, '') <> ''
                       AND ISNULL(d.SalaryAccNo, '') <> ''
-                      AND ISNULL(d.SchAccNo, '') <> ''
-                      AND ISNULL(d.OnePercentAccNo, '') <> ''";
+                      AND ISNULL(d.SchAccNo, '') <> ''{onePercentWhere}";
 
                 var summaries = (await db.QueryAsync<DepartmentSalaryVoucherSummaryDto>(
                     deptSummarySql, new { Month = month, Year = year }, transaction: trans)).ToList();

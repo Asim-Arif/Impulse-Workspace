@@ -56,7 +56,15 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
         [Inject] public DialogService DialogService { get; set; } = default!;
         [Inject] public NavigationManager NavigationManager { get; set; } = default!;
         [Inject] public SecurityService SecurityService { get; set; } = default!;
+        [Inject] public IDBHelperService DbHelper { get; set; } = default!;
         [Inject] public Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationStateProvider { get; set; } = default!;
+
+        // Media preview modal (Picture / Technical Drawing)
+        public bool ShowMediaModal { get; set; } = false;
+        public string MediaModalTitle { get; set; } = string.Empty;
+        public string MediaDataUrl { get; set; } = string.Empty;
+        public string MediaFileName { get; set; } = string.Empty;
+        public bool MediaIsPdf { get; set; } = false;
 
         // Slicer Filters
         public List<LookupItemString> Customers { get; set; } = new();
@@ -809,16 +817,65 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             }
         }
 
-        public void ShowItemPicture()
+        public async Task ShowItemPicture()
         {
-            if (SelectedArticle == null) return;
-            NotificationService.Notify(NotificationSeverity.Info, "Item Preview", $"Loading picture for article {SelectedArticle.Id}...");
+            if (SelectedArticle == null || string.IsNullOrWhiteSpace(SelectedArticle.Id)) return;
+            await LoadMediaFromItemsAsync("ItemPic", $"Item Picture — {SelectedArticle.Id}", $"{SelectedArticle.Id}_Picture");
         }
 
-        public void ShowTechnicalDrawing()
+        public async Task ShowTechnicalDrawing()
         {
-            if (SelectedArticle == null) return;
-            NotificationService.Notify(NotificationSeverity.Info, "Technical Drawing", $"Opening technical drawing for {SelectedArticle.Id}...");
+            if (SelectedArticle == null || string.IsNullOrWhiteSpace(SelectedArticle.Id)) return;
+            await LoadMediaFromItemsAsync("TechnicalDrawing", $"Technical Drawing — {SelectedArticle.Id}", $"{SelectedArticle.Id}_TechDraw");
+        }
+
+        private async Task LoadMediaFromItemsAsync(string columnName, string title, string baseFileName)
+        {
+            try
+            {
+                string safeItemId = SelectedArticle!.Id.Replace("'", "''");
+                var bytes = await DbHelper.GetSingleValueAsync<byte[]>(columnName, "Items", $"WHERE ItemID = '{safeItemId}'");
+                if (bytes == null || bytes.Length == 0)
+                {
+                    NotificationService.Notify(NotificationSeverity.Warning, "Not Found", $"No {title.Split('—')[0].Trim().ToLowerInvariant()} found for article {SelectedArticle.Id}.");
+                    return;
+                }
+
+                string mime = DetectMimeType(bytes, out string ext, out bool isPdf);
+                MediaModalTitle = title;
+                MediaIsPdf = isPdf;
+                MediaDataUrl = $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
+                MediaFileName = $"{baseFileName}.{ext}";
+                ShowMediaModal = true;
+                StateHasChanged();
+            }
+            catch (Exception ex)
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Load Failed", $"Could not load {title}: {ex.Message}");
+            }
+        }
+
+        private static string DetectMimeType(byte[] bytes, out string ext, out bool isPdf)
+        {
+            if (bytes.Length >= 4 && bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46)
+            {
+                ext = "pdf"; isPdf = true; return "application/pdf";
+            }
+            isPdf = false;
+            if (bytes.Length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47)
+            {
+                ext = "png"; return "image/png";
+            }
+            if (bytes.Length >= 3 && bytes[0] == 0x47 && bytes[1] == 0x49 && bytes[2] == 0x46)
+            {
+                ext = "gif"; return "image/gif";
+            }
+            if (bytes.Length >= 2 && bytes[0] == 0x42 && bytes[1] == 0x4D)
+            {
+                ext = "bmp"; return "image/bmp";
+            }
+            ext = "jpg";
+            return "image/jpeg";
         }
 
         public async Task OpenDurationModal()

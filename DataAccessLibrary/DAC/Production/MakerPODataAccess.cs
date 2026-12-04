@@ -65,7 +65,44 @@ namespace DataAccessLibrary.DAC.Production
             parameters.Add("@ProcessID", processId);
             parameters.Add("@ItemID", itemId);
 
-            return (await db.QueryAsync<IssuableOrderItemModel>("IssueItems_SP", parameters, commandType: CommandType.StoredProcedure)).ToList();
+            var orders = (await db.QueryAsync<IssuableOrderItemModel>("IssueItems_SP", parameters, commandType: CommandType.StoredProcedure)).ToList();
+
+            if (orders.Any())
+            {
+                var orderNos = orders.Select(o => o.OrderNo).Where(o => !string.IsNullOrWhiteSpace(o)).Distinct().ToList();
+                if (orderNos.Any())
+                {
+                    const string hub1Sql = @"
+                        IF OBJECT_ID('dbo.PPC_Order_Item_Hub_Schedules', 'U') IS NOT NULL
+                        BEGIN
+                            SELECT OrderNo, EndDate
+                            FROM (
+                                SELECT OrderNo, EndDate,
+                                       ROW_NUMBER() OVER (PARTITION BY OrderNo ORDER BY EntryID DESC) AS rn
+                                FROM dbo.PPC_Order_Item_Hub_Schedules
+                                WHERE OrderNo IN @OrderNos
+                                  AND ItemID = @ItemID
+                                  AND LTRIM(RTRIM(Hub_Name)) IN ('1', 'Hub 1')
+                                  AND EndDate IS NOT NULL
+                            ) t
+                            WHERE rn = 1;
+                        END";
+
+                    var hub1Rows = (await db.QueryAsync<(string OrderNo, DateTime EndDate)>(
+                        hub1Sql, new { OrderNos = orderNos, ItemID = itemId })).ToList();
+
+                    var hub1Map = hub1Rows.ToDictionary(r => r.OrderNo, r => r.EndDate, StringComparer.OrdinalIgnoreCase);
+                    foreach (var order in orders)
+                    {
+                        if (!string.IsNullOrWhiteSpace(order.OrderNo) && hub1Map.TryGetValue(order.OrderNo, out var endDate))
+                        {
+                            order.Hub1EndDate = endDate;
+                        }
+                    }
+                }
+            }
+
+            return orders;
         }
 
         public async Task<List<EmployeeLookupModel>> GetEmployeesAsync()

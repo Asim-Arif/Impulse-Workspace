@@ -200,6 +200,7 @@ namespace Impulse.Pages.Production.MakerPO
         {
             SelectedIssuableOrder = order;
             LineIssQty = order.CalculatedIssQty;
+            LineReturnDT = order.Hub1EndDate ?? DateTime.Today.AddDays(30);
         }
 
         public Task<IEnumerable<ProcessPOLookupModel>> SearchProcesses(string searchText)
@@ -283,6 +284,7 @@ namespace Impulse.Pages.Production.MakerPO
                     InternalRefNo = "Stock Issuance"
                 };
                 LineIssQty = 0;
+                LineReturnDT = DateTime.Today.AddDays(30);
             }
 
             NotificationService.Notify(new Radzen.NotificationMessage
@@ -382,6 +384,8 @@ namespace Impulse.Pages.Production.MakerPO
 
         public async Task SavePO()
         {
+            if (IsSaving) return;
+
             if (SelectedProcess == null || SelectedMaker == null)
             {
                 NotificationService.Notify(new Radzen.NotificationMessage
@@ -407,6 +411,7 @@ namespace Impulse.Pages.Production.MakerPO
             }
 
             IsSaving = true;
+            StateHasChanged();
             try
             {
                 var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
