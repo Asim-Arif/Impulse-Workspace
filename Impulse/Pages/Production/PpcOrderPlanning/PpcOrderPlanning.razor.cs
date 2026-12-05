@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Services;
 using Impulse.Services.Production;
+using Impulse.Services.Setup;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Radzen;
@@ -16,6 +19,9 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
         [Inject] public NavigationManager NavigationManager { get; set; } = default!;
         [Inject] public AuthenticationStateProvider AuthStateProvider { get; set; } = default!;
         [Inject] public Radzen.NotificationService NotificationService { get; set; } = default!;
+        [Inject] public IDBHelperService DbHelper { get; set; } = default!;
+        [Inject] public IUserPermissionService PermissionService { get; set; } = default!;
+        [Inject] public IUserService UserService { get; set; } = default!;
 
         [Parameter] public string? OrderNoParam { get; set; }
         [SupplyParameterFromQuery(Name = "orderNo")] public string? OrderNoQuery { get; set; }
@@ -33,6 +39,11 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
 
         public bool IsLoading { get; set; } = false;
         public bool IsSaving { get; set; } = false;
+
+        // ── Customer-Scoped Access Restriction (GeneralData: RestrictByUserCustomers) ──
+        public bool IsCustomerRestricted { get; private set; } = false;
+        private readonly HashSet<string> _allowedCustCodes = new(StringComparer.OrdinalIgnoreCase);
+        public int AllowedCustomersCount => _allowedCustCodes.Count;
 
         public IEnumerable<PpcOrderSummaryListItem> FilteredAuthorizedOrders => OrderFilterMode switch
         {
@@ -131,6 +142,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
 
         protected override async Task OnInitializedAsync()
         {
+            await InitializeCustomerRestrictionAsync();
             await LoadAuthorizedOrdersAsync();
 
             string? initialOrderNo = !string.IsNullOrWhiteSpace(OrderNoParam)
@@ -145,11 +157,80 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
             }
         }
 
+        private async Task InitializeCustomerRestrictionAsync()
+        {
+            IsCustomerRestricted = false;
+            _allowedCustCodes.Clear();
+
+            try
+            {
+                var restrictVal = await DbHelper.getGeneralDataValueAsync("RestrictByUserCustomers");
+                bool isSettingEnabled = string.Equals(restrictVal?.Trim(), "True", StringComparison.OrdinalIgnoreCase)
+                                     || string.Equals(restrictVal?.Trim(), "1", StringComparison.Ordinal);
+
+                if (!isSettingEnabled) return;
+
+                var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+                var user = authState.User;
+                await PermissionService.InitializeAsync(user.Identity?.Name);
+
+                bool isAdmin = PermissionService.IsAdministrator
+                    || user.IsInRole("Admin")
+                    || user.IsInRole("Administrator")
+                    || string.Equals(user.Identity?.Name, "admin", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(user.Identity?.Name, "administrator", StringComparison.OrdinalIgnoreCase)
+                    || (user.Identity?.Name?.StartsWith("Admin", StringComparison.OrdinalIgnoreCase) == true);
+
+                bool isDirector = user.Claims.Any(c =>
+                    c.Type == ClaimTypes.Role &&
+                    string.Equals(c.Value?.Trim(), "Director", StringComparison.OrdinalIgnoreCase));
+
+                if (isAdmin || isDirector) return;
+
+                IsCustomerRestricted = true;
+
+                int userId = 0;
+                var idClaim = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (!int.TryParse(idClaim, out userId) || userId <= 0)
+                {
+                    var userName = user.Identity?.Name?.Trim();
+                    if (!string.IsNullOrWhiteSpace(userName))
+                    {
+                        userId = await DbHelper.getSingleIntValueasync("UserID", "Users", $"WHERE UserName = '{userName.Replace("'", "''")}'");
+                    }
+                }
+
+                if (userId > 0)
+                {
+                    var assignments = await UserService.GetCustomersWithUserAssignmentAsync(userId);
+                    foreach (var c in assignments.Where(x => x.IsAssigned && !string.IsNullOrWhiteSpace(x.CustCode)))
+                    {
+                        _allowedCustCodes.Add(c.CustCode.Trim());
+                    }
+                }
+            }
+            catch
+            {
+                // Fail-safe: do not crash page on transient lookup error
+            }
+        }
+
         private async Task LoadAuthorizedOrdersAsync()
         {
             try
             {
-                AuthorizedOrders = await PpcPlanningService.GetAuthorizedOrdersForPlanningAsync();
+                var allOrders = await PpcPlanningService.GetAuthorizedOrdersForPlanningAsync();
+                if (IsCustomerRestricted)
+                {
+                    AuthorizedOrders = allOrders
+                        .Where(o => !string.IsNullOrWhiteSpace(o.CustCode) && _allowedCustCodes.Contains(o.CustCode.Trim()))
+                        .ToList();
+                }
+                else
+                {
+                    AuthorizedOrders = allOrders;
+                }
+
                 if (!string.IsNullOrWhiteSpace(SelectedOrderNo))
                 {
                     SelectedOrderItem = AuthorizedOrders.FirstOrDefault(o => string.Equals(o.OrderNo, SelectedOrderNo, StringComparison.OrdinalIgnoreCase));
@@ -217,7 +298,26 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
             try
             {
                 IsLoading = true;
-                OrderHeader = await PpcPlanningService.GetOrderForPlanningAsync(orderNo);
+                var loadedHeader = await PpcPlanningService.GetOrderForPlanningAsync(orderNo);
+                if (loadedHeader != null && IsCustomerRestricted)
+                {
+                    var custCode = loadedHeader.CustCode?.Trim() ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(custCode) || !_allowedCustCodes.Contains(custCode))
+                    {
+                        OrderHeader = null;
+                        SelectedOrderItem = null;
+                        SelectedOrderNo = string.Empty;
+                        NotificationService.Notify(new NotificationMessage
+                        {
+                            Severity = NotificationSeverity.Warning,
+                            Summary = "Access Restricted",
+                            Detail = $"You are not authorized to plan orders for customer {custCode}.",
+                            Duration = 5000
+                        });
+                        return;
+                    }
+                }
+                OrderHeader = loadedHeader;
                 if (OrderHeader != null)
                 {
                     PlanningNotes = OrderHeader.Notes ?? string.Empty;

@@ -179,66 +179,89 @@ namespace DataAccessLibrary.DAC.Production
 
             try
             {
-                string masterPoNo = await GetNextMasterPONoAsync();
-
-                // 1. Generate Receipt ID for VendIssued Header
                 DateTime dt = header.DT;
+                string datePattern = dt.ToString("MMyy");
                 string dtFormatted = dt.ToString("ddMMyy");
                 string dtSearchFormatted = dt.ToString("dd MMM yy");
 
-                string headerNoSql = @"SELECT MAX(CAST(RIGHT(RecieptID, LEN(RecieptID) - 12) AS INT)) 
-                                       FROM VendIssued 
-                                       WHERE CONVERT(varchar, DT, 6) = @DtSearch AND RecieptID LIKE 'M-ISU-%'";
+                // Generate ONE MasterPONo for the entire PO inside the active transaction
+                const string masterPoSql = @"
+                    SELECT MAX(CAST(LEFT(MasterPONo, CHARINDEX('/', MasterPONo) - 1) AS INT))
+                    FROM VendIssued WITH (UPDLOCK, HOLDLOCK)
+                    WHERE RIGHT(MasterPONo, 4) = @DatePattern
+                      AND MasterPONo IS NOT NULL
+                      AND CHARINDEX('/', MasterPONo) > 0";
+                int maxMasterNo = await db.ExecuteScalarAsync<int?>(masterPoSql, new { DatePattern = datePattern }, trans) ?? 0;
+                string masterPoNo = $"{maxMasterNo + 1}/{datePattern}";
+                header.MasterPONo = masterPoNo;
 
+                // 1. Get last Header M-ISU sequence for this date
+                const string headerNoSql = @"
+                    SELECT MAX(CAST(RIGHT(RecieptID, LEN(RecieptID) - 12) AS INT))
+                    FROM VendIssued WITH (UPDLOCK, HOLDLOCK)
+                    WHERE CONVERT(varchar, DT, 6) = @DtSearch AND RecieptID LIKE 'M-ISU-%'";
                 int lastHeaderNo = await db.ExecuteScalarAsync<int?>(headerNoSql, new { DtSearch = dtSearchFormatted }, trans) ?? 0;
-                string headerReceiptId = $"M-ISU-{dtFormatted}{lastHeaderNo + 1}";
 
-                // 2. Insert Header into VendIssued (All 19 Fields)
-                string insertHeaderSql = @"INSERT INTO VendIssued (
+                // 2. Get last Detail ISU sequence
+                const string detailNoSql = @"
+                    SELECT MAX(CAST(RIGHT(RecieptID, LEN(RecieptID) - 10) AS INT))
+                    FROM VendIssdDetail WITH (UPDLOCK, HOLDLOCK)
+                    WHERE RecieptID LIKE 'ISU-%'";
+                int lastDetailNo = await db.ExecuteScalarAsync<int?>(detailNoSql, transaction: trans) ?? 0;
+
+                const string insertHeaderSql = @"INSERT INTO VendIssued (
                                                 VendID, DT, RecieptID, UserID, ProcessID, ItemID, UserName, MachineName,
                                                 SpecialInstructions, ExcessQtyPercentage, MaximumRcvingsAgainstPO, MasterPONo,
                                                 SampleProvided, DrawingProvided, ForgingProvided, SteelProvided, Authorized,
-                                                IssEmpID, SteelType_RefID
+                                                IssEmpID, SteelType_RefID, DTEntry
                                            ) VALUES (
                                                 @VendID, @DT, @RecieptID, @UserID, @ProcessID, @ItemID, @UserName, @MachineName,
                                                 @SpecialInstructions, @ExcessQtyPercentage, @MaximumRcvingsAgainstPO, @MasterPONo,
                                                 @SampleProvided, @DrawingProvided, @ForgingProvided, @SteelProvided, @Authorized,
-                                                @IssEmpID, @SteelType_RefID
+                                                @IssEmpID, @SteelType_RefID, GETDATE()
                                            );
                                            SELECT SCOPE_IDENTITY();";
 
-                long headerEntryId = await db.ExecuteScalarAsync<long>(insertHeaderSql, new
+                long firstHeaderEntryId = 0;
+
+                // Legacy parity: ONE VendIssued header + unique M-ISU RecieptID per distinct ItemCode,
+                // all sharing the same MasterPONo. Multiple order lines for the same ItemCode share that item's header.
+                var itemGroups = lines.GroupBy(l => l.ItemCode ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+
+                foreach (var itemGroup in itemGroups)
                 {
-                    header.VendID,
-                    header.DT,
-                    RecieptID = headerReceiptId,
-                    UserID = userId,
-                    header.ProcessID,
-                    header.ItemID,
-                    UserName = userName,
-                    MachineName = machineName,
-                    header.SpecialInstructions,
-                    header.ExcessQtyPercentage,
-                    header.MaximumRcvingsAgainstPO,
-                    MasterPONo = masterPoNo,
-                    header.SampleProvided,
-                    header.DrawingProvided,
-                    header.ForgingProvided,
-                    header.SteelProvided,
-                    Authorized = 1,
-                    header.IssEmpID,
-                    header.SteelType_RefID
-                }, trans);
+                    lastHeaderNo++;
+                    string headerReceiptId = $"M-ISU-{dtFormatted}{lastHeaderNo}";
+                    string groupItemId = !string.IsNullOrWhiteSpace(itemGroup.Key) ? itemGroup.Key : header.ItemID;
 
-                // 3. Generate Receipt ID base for Detail Lines
-                string detailNoSql = @"SELECT MAX(CAST(RIGHT(RecieptID, LEN(RecieptID) - 10) AS INT)) 
-                                       FROM VendIssdDetail 
-                                       WHERE RecieptID LIKE 'ISU-%'";
+                    long headerEntryId = await db.ExecuteScalarAsync<long>(insertHeaderSql, new
+                    {
+                        header.VendID,
+                        header.DT,
+                        RecieptID = headerReceiptId,
+                        UserID = userId,
+                        header.ProcessID,
+                        ItemID = groupItemId,
+                        UserName = userName,
+                        MachineName = machineName,
+                        header.SpecialInstructions,
+                        header.ExcessQtyPercentage,
+                        header.MaximumRcvingsAgainstPO,
+                        MasterPONo = masterPoNo,
+                        header.SampleProvided,
+                        header.DrawingProvided,
+                        header.ForgingProvided,
+                        header.SteelProvided,
+                        Authorized = 1,
+                        header.IssEmpID,
+                        header.SteelType_RefID
+                    }, trans);
 
-                int lastDetailNo = await db.ExecuteScalarAsync<int?>(detailNoSql, transaction: trans) ?? 0;
+                    if (firstHeaderEntryId == 0)
+                        firstHeaderEntryId = headerEntryId;
 
-                // 4. Insert Lines into VendIssdDetail (All 17 Fields)
-                foreach (var line in lines)
+                    // 4. Insert Lines for this ItemCode into VendIssdDetail
+                    foreach (var line in itemGroup)
                 {
                     lastDetailNo++;
                     string detailReceiptId = $"ISU-{dtFormatted}{lastDetailNo}";
@@ -441,10 +464,11 @@ namespace DataAccessLibrary.DAC.Production
                     // Insert PrintSession record
                     string insertPrintSessionSql = @"INSERT INTO PrintSession (RecieptNo) VALUES (@RecieptNo)";
                     await db.ExecuteAsync(insertPrintSessionSql, new { RecieptNo = detailReceiptId }, trans);
+                    }
                 }
 
                 trans.Commit();
-                return headerEntryId;
+                return firstHeaderEntryId;
             }
             catch
             {

@@ -386,16 +386,47 @@ namespace Impulse.Services.IntraOffice
                 }
             }
 
+            var linkParts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(task.LinkedCustCodes))
+            {
+                linkParts.Add($"Customer(s): {task.LinkedCustCodes}");
+            }
+            if (!string.IsNullOrWhiteSpace(task.LinkedOrders))
+            {
+                var orderRefs = task.LinkedOrders
+                    .Split(new[] { ";;" }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(entry =>
+                    {
+                        var parts = entry.Split('|');
+                        var orderNo = parts.Length > 0 ? parts[0].Trim() : "";
+                        var internalRef = parts.Length > 1 ? parts[1].Trim() : "";
+                        return !string.IsNullOrWhiteSpace(internalRef) ? internalRef : orderNo;
+                    })
+                    .Where(r => !string.IsNullOrWhiteSpace(r))
+                    .ToList();
+                if (orderRefs.Any())
+                {
+                    linkParts.Add($"Order(s): {string.Join(", ", orderRefs)}");
+                }
+            }
+            var linkSummary = linkParts.Any() ? string.Join(" | ", linkParts) : null;
+            var notifMessage = $"Priority: {task.Priority} • Assigned by {assignerName}" + (linkSummary != null ? $" • {linkSummary}" : "");
+            var waDescription = string.IsNullOrWhiteSpace(linkSummary)
+                ? task.Description
+                : string.IsNullOrWhiteSpace(task.Description)
+                    ? linkSummary
+                    : $"{task.Description}\n{linkSummary}";
+
             foreach (var assigneeId in targetAssignees)
             {
                 _ = _notifications.SendNotificationAsync(new AppNotification
                 {
                     Category = NotificationCategory.Task,
                     Title = $"Task Assigned: {task.Title}",
-                    Message = $"Priority: {task.Priority} • Assigned by {assignerName}",
+                    Message = notifMessage,
                     SenderName = assignerName,
                     TargetUserId = assigneeId,
-                    ActionUrl = "/office/tasks"
+                    ActionUrl = $"/office/tasks?taskId={task.Id}"
                 });
 
                 if (sendWhatsApp)
@@ -407,7 +438,7 @@ namespace Impulse.Services.IntraOffice
                             var userProfile = await _intra.GetUserProfileAsync(assigneeId);
                             if (!string.IsNullOrEmpty(userProfile?.CellNo))
                             {
-                                await _whatsApp.SendTaskNotificationAsync(userProfile.CellNo, task.Title, userProfile.FullName ?? assigneeId, task.Priority.ToString(), null, task.Description);
+                                await _whatsApp.SendTaskNotificationAsync(userProfile.CellNo, task.Title, userProfile.FullName ?? assigneeId, task.Priority.ToString(), null, waDescription);
                             }
                         }
                         catch { }
@@ -454,7 +485,7 @@ namespace Impulse.Services.IntraOffice
                             Message = $"Status changed from {oldStatus} to {status} by {changerName}",
                             SenderName = changerName,
                             TargetUserId = target,
-                            ActionUrl = "/office/tasks"
+                            ActionUrl = $"/office/tasks?taskId={taskId}"
                         });
                     }
                 }
@@ -462,7 +493,7 @@ namespace Impulse.Services.IntraOffice
             }
         }
 
-        public Task DeleteTaskAsync(int id) => Task.CompletedTask;
+        public async Task DeleteTaskAsync(int id) => await _intra.DeleteTaskAsync(id);
         public async Task<TaskComment> AddCommentAsync(TaskComment comment)
         {
             var id = await _intra.AddTaskCommentAsync(comment);

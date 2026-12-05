@@ -463,16 +463,22 @@ namespace Impulse.Pages.Production.MakerPO
                 {
                     Severity = Radzen.NotificationSeverity.Success,
                     Summary = "PO Saved Successfully",
-                    Detail = $"Maker PO posted successfully. Header Entry ID: {headerId}",
+                    Detail = !string.IsNullOrWhiteSpace(Header.MasterPONo)
+                        ? $"Maker PO {Header.MasterPONo} posted successfully."
+                        : $"Maker PO posted successfully. Header Entry ID: {headerId}",
                     Duration = 5000
                 });
 
                 if (PrintSlip)
                 {
+                    string selection = !string.IsNullOrWhiteSpace(Header.MasterPONo)
+                        ? $"{{VendIssued.MasterPONo}}='{Header.MasterPONo}'"
+                        : $"{{VendIssued.EntryID}}={headerId}";
+
                     await ReportNavigationService.PrintReportAsync(new ReportRequest
                     {
                         ReportName = "IssSlip.rpt",
-                        SelectionFormula = $"{{VendIssued.EntryID}}={headerId}"
+                        SelectionFormula = selection
                     });
                 }
 

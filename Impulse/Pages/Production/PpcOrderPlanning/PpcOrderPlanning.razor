@@ -16,7 +16,24 @@
                         <i class="fas fa-clipboard-check text-white" style="font-size:1.1rem;"></i>
                     </div>
                     <div>
-                        <h1 class="mb-0 fw-bold" style="font-size:1.25rem;color:#1565C0;">PPC Order Planning</h1>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <h1 class="mb-0 fw-bold" style="font-size:1.25rem;color:#1565C0;">PPC Order Planning</h1>
+                            @if (IsCustomerRestricted)
+                            {
+                                if (AllowedCustomersCount > 0)
+                                {
+                                    <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 rounded-pill px-2 py-1" style="font-size:0.72rem;" title="Filtered by your assigned customers in User Management">
+                                        <i class="fas fa-user-lock me-1"></i>Assigned Customers Only (@AllowedCustomersCount)
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-warning bg-opacity-15 text-dark border border-warning rounded-pill px-2 py-1" style="font-size:0.72rem;">
+                                        <i class="fas fa-exclamation-triangle me-1"></i>No Customers Assigned
+                                    </span>
+                                }
+                            }
+                        </div>
                         <small class="text-muted" style="font-size:0.75rem;">Material planning, finish stock, semi-finished stock, maker purchase orders, hub schedules &amp; exception handling</small>
                     </div>
                 </div>

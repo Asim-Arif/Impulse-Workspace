@@ -35,6 +35,7 @@ namespace Impulse.Services.WorkflowTasks
         private readonly IMakerPOListDataAccess _makerPOListData;
         private readonly ILotIssuanceDataAccess _lotIssuanceData;
         private readonly string _connectionString;
+        private readonly bool _showOrderNoInProductionOrderList;
         private readonly ILogger<WorkflowTaskEngine> _logger;
 
         public WorkflowTaskEngine(
@@ -69,15 +70,60 @@ namespace Impulse.Services.WorkflowTasks
             _lotIssuanceData = lotIssuanceData;
             _connectionString = configuration.GetConnectionString("DefaultConnection")
                 ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
+            _showOrderNoInProductionOrderList = configuration.GetValue<bool>("AppSettings:ShowOrderNoInProductionOrderList", false);
             _logger = logger;
         }
 
         private IDbConnection CreateConnection() => new SqlConnection(_connectionString);
 
+        private async Task<string> GetDisplayOrderNoAsync(string orderNo)
+        {
+            if (_showOrderNoInProductionOrderList || string.IsNullOrWhiteSpace(orderNo))
+            {
+                return orderNo;
+            }
+
+            try
+            {
+                using var db = CreateConnection();
+                var internalRef = await db.QueryFirstOrDefaultAsync<string>(
+                    "SELECT TOP 1 InternalRefNo FROM FOrders WHERE OrderNo = @OrderNo",
+                    new { OrderNo = orderNo });
+                if (!string.IsNullOrWhiteSpace(internalRef))
+                {
+                    return internalRef.Trim();
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not resolve InternalRefNo for OrderNo {OrderNo}", orderNo);
+            }
+
+            return orderNo;
+        }
+
         public async Task<int> CreateRoleTaskAsync(WorkflowTaskCreateRequest request)
         {
             try
             {
+                if (!_showOrderNoInProductionOrderList
+                    && string.Equals(request.SourceEntityType, "CustomerOrder", StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(request.SourceEntityRefId))
+                {
+                    var displayOrderNo = await GetDisplayOrderNoAsync(request.SourceEntityRefId);
+                    if (!string.IsNullOrWhiteSpace(displayOrderNo)
+                        && !string.Equals(displayOrderNo, request.SourceEntityRefId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!string.IsNullOrEmpty(request.Title))
+                        {
+                            request.Title = request.Title.Replace(request.SourceEntityRefId, displayOrderNo, StringComparison.OrdinalIgnoreCase);
+                        }
+                        if (!string.IsNullOrEmpty(request.Description))
+                        {
+                            request.Description = request.Description.Replace(request.SourceEntityRefId, displayOrderNo, StringComparison.OrdinalIgnoreCase);
+                        }
+                    }
+                }
                 var roles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 if (!string.IsNullOrWhiteSpace(request.TargetRole))
                 {
@@ -523,13 +569,14 @@ namespace Impulse.Services.WorkflowTasks
                 {
                     try
                     {
+                        string displayOrderNo = await GetDisplayOrderNoAsync(orderNo);
                         string taskTitle = isReauthorization
-                            ? $"[Update] New Items Authorized for Order #{orderNo}"
-                            : $"PPC Planning for Authorized Order #{orderNo}";
+                            ? $"[Update] New Items Authorized for Order #{displayOrderNo}"
+                            : $"PPC Planning for Authorized Order #{displayOrderNo}";
 
                         string taskDesc = isReauthorization
-                            ? $"Director ({authorizedByUserName}) authorized new/modified items for Order #{orderNo}: {itemsDetails}. Please complete material planning, store issuance, and production orders for these items."
-                            : $"Customer Order #{orderNo} has been authorized by Director ({authorizedByUserName}). Ready for material planning, store issuance, and production orders.";
+                            ? $"Director ({authorizedByUserName}) authorized new/modified items for Order #{displayOrderNo}: {itemsDetails}. Please complete material planning, store issuance, and production orders for these items."
+                            : $"Customer Order #{displayOrderNo} has been authorized by Director ({authorizedByUserName}). Ready for material planning, store issuance, and production orders.";
 
                         await CreateRoleTaskAsync(new WorkflowTaskCreateRequest
                         {

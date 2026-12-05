@@ -116,6 +116,7 @@ namespace DataAccessLibrary.Models.ViewModels.Production
         public string IssEmpID { get; set; } = string.Empty;
         public int SteelType_RefID { get; set; }
         public string CheckerEmpID { get; set; } = string.Empty;
+        public string MasterPONo { get; set; } = string.Empty; // Populated on save
     }
 
     public class CreateMakerPOLineModel

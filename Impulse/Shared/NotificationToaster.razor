@@ -588,8 +588,41 @@
         DismissToast(notification.Id);
         if (!string.IsNullOrEmpty(notification.ActionUrl))
         {
-            Navigation.NavigateTo(notification.ActionUrl);
+            Navigation.NavigateTo(BuildNotificationTargetUrl(notification));
         }
+    }
+
+    private static string BuildNotificationTargetUrl(AppNotification notif)
+    {
+        var url = notif.ActionUrl?.Trim() ?? "";
+        if (notif.Category != NotificationCategory.Task || string.IsNullOrEmpty(url))
+        {
+            return url;
+        }
+
+        var pathOnly = url.Split('?')[0].TrimEnd('/');
+        if (!string.Equals(pathOnly, "/office/tasks", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(pathOnly, "/tasks", StringComparison.OrdinalIgnoreCase))
+        {
+            return url;
+        }
+
+        var sep = url.Contains('?') ? "&" : "?";
+        if (url.IndexOf("taskId=", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return $"{url}{sep}hl={DateTime.UtcNow.Ticks}";
+        }
+
+        var title = notif.Title?.Trim() ?? "";
+        var colonIdx = title.IndexOf(':');
+        if (colonIdx > 0 && colonIdx < title.Length - 1 && title.Substring(0, colonIdx).Contains("Task", StringComparison.OrdinalIgnoreCase))
+        {
+            title = title.Substring(colonIdx + 1).Trim();
+        }
+
+        return !string.IsNullOrWhiteSpace(title)
+            ? $"{url}{sep}taskTitle={Uri.EscapeDataString(title)}&hl={DateTime.UtcNow.Ticks}"
+            : url;
     }
 
     private string GetToastClass(NotificationCategory category) => category switch

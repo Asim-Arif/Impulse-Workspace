@@ -26,148 +26,138 @@
         </div>
     </div>
 
-    <!-- ── Enterprise Pulse Bar (4 KPI Tiles) ────────────────── -->
-    <div class="enterprise-pulse-grid mb-4">
-        <div class="pulse-card">
-            <div class="pulse-icon-box bg-primary-subtle text-primary">
-                <i class="fas fa-users"></i>
-            </div>
-            <div class="pulse-data">
-                <div class="pulse-number">@activeEmployees</div>
-                <div class="pulse-label">Active Workforce</div>
-            </div>
-        </div>
-
-        <div class="pulse-card">
-            <div class="pulse-icon-box bg-danger-subtle text-danger">
-                <i class="fas fa-industry"></i>
-            </div>
-            <div class="pulse-data">
-                <div class="pulse-number">@runningLotsCount</div>
-                <div class="pulse-label">Running Lots (WIP)</div>
-            </div>
-        </div>
-
-        <div class="pulse-card">
-            <div class="pulse-icon-box bg-success-subtle text-success">
-                <i class="fas fa-boxes-stacked"></i>
-            </div>
-            <div class="pulse-data">
-                <div class="pulse-number">@totalActiveItems.ToString("N0")</div>
-                <div class="pulse-label">Active Catalog Items</div>
-            </div>
-        </div>
-
-        <div class="pulse-card">
-            <div class="pulse-icon-box bg-warning-subtle text-warning">
-                <i class="fas fa-earth-americas"></i>
-            </div>
-            <div class="pulse-data">
-                <div class="pulse-number">@openExportOrders</div>
-                <div class="pulse-label">Open Foreign Orders</div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ── Standout IntraOffice Enterprise Workspace Tile ────────────────── -->
-    <div class="intraoffice-feature-tile mb-4">
-        <div class="intraoffice-tile-header">
-            <div class="d-flex align-items-center gap-3">
-                <div class="intraoffice-tile-icon">
-                    <i class="fas fa-comments-dollar"></i>
-                </div>
-                <div>
-                    <div class="d-flex align-items-center gap-2">
-                        <h2 class="intraoffice-tile-title mb-0">IntraOffice Workspace &amp; Communication</h2>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-0.5 rounded-pill" style="font-size: 0.72rem;">
-                            <i class="fas fa-circle fa-2xs me-1 text-success"></i> LIVE
-                        </span>
+    <!-- ── Standout IntraOffice Enterprise Workspace Tile (User Rights Gated) ── -->
+    @if (canIntraOffice)
+    {
+        <div class="intraoffice-feature-tile mb-4">
+            <div class="intraoffice-tile-header">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="intraoffice-tile-icon">
+                        <i class="fas fa-comments-dollar"></i>
                     </div>
-                    <p class="intraoffice-tile-subtitle mb-0">Direct chat, workflow minute approvals, task assignments &amp; notices for <strong>@(currentUserName ?? currentUserId)</strong></p>
+                    <div>
+                        <div class="d-flex align-items-center gap-2">
+                            <h2 class="intraoffice-tile-title mb-0">IntraOffice Workspace &amp; Communication</h2>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-0.5 rounded-pill" style="font-size: 0.72rem;">
+                                <i class="fas fa-circle fa-2xs me-1 text-success"></i> LIVE
+                            </span>
+                        </div>
+                        <p class="intraoffice-tile-subtitle mb-0">Direct chat, workflow minute approvals, task assignments &amp; notices for <strong>@(currentUserName ?? currentUserId)</strong></p>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 mt-2 mt-md-0">
+                    <a href="/office" class="btn btn-sm btn-outline-secondary d-none d-sm-flex align-items-center gap-1 px-2 py-1" style="font-size: 0.8rem;">
+                        <i class="fas fa-th-large fa-xs"></i>
+                        <span>Forms</span>
+                    </a>
+                    @if (canOfficeHub)
+                    {
+                        <a href="/office/hub" class="btn btn-sm btn-primary d-flex align-items-center gap-1 shadow-sm px-3">
+                            <span>Open IntraOffice Hub</span>
+                            <i class="fas fa-arrow-right fa-xs"></i>
+                        </a>
+                    }
                 </div>
             </div>
-            <div class="d-flex align-items-center gap-2 mt-2 mt-md-0">
-                <a href="/office" class="btn btn-sm btn-outline-secondary d-none d-sm-flex align-items-center gap-1 px-2 py-1" style="font-size: 0.8rem;">
-                    <i class="fas fa-th-large fa-xs"></i>
-                    <span>Forms</span>
-                </a>
-                <a href="/office/hub" class="btn btn-sm btn-primary d-flex align-items-center gap-1 shadow-sm px-3">
-                    <span>Open IntraOffice Hub</span>
-                    <i class="fas fa-arrow-right fa-xs"></i>
-                </a>
+
+            <!-- Live Metric Pills for Logged-In User (filtered by option rights) -->
+            @if (canOfficeTasks || canOfficeMinutes || canOfficeChat || canOfficeAnnouncements)
+            {
+                <div class="intraoffice-user-metrics mt-3">
+                    @if (canOfficeTasks)
+                    {
+                        <a href="/office/tasks" class="user-metric-box @(myPendingTasksCount > 0 ? "highlight-warning" : "")">
+                            <div class="user-metric-icon text-warning">
+                                <i class="fas fa-list-check"></i>
+                            </div>
+                            <div class="user-metric-info">
+                                <div class="user-metric-num">@myPendingTasksCount</div>
+                                <div class="user-metric-label">My Pending Tasks</div>
+                            </div>
+                        </a>
+                    }
+
+                    @if (canOfficeMinutes)
+                    {
+                        <a href="/office/minutes-list" class="user-metric-box @(myPendingMinutesCount > 0 ? "highlight-info" : "")">
+                            <div class="user-metric-icon text-info">
+                                <i class="fas fa-file-signature"></i>
+                            </div>
+                            <div class="user-metric-info">
+                                <div class="user-metric-num">@myPendingMinutesCount</div>
+                                <div class="user-metric-label">Minutes for Approval</div>
+                            </div>
+                        </a>
+                    }
+
+                    @if (canOfficeChat)
+                    {
+                        <a href="/office/chat" class="user-metric-box @(myUnreadMessagesCount > 0 ? "highlight-success" : "")">
+                            <div class="user-metric-icon text-success">
+                                <i class="fas fa-comments"></i>
+                            </div>
+                            <div class="user-metric-info">
+                                <div class="user-metric-num">@myUnreadMessagesCount</div>
+                                <div class="user-metric-label">Unread Chats</div>
+                            </div>
+                        </a>
+                    }
+
+                    @if (canOfficeAnnouncements)
+                    {
+                        <a href="/office/announcements" class="user-metric-box">
+                            <div class="user-metric-icon text-primary">
+                                <i class="fas fa-bullhorn"></i>
+                            </div>
+                            <div class="user-metric-info">
+                                <div class="user-metric-num">@activeAnnouncementsCount</div>
+                                <div class="user-metric-label">Active Notices</div>
+                            </div>
+                        </a>
+                    }
+                </div>
+            }
+
+            <!-- Quick Items Stream / Shortcuts Row -->
+            <div class="intraoffice-actions-bar mt-3 pt-3 border-top d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="text-secondary small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.5px;">Quick Actions:</span>
+                    @if (canOfficeChat)
+                    {
+                        <a href="/office/chat" class="btn btn-xs btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2">
+                            <i class="fas fa-paper-plane text-primary"></i> Direct Chat
+                        </a>
+                    }
+                    @if (canOfficeMinutes)
+                    {
+                        <a href="/office/minutes-approval" class="btn btn-xs btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2">
+                            <i class="fas fa-plus text-success"></i> New Minute Memo
+                        </a>
+                    }
+                    @if (canOfficeTasks)
+                    {
+                        <a href="/office/tasks" class="btn btn-xs btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2">
+                            <i class="fas fa-table-columns text-warning"></i> Task Kanban
+                        </a>
+                    }
+                    @if (canOfficeMeetings)
+                    {
+                        <a href="/office/meetings" class="btn btn-xs btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2">
+                            <i class="fas fa-video text-danger"></i> Video Meetings
+                        </a>
+                    }
+                    <button type="button" class="btn btn-xs btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2" @onclick="() => WidgetState.TriggerAddStickyNote()">
+                        <i class="fas fa-note-sticky text-warning"></i> Sticky Notes
+                    </button>
+                </div>
+                <div class="text-muted small">
+                    <i class="fas fa-shield-halved text-success me-1"></i>Secure IntraOffice Network
+                </div>
             </div>
         </div>
+    }
 
-        <!-- 4 Live Metric Pills for Logged-In User -->
-        <div class="intraoffice-user-metrics mt-3">
-            <a href="/office/tasks" class="user-metric-box @(myPendingTasksCount > 0 ? "highlight-warning" : "")">
-                <div class="user-metric-icon text-warning">
-                    <i class="fas fa-list-check"></i>
-                </div>
-                <div class="user-metric-info">
-                    <div class="user-metric-num">@myPendingTasksCount</div>
-                    <div class="user-metric-label">My Pending Tasks</div>
-                </div>
-            </a>
-
-            <a href="/office/minutes-list" class="user-metric-box @(myPendingMinutesCount > 0 ? "highlight-info" : "")">
-                <div class="user-metric-icon text-info">
-                    <i class="fas fa-file-signature"></i>
-                </div>
-                <div class="user-metric-info">
-                    <div class="user-metric-num">@myPendingMinutesCount</div>
-                    <div class="user-metric-label">Minutes for Approval</div>
-                </div>
-            </a>
-
-            <a href="/office/chat" class="user-metric-box @(myUnreadMessagesCount > 0 ? "highlight-success" : "")">
-                <div class="user-metric-icon text-success">
-                    <i class="fas fa-comments"></i>
-                </div>
-                <div class="user-metric-info">
-                    <div class="user-metric-num">@myUnreadMessagesCount</div>
-                    <div class="user-metric-label">Unread Chats</div>
-                </div>
-            </a>
-
-            <a href="/office/announcements" class="user-metric-box">
-                <div class="user-metric-icon text-primary">
-                    <i class="fas fa-bullhorn"></i>
-                </div>
-                <div class="user-metric-info">
-                    <div class="user-metric-num">@activeAnnouncementsCount</div>
-                    <div class="user-metric-label">Active Notices</div>
-                </div>
-            </a>
-        </div>
-
-        <!-- Quick Items Stream / Shortcuts Row -->
-        <div class="intraoffice-actions-bar mt-3 pt-3 border-top d-flex align-items-center justify-content-between flex-wrap gap-2">
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span class="text-secondary small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.5px;">Quick Actions:</span>
-                <a href="/office/chat" class="btn btn-xs btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2">
-                    <i class="fas fa-paper-plane text-primary"></i> Direct Chat
-                </a>
-                <a href="/office/minutes-approval" class="btn btn-xs btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2">
-                    <i class="fas fa-plus text-success"></i> New Minute Memo
-                </a>
-                <a href="/office/tasks" class="btn btn-xs btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2">
-                    <i class="fas fa-table-columns text-warning"></i> Task Kanban
-                </a>
-                <a href="/office/meetings" class="btn btn-xs btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2">
-                    <i class="fas fa-video text-danger"></i> Video Meetings
-                </a>
-                <button type="button" class="btn btn-xs btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2" @onclick="() => WidgetState.TriggerAddStickyNote()">
-                    <i class="fas fa-note-sticky text-warning"></i> Sticky Notes
-                </button>
-            </div>
-            <div class="text-muted small">
-                <i class="fas fa-shield-halved text-success me-1"></i>Secure IntraOffice Network
-            </div>
-        </div>
-    </div>
-
-    <!-- ── Symmetrical 4-Column Module Cards Grid (2 x 4) ───── -->
+    <!-- ── Authorized Module Cards Grid ───── -->
     <div class="module-grid">
 
         <!-- 1. Dashboards -->
@@ -190,24 +180,6 @@
                     <i class="fas fa-arrow-right"></i>
                 </div>
             </a>
-        }
-        else
-        {
-            <div class="module-card dashboards text-muted" style="opacity: 0.45; cursor: not-allowed; filter: grayscale(75%);" title="Module Access Denied">
-                <div class="module-card-icon">
-                    <i class="fas fa-gauge-high"></i>
-                </div>
-                <div class="module-card-body">
-                    <h2 class="module-card-title text-muted">Dashboards</h2>
-                    <p class="module-card-desc">Production planning, demand &amp; executive analytics</p>
-                    <div class="module-card-metrics">
-                        <span class="metric-item text-muted"><i class="fas fa-lock me-1"></i> Access Restricted</span>
-                    </div>
-                </div>
-                <div class="module-card-arrow">
-                    <i class="fas fa-lock text-secondary"></i>
-                </div>
-            </div>
         }
 
         <!-- 2. Company -->
@@ -233,24 +205,6 @@
                 </div>
             </a>
         }
-        else
-        {
-            <div class="module-card company text-muted" style="opacity: 0.45; cursor: not-allowed; filter: grayscale(75%);" title="Module Access Denied">
-                <div class="module-card-icon">
-                    <i class="fas fa-building"></i>
-                </div>
-                <div class="module-card-body">
-                    <h2 class="module-card-title text-muted">Company</h2>
-                    <p class="module-card-desc">Company profile, items master &amp; catalog lists</p>
-                    <div class="module-card-metrics">
-                        <span class="metric-item text-muted"><i class="fas fa-lock me-1"></i> Access Restricted</span>
-                    </div>
-                </div>
-                <div class="module-card-arrow">
-                    <i class="fas fa-lock text-secondary"></i>
-                </div>
-            </div>
-        }
 
         <!-- 3. Financial -->
         @if (PermissionService.HasModuleAccess("Accounts"))
@@ -272,24 +226,6 @@
                     <i class="fas fa-arrow-right"></i>
                 </div>
             </a>
-        }
-        else
-        {
-            <div class="module-card financial text-muted" style="opacity: 0.45; cursor: not-allowed; filter: grayscale(75%);" title="Module Access Denied">
-                <div class="module-card-icon">
-                    <i class="fas fa-chart-line"></i>
-                </div>
-                <div class="module-card-body">
-                    <h2 class="module-card-title text-muted">Financial</h2>
-                    <p class="module-card-desc">Vouchers, ledgers, trial balance &amp; statements</p>
-                    <div class="module-card-metrics">
-                        <span class="metric-item text-muted"><i class="fas fa-lock me-1"></i> Access Restricted</span>
-                    </div>
-                </div>
-                <div class="module-card-arrow">
-                    <i class="fas fa-lock text-secondary"></i>
-                </div>
-            </div>
         }
 
         <!-- 4. Payroll -->
@@ -313,24 +249,6 @@
                 </div>
             </a>
         }
-        else
-        {
-            <div class="module-card payroll text-muted" style="opacity: 0.45; cursor: not-allowed; filter: grayscale(75%);" title="Module Access Denied">
-                <div class="module-card-icon">
-                    <i class="fas fa-users-gear"></i>
-                </div>
-                <div class="module-card-body">
-                    <h2 class="module-card-title text-muted">Payroll</h2>
-                    <p class="module-card-desc">Employees, attendance &amp; monthly salary processing</p>
-                    <div class="module-card-metrics">
-                        <span class="metric-item text-muted"><i class="fas fa-lock me-1"></i> Access Restricted</span>
-                    </div>
-                </div>
-                <div class="module-card-arrow">
-                    <i class="fas fa-lock text-secondary"></i>
-                </div>
-            </div>
-        }
 
         <!-- 5. Export -->
         @if (PermissionService.HasModuleAccess("Export"))
@@ -352,24 +270,6 @@
                     <i class="fas fa-arrow-right"></i>
                 </div>
             </a>
-        }
-        else
-        {
-            <div class="module-card export text-muted" style="opacity: 0.45; cursor: not-allowed; filter: grayscale(75%);" title="Module Access Denied">
-                <div class="module-card-icon">
-                    <i class="fas fa-ship"></i>
-                </div>
-                <div class="module-card-body">
-                    <h2 class="module-card-title text-muted">Export</h2>
-                    <p class="module-card-desc">Foreign customers, shipping &amp; export operations</p>
-                    <div class="module-card-metrics">
-                        <span class="metric-item text-muted"><i class="fas fa-lock me-1"></i> Access Restricted</span>
-                    </div>
-                </div>
-                <div class="module-card-arrow">
-                    <i class="fas fa-lock text-secondary"></i>
-                </div>
-            </div>
         }
 
         <!-- 6. Stock -->
@@ -393,24 +293,6 @@
                 </div>
             </a>
         }
-        else
-        {
-            <div class="module-card stock text-muted" style="opacity: 0.45; cursor: not-allowed; filter: grayscale(75%);" title="Module Access Denied">
-                <div class="module-card-icon">
-                    <i class="fas fa-boxes-stacked"></i>
-                </div>
-                <div class="module-card-body">
-                    <h2 class="module-card-title text-muted">Stock</h2>
-                    <p class="module-card-desc">Inventory management, shelves &amp; valuations</p>
-                    <div class="module-card-metrics">
-                        <span class="metric-item text-muted"><i class="fas fa-lock me-1"></i> Access Restricted</span>
-                    </div>
-                </div>
-                <div class="module-card-arrow">
-                    <i class="fas fa-lock text-secondary"></i>
-                </div>
-            </div>
-        }
 
         <!-- 7. Production -->
         @if (PermissionService.HasModuleAccess("Production"))
@@ -433,195 +315,93 @@
                 </div>
             </a>
         }
-        else
+
+        <!-- 8. Quality Management (QMS) (Add-on: hidden if client unlicensed) -->
+        @if (PermissionService.IsModuleLicensed("QMS") && PermissionService.HasModuleAccess("QMS"))
         {
-            <div class="module-card production text-muted" style="opacity: 0.45; cursor: not-allowed; filter: grayscale(75%);" title="Module Access Denied">
+            <a href="/qms" class="module-card qms">
                 <div class="module-card-icon">
-                    <i class="fas fa-industry"></i>
+                    <i class="fas fa-award"></i>
                 </div>
                 <div class="module-card-body">
-                    <h2 class="module-card-title text-muted">Production</h2>
-                    <p class="module-card-desc">Manufacturing lots, processes &amp; maker tracking</p>
+                    <h2 class="module-card-title">Quality Management (QMS)</h2>
+                    <p class="module-card-desc">Complaints, document control, supplier evaluations &amp; audits</p>
                     <div class="module-card-metrics">
-                        <span class="metric-item text-muted"><i class="fas fa-lock me-1"></i> Access Restricted</span>
+                        <span class="metric-item"><i class="fas fa-clipboard-check me-1 text-info"></i> Quality Hub</span>
+                        <span class="metric-separator">•</span>
+                        <span class="metric-item text-muted">Audits &amp; Compliance</span>
                     </div>
                 </div>
                 <div class="module-card-arrow">
-                    <i class="fas fa-lock text-secondary"></i>
+                    <i class="fas fa-arrow-right"></i>
                 </div>
-            </div>
-        }
-
-        <!-- 8. Quality Management (QMS) (Add-on: hidden if client unlicensed) -->
-        @if (PermissionService.IsModuleLicensed("QMS"))
-        {
-            @if (PermissionService.HasModuleAccess("QMS"))
-            {
-                <a href="/qms" class="module-card qms">
-                    <div class="module-card-icon">
-                        <i class="fas fa-award"></i>
-                    </div>
-                    <div class="module-card-body">
-                        <h2 class="module-card-title">Quality Management (QMS)</h2>
-                        <p class="module-card-desc">Complaints, document control, supplier evaluations &amp; audits</p>
-                        <div class="module-card-metrics">
-                            <span class="metric-item"><i class="fas fa-clipboard-check me-1 text-info"></i> Quality Hub</span>
-                            <span class="metric-separator">•</span>
-                            <span class="metric-item text-muted">Audits &amp; Compliance</span>
-                        </div>
-                    </div>
-                    <div class="module-card-arrow">
-                        <i class="fas fa-arrow-right"></i>
-                    </div>
-                </a>
-            }
-            else
-            {
-                <div class="module-card qms text-muted" style="opacity: 0.45; cursor: not-allowed; filter: grayscale(75%);" title="Module Access Denied">
-                    <div class="module-card-icon">
-                        <i class="fas fa-award"></i>
-                    </div>
-                    <div class="module-card-body">
-                        <h2 class="module-card-title text-muted">Quality Management (QMS)</h2>
-                        <p class="module-card-desc">Complaints, document control, supplier evaluations &amp; audits</p>
-                        <div class="module-card-metrics">
-                            <span class="metric-item text-muted"><i class="fas fa-lock me-1"></i> Access Restricted</span>
-                        </div>
-                    </div>
-                    <div class="module-card-arrow">
-                        <i class="fas fa-lock text-secondary"></i>
-                    </div>
-                </div>
-            }
+            </a>
         }
 
         <!-- 9. Budgeting (Add-on: hidden if client unlicensed) -->
-        @if (PermissionService.IsModuleLicensed("Budgeting"))
+        @if (PermissionService.IsModuleLicensed("Budgeting") && PermissionService.HasModuleAccess("Budgeting"))
         {
-            @if (PermissionService.HasModuleAccess("Budgeting"))
-            {
-                <a href="/budgeting" class="module-card budgeting">
-                    <div class="module-card-icon">
-                        <i class="fas fa-calculator"></i>
-                    </div>
-                    <div class="module-card-body">
-                        <h2 class="module-card-title">Budgeting</h2>
-                        <p class="module-card-desc">Annual targets, expense/income budgets &amp; variances</p>
-                        <div class="module-card-metrics">
-                            <span class="metric-item"><i class="fas fa-chart-pie me-1 text-primary"></i> Target Targets</span>
-                            <span class="metric-separator">•</span>
-                            <span class="metric-item text-muted">Variance Analysis</span>
-                        </div>
-                    </div>
-                    <div class="module-card-arrow">
-                        <i class="fas fa-arrow-right"></i>
-                    </div>
-                </a>
-            }
-            else
-            {
-                <div class="module-card budgeting text-muted" style="opacity: 0.45; cursor: not-allowed; filter: grayscale(75%);" title="Module Access Denied">
-                    <div class="module-card-icon">
-                        <i class="fas fa-calculator"></i>
-                    </div>
-                    <div class="module-card-body">
-                        <h2 class="module-card-title text-muted">Budgeting</h2>
-                        <p class="module-card-desc">Annual targets, expense/income budgets &amp; variances</p>
-                        <div class="module-card-metrics">
-                            <span class="metric-item text-muted"><i class="fas fa-lock me-1"></i> Access Restricted</span>
-                        </div>
-                    </div>
-                    <div class="module-card-arrow">
-                        <i class="fas fa-lock text-secondary"></i>
+            <a href="/budgeting" class="module-card budgeting">
+                <div class="module-card-icon">
+                    <i class="fas fa-calculator"></i>
+                </div>
+                <div class="module-card-body">
+                    <h2 class="module-card-title">Budgeting</h2>
+                    <p class="module-card-desc">Annual targets, expense/income budgets &amp; variances</p>
+                    <div class="module-card-metrics">
+                        <span class="metric-item"><i class="fas fa-chart-pie me-1 text-primary"></i> Target Budgets</span>
+                        <span class="metric-separator">•</span>
+                        <span class="metric-item text-muted">Variance Analysis</span>
                     </div>
                 </div>
-            }
+                <div class="module-card-arrow">
+                    <i class="fas fa-arrow-right"></i>
+                </div>
+            </a>
         }
 
         <!-- 10. Fixed Assets (Add-on: hidden if client unlicensed) -->
-        @if (PermissionService.IsModuleLicensed("FixedAssets"))
+        @if (PermissionService.IsModuleLicensed("FixedAssets") && PermissionService.HasModuleAccess("FixedAssets"))
         {
-            @if (PermissionService.HasModuleAccess("FixedAssets"))
-            {
-                <a href="/fixedassets" class="module-card fixedassets">
-                    <div class="module-card-icon">
-                        <i class="fas fa-cubes"></i>
-                    </div>
-                    <div class="module-card-body">
-                        <h2 class="module-card-title">Fixed Assets</h2>
-                        <p class="module-card-desc">Asset register, depreciation schedules &amp; disposals</p>
-                        <div class="module-card-metrics">
-                            <span class="metric-item"><i class="fas fa-calculator me-1 text-secondary"></i> Depreciation</span>
-                            <span class="metric-separator">•</span>
-                            <span class="metric-item text-muted">Lifecycle Log</span>
-                        </div>
-                    </div>
-                    <div class="module-card-arrow">
-                        <i class="fas fa-arrow-right"></i>
-                    </div>
-                </a>
-            }
-            else
-            {
-                <div class="module-card fixedassets text-muted" style="opacity: 0.45; cursor: not-allowed; filter: grayscale(75%);" title="Module Access Denied">
-                    <div class="module-card-icon">
-                        <i class="fas fa-cubes"></i>
-                    </div>
-                    <div class="module-card-body">
-                        <h2 class="module-card-title text-muted">Fixed Assets</h2>
-                        <p class="module-card-desc">Asset register, depreciation schedules &amp; disposals</p>
-                        <div class="module-card-metrics">
-                            <span class="metric-item text-muted"><i class="fas fa-lock me-1"></i> Access Restricted</span>
-                        </div>
-                    </div>
-                    <div class="module-card-arrow">
-                        <i class="fas fa-lock text-secondary"></i>
+            <a href="/fixedassets" class="module-card fixedassets">
+                <div class="module-card-icon">
+                    <i class="fas fa-cubes"></i>
+                </div>
+                <div class="module-card-body">
+                    <h2 class="module-card-title">Fixed Assets</h2>
+                    <p class="module-card-desc">Asset register, depreciation schedules &amp; disposals</p>
+                    <div class="module-card-metrics">
+                        <span class="metric-item"><i class="fas fa-calculator me-1 text-secondary"></i> Depreciation</span>
+                        <span class="metric-separator">•</span>
+                        <span class="metric-item text-muted">Lifecycle Log</span>
                     </div>
                 </div>
-            }
+                <div class="module-card-arrow">
+                    <i class="fas fa-arrow-right"></i>
+                </div>
+            </a>
         }
 
         <!-- 11. Gate Management (Add-on: hidden if client unlicensed) -->
-        @if (PermissionService.IsModuleLicensed("GateManagement"))
+        @if (PermissionService.IsModuleLicensed("GateManagement") && PermissionService.HasModuleAccess("GateManagement"))
         {
-            @if (PermissionService.HasModuleAccess("GateManagement"))
-            {
-                <a href="/gate" class="module-card gate">
-                    <div class="module-card-icon">
-                        <i class="fas fa-door-open"></i>
-                    </div>
-                    <div class="module-card-body">
-                        <h2 class="module-card-title">Gate Management</h2>
-                        <p class="module-card-desc">Inward/outward passes, material logs &amp; visitors</p>
-                        <div class="module-card-metrics">
-                            <span class="metric-item"><i class="fas fa-shield-halved me-1 text-warning"></i> Gate Security</span>
-                            <span class="metric-separator">•</span>
-                            <span class="metric-item text-muted">Vehicle Tracking</span>
-                        </div>
-                    </div>
-                    <div class="module-card-arrow">
-                        <i class="fas fa-arrow-right"></i>
-                    </div>
-                </a>
-            }
-            else
-            {
-                <div class="module-card gate text-muted" style="opacity: 0.45; cursor: not-allowed; filter: grayscale(75%);" title="Module Access Denied">
-                    <div class="module-card-icon">
-                        <i class="fas fa-door-open"></i>
-                    </div>
-                    <div class="module-card-body">
-                        <h2 class="module-card-title text-muted">Gate Management</h2>
-                        <p class="module-card-desc">Inward/outward passes, material logs &amp; visitors</p>
-                        <div class="module-card-metrics">
-                            <span class="metric-item text-muted"><i class="fas fa-lock me-1"></i> Access Restricted</span>
-                        </div>
-                    </div>
-                    <div class="module-card-arrow">
-                        <i class="fas fa-lock text-secondary"></i>
+            <a href="/gate" class="module-card gate">
+                <div class="module-card-icon">
+                    <i class="fas fa-door-open"></i>
+                </div>
+                <div class="module-card-body">
+                    <h2 class="module-card-title">Gate Management</h2>
+                    <p class="module-card-desc">Inward/outward passes, material logs &amp; visitors</p>
+                    <div class="module-card-metrics">
+                        <span class="metric-item"><i class="fas fa-shield-halved me-1 text-warning"></i> Gate Security</span>
+                        <span class="metric-separator">•</span>
+                        <span class="metric-item text-muted">Vehicle Tracking</span>
                     </div>
                 </div>
-            }
+                <div class="module-card-arrow">
+                    <i class="fas fa-arrow-right"></i>
+                </div>
+            </a>
         }
 
         <!-- 12. Setups -->
@@ -645,26 +425,23 @@
                 </div>
             </a>
         }
-        else
-        {
-            <div class="module-card setups text-muted" style="opacity: 0.45; cursor: not-allowed; filter: grayscale(75%);" title="Module Access Denied">
-                <div class="module-card-icon">
-                    <i class="fas fa-sliders-h"></i>
-                </div>
-                <div class="module-card-body">
-                    <h2 class="module-card-title text-muted">Setups</h2>
-                    <p class="module-card-desc">User accounts, security permissions &amp; system parameters</p>
-                    <div class="module-card-metrics">
-                        <span class="metric-item text-muted"><i class="fas fa-lock me-1"></i> Access Restricted</span>
-                    </div>
-                </div>
-                <div class="module-card-arrow">
-                    <i class="fas fa-lock text-secondary"></i>
-                </div>
-            </div>
-        }
 
     </div>
+
+    @if (permissionsLoaded && !hasAnyModuleAccess && !canIntraOffice)
+    {
+        <div class="card border-0 shadow-sm text-center p-5 mt-3" style="background: rgba(255, 255, 255, 0.9); border-radius: 16px;">
+            <div class="mb-3">
+                <span class="d-inline-flex p-3 rounded-circle bg-secondary-subtle text-secondary">
+                    <i class="fas fa-user-shield fa-2x"></i>
+                </span>
+            </div>
+            <h5 class="fw-bold text-dark mb-1">No Modules Assigned</h5>
+            <p class="text-secondary small mb-0">
+                Your user account does not have any module permissions assigned yet. Please contact your system administrator.
+            </p>
+        </div>
+    }
 </div>
 
 @code {
@@ -675,6 +452,22 @@
     private int openExportOrders = 0;
     private int totalForeignCustomers = 0;
     private int totalUsersCount = 0;
+
+    // Permission flags
+    private bool permissionsLoaded;
+    private bool canPayroll;
+    private bool canProduction;
+    private bool canCatalog;
+    private bool canExport;
+    private bool canSetup;
+    private bool canIntraOffice;
+    private bool canOfficeHub;
+    private bool canOfficeTasks;
+    private bool canOfficeMinutes;
+    private bool canOfficeChat;
+    private bool canOfficeAnnouncements;
+    private bool canOfficeMeetings;
+    private bool hasAnyModuleAccess;
 
     // Logged-in user IntraOffice metrics
     private string currentUserId = string.Empty;
@@ -695,40 +488,130 @@
 
             await PermissionService.InitializeAsync(currentUserName);
 
-            // Retrieve dynamic live metrics from ERP database
-            totalActiveItems = await DbHelper.getSingleIntValueasync("COUNT(*)", "VItems", "WHERE InActive = 0");
-            lowStockAlerts = await DbHelper.getSingleIntValueasync("COUNT(*)", "VItems", "WHERE InHand < ReorderPoint AND InActive = 0");
-            activeEmployees = await DbHelper.getSingleIntValueasync("COUNT(*)", "Employees", "WHERE Active = 1");
-            runningLotsCount = await DbHelper.getSingleIntValueasync("COUNT(DISTINCT LotNo)", "VRunningLots_Simple", "");
-            openExportOrders = await DbHelper.getSingleIntValueasync("COUNT(*)", "VUnshippedOrderList", "");
-            totalForeignCustomers = await DbHelper.getSingleIntValueasync("COUNT(*)", "ForeignCustomers", "WHERE Active = 1");
-            totalUsersCount = await DbHelper.getSingleIntValueasync("COUNT(*)", "Users", "");
+            canPayroll = PermissionService.HasModuleAccess("Payroll");
+            canProduction = PermissionService.HasModuleAccess("Production");
+            canCatalog = PermissionService.HasModuleAccess("Company") || PermissionService.HasModuleAccess("Stock");
+            canExport = PermissionService.HasModuleAccess("Export");
+            canSetup = PermissionService.HasModuleAccess("Setup");
+            canIntraOffice = PermissionService.HasModuleAccess("IntraOffice");
 
-            // Retrieve logged-in user specific IntraOffice metrics
-            if (!string.IsNullOrEmpty(currentUserId) && currentUserId != "Guest")
+            if (canIntraOffice)
             {
-                var tasks = await IntraOfficeService.GetTasksAsync(assignedTo: currentUserId);
-                myPendingTasksCount = tasks.Count(t => t.Status == DataAccessLibrary.Models.IntraOffice.TaskItemStatus.Pending || t.Status == DataAccessLibrary.Models.IntraOffice.TaskItemStatus.InProgress);
+                canOfficeHub = PermissionService.HasOptionAccess("OfficeHub");
+                canOfficeTasks = PermissionService.HasOptionAccess("OfficeTasks");
+                canOfficeMinutes = PermissionService.HasOptionAccess("OfficeMinutes");
+                canOfficeChat = PermissionService.HasOptionAccess("OfficeChat") || PermissionService.HasOptionAccess("OfficeMessages");
+                canOfficeAnnouncements = PermissionService.HasOptionAccess("OfficeAnnouncements");
+                canOfficeMeetings = PermissionService.HasOptionAccess("OfficeMeetings");
+            }
 
-                var minutes = await IntraOfficeService.GetMinutesAsync(new DataAccessLibrary.Models.IntraOffice.MinuteFilter { UserId = currentUserId, Status = "Pending" });
-                myPendingMinutesCount = minutes.Count;
+            hasAnyModuleAccess =
+                PermissionService.HasModuleAccess("DashBoard") ||
+                PermissionService.HasModuleAccess("Company") ||
+                PermissionService.HasModuleAccess("Accounts") ||
+                canPayroll ||
+                canExport ||
+                PermissionService.HasModuleAccess("Stock") ||
+                canProduction ||
+                (PermissionService.IsModuleLicensed("QMS") && PermissionService.HasModuleAccess("QMS")) ||
+                (PermissionService.IsModuleLicensed("Budgeting") && PermissionService.HasModuleAccess("Budgeting")) ||
+                (PermissionService.IsModuleLicensed("FixedAssets") && PermissionService.HasModuleAccess("FixedAssets")) ||
+                (PermissionService.IsModuleLicensed("GateManagement") && PermissionService.HasModuleAccess("GateManagement")) ||
+                canSetup;
 
-                var chatSummaries = await IntraOfficeService.GetDirectChatSummariesAsync(currentUserId);
-                myUnreadMessagesCount = chatSummaries.Sum(c => c.UnreadCount);
+            permissionsLoaded = true;
+            StateHasChanged();
 
-                var announcements = await IntraOfficeService.GetAnnouncementsAsync(currentUserId);
-                activeAnnouncementsCount = announcements.Count;
+            // Retrieve dynamic live metrics in parallel ONLY for modules the user has rights to
+            var metricTasks = new List<Task>();
+
+            if (canCatalog)
+            {
+                metricTasks.Add(Task.Run(async () => { try { totalActiveItems = await DbHelper.getSingleIntValueasync("COUNT(*)", "VItems", "WHERE InActive = 0"); } catch { } }));
+                metricTasks.Add(Task.Run(async () => { try { lowStockAlerts = await DbHelper.getSingleIntValueasync("COUNT(*)", "VItems", "WHERE InHand < ReorderPoint AND InActive = 0"); } catch { } }));
+            }
+            if (canPayroll)
+            {
+                metricTasks.Add(Task.Run(async () => { try { activeEmployees = await DbHelper.getSingleIntValueasync("COUNT(*)", "Employees", "WHERE Active = 1"); } catch { } }));
+            }
+            if (canProduction)
+            {
+                metricTasks.Add(Task.Run(async () => { try { runningLotsCount = await DbHelper.getSingleIntValueasync("COUNT(DISTINCT LotNo)", "VRunningLots_Simple", ""); } catch { } }));
+            }
+            if (canExport)
+            {
+                metricTasks.Add(Task.Run(async () => { try { openExportOrders = await DbHelper.getSingleIntValueasync("COUNT(*)", "VUnshippedOrderList", ""); } catch { } }));
+                metricTasks.Add(Task.Run(async () => { try { totalForeignCustomers = await DbHelper.getSingleIntValueasync("COUNT(*)", "ForeignCustomers", "WHERE Active = 1"); } catch { } }));
+            }
+            if (canSetup)
+            {
+                metricTasks.Add(Task.Run(async () => { try { totalUsersCount = await DbHelper.getSingleIntValueasync("COUNT(*)", "Users", ""); } catch { } }));
+            }
+
+            // Retrieve logged-in user specific IntraOffice metrics in parallel only if permitted
+            if (canIntraOffice && !string.IsNullOrEmpty(currentUserId) && currentUserId != "Guest")
+            {
+                if (canOfficeTasks)
+                {
+                    metricTasks.Add(Task.Run(async () =>
+                    {
+                        try
+                        {
+                            var tasks = await IntraOfficeService.GetTasksAsync(assignedTo: currentUserId);
+                            myPendingTasksCount = tasks.Count(t => t.Status == DataAccessLibrary.Models.IntraOffice.TaskItemStatus.Pending || t.Status == DataAccessLibrary.Models.IntraOffice.TaskItemStatus.InProgress);
+                        }
+                        catch { }
+                    }));
+                }
+
+                if (canOfficeMinutes)
+                {
+                    metricTasks.Add(Task.Run(async () =>
+                    {
+                        try
+                        {
+                            var minutes = await IntraOfficeService.GetMinutesAsync(new DataAccessLibrary.Models.IntraOffice.MinuteFilter { UserId = currentUserId, Status = "Pending" });
+                            myPendingMinutesCount = minutes.Count;
+                        }
+                        catch { }
+                    }));
+                }
+
+                if (canOfficeChat)
+                {
+                    metricTasks.Add(Task.Run(async () =>
+                    {
+                        try
+                        {
+                            var chatSummaries = await IntraOfficeService.GetDirectChatSummariesAsync(currentUserId);
+                            myUnreadMessagesCount = chatSummaries.Sum(c => c.UnreadCount);
+                        }
+                        catch { }
+                    }));
+                }
+
+                if (canOfficeAnnouncements)
+                {
+                    metricTasks.Add(Task.Run(async () =>
+                    {
+                        try
+                        {
+                            var announcements = await IntraOfficeService.GetAnnouncementsAsync(currentUserId);
+                            activeAnnouncementsCount = announcements.Count;
+                        }
+                        catch { }
+                    }));
+                }
+            }
+
+            if (metricTasks.Count > 0)
+            {
+                await Task.WhenAll(metricTasks);
             }
         }
         catch
         {
-            // Graceful fallbacks if any view is loading
-            totalActiveItems = 1673;
-            lowStockAlerts = 1;
-            activeEmployees = 38;
-            runningLotsCount = 1051;
-            openExportOrders = 69;
-            totalForeignCustomers = 30;
+            // Keep zero defaults on transient load error
         }
     }
 }

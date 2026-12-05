@@ -13,6 +13,9 @@ namespace Impulse.Components.Export
     {
         [Inject] private ICustomerOrderService CustomerOrderService { get; set; } = null!;
         [Inject] private INotificationService NotificationService { get; set; } = null!;
+        [Inject] private IDBHelperService DbHelper { get; set; } = null!;
+
+        [Parameter] public bool ShowOrderNo { get; set; } = true;
 
         private sealed class SelectableCustomerOrder
         {
@@ -24,6 +27,7 @@ namespace Impulse.Components.Export
 
         private bool IsVisible { get; set; }
         private bool IsLoadingOrders { get; set; }
+        private bool HideCustomerName { get; set; }
         private string OrderSearchText { get; set; } = string.Empty;
 
         private List<CustomerLookupModel> Customers { get; set; } = new();
@@ -40,7 +44,7 @@ namespace Impulse.Components.Export
                 ? Orders
                 : Orders.Where(o =>
                     o.CustCode.Contains(OrderSearchText, StringComparison.OrdinalIgnoreCase) ||
-                    o.OrderNo.Contains(OrderSearchText, StringComparison.OrdinalIgnoreCase) ||
+                    (ShowOrderNo && o.OrderNo.Contains(OrderSearchText, StringComparison.OrdinalIgnoreCase)) ||
                     o.InternalRefNo.Contains(OrderSearchText, StringComparison.OrdinalIgnoreCase));
 
         private bool IsCustomerSelected(string? custCode) =>
@@ -56,6 +60,17 @@ namespace Impulse.Components.Export
             SelectedOrderNos.Clear();
             Orders.Clear();
             _tcs = new TaskCompletionSource<string?>();
+
+            try
+            {
+                string? hideVal = await DbHelper.getGeneralDataValueAsync("HideCustomerName");
+                HideCustomerName = string.Equals(hideVal?.Trim(), "True", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(hideVal?.Trim(), "1", StringComparison.Ordinal);
+            }
+            catch
+            {
+                HideCustomerName = false;
+            }
 
             if (!Customers.Any())
             {
@@ -81,7 +96,7 @@ namespace Impulse.Components.Export
             return Task.FromResult<IEnumerable<CustomerLookupModel>>(
                 Customers.Where(c =>
                     c.CustCode.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
-                    c.Name.Contains(searchText, StringComparison.OrdinalIgnoreCase)).ToList());
+                    (!HideCustomerName && c.Name.Contains(searchText, StringComparison.OrdinalIgnoreCase))).ToList());
         }
 
         private async Task OnCustomerPickedAsync(CustomerLookupModel? customer)

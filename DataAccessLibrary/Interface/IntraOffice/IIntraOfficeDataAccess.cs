@@ -38,6 +38,7 @@ namespace DataAccessLibrary.Interface.IntraOffice
         Task<TaskItem?> GetTaskByIdAsync(int taskId);
         Task<int> CreateTaskAsync(TaskItem task);
         Task<bool> UpdateTaskStatusAsync(int taskId, TaskItemStatus status, DateTime? completedAt = null);
+        Task<bool> DeleteTaskAsync(int taskId);
         Task<int> AddTaskCommentAsync(TaskComment comment);
         Task<List<TaskDueMonitoringDto>> GetTasksPending70PercentDueWarningAsync();
         Task<List<TaskDueMonitoringDto>> GetTasksPendingOverdueAlertAsync();

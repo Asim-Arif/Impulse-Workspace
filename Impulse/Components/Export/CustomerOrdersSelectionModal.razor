@@ -32,11 +32,17 @@
                                                MaximumSuggestions="1000"
                                                Placeholder="Search and select customer to add...">
                                 <SelectedTemplate Context="c">
-                                    @(c != null ? $"{c.CustCode} — {c.Name}" : "")
+                                    @(c != null ? (HideCustomerName ? c.CustCode : $"{c.CustCode} — {c.Name}") : "")
                                 </SelectedTemplate>
                                 <ResultTemplate Context="c">
                                     <div class="d-flex justify-content-between align-items-center">
-                                        <span><span class="fw-semibold">@c.CustCode</span> — @c.Name</span>
+                                        <span>
+                                            <span class="fw-semibold">@c.CustCode</span>
+                                            @if (!HideCustomerName && !string.IsNullOrWhiteSpace(c.Name) && c.Name != c.CustCode)
+                                            {
+                                                <text> — @c.Name</text>
+                                            }
+                                        </span>
                                         @if (IsCustomerSelected(c.CustCode))
                                         {
                                             <span class="badge bg-success-subtle text-success" style="font-size: 0.7rem;">Added</span>
@@ -65,7 +71,7 @@
                                 <span class="badge bg-white text-dark border shadow-xs d-inline-flex align-items-center gap-1 px-2 py-1" style="font-size: 0.8rem;">
                                     <i class="fas fa-building text-primary" style="font-size: 0.72rem;"></i>
                                     <span class="fw-semibold">@currentCust.CustCode</span>
-                                    @if (!string.IsNullOrWhiteSpace(currentCust.Name) && currentCust.Name != currentCust.CustCode)
+                                    @if (!HideCustomerName && !string.IsNullOrWhiteSpace(currentCust.Name) && currentCust.Name != currentCust.CustCode)
                                     {
                                         <span class="text-secondary">— @currentCust.Name</span>
                                     }
@@ -94,7 +100,7 @@
                             </span>
                         </div>
                         <div style="width: 240px;">
-                            <input type="text" class="form-control form-control-sm" placeholder="Filter Customer, Order # or Ref..." @bind="OrderSearchText" @bind:event="oninput" />
+                            <input type="text" class="form-control form-control-sm" placeholder="@(ShowOrderNo ? "Filter Customer, Order # or Ref..." : "Filter Customer or Ref...")" @bind="OrderSearchText" @bind:event="oninput" />
                         </div>
                     </div>
 
@@ -109,7 +115,10 @@
                                                @onchange="ToggleSelectAllFiltered" />
                                     </th>
                                     <th style="width: 130px;">Customer</th>
-                                    <th>Order No</th>
+                                    @if (ShowOrderNo)
+                                    {
+                                        <th>Order No</th>
+                                    }
                                     <th>Internal Ref No.</th>
                                 </tr>
                             </thead>
@@ -117,7 +126,7 @@
                                 @if (IsLoadingOrders)
                                 {
                                     <tr>
-                                        <td colspan="4" class="text-center py-4 text-muted">
+                                        <td colspan="@(ShowOrderNo ? 4 : 3)" class="text-center py-4 text-muted">
                                             <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
                                             Loading unshipped orders...
                                         </td>
@@ -126,7 +135,7 @@
                                 else if (!FilteredOrders.Any())
                                 {
                                     <tr>
-                                        <td colspan="4" class="text-center py-4 text-muted">
+                                        <td colspan="@(ShowOrderNo ? 4 : 3)" class="text-center py-4 text-muted">
                                             <i class="fas fa-info-circle me-1"></i>
                                             @(!SelectedCustomers.Any() ? "Select one or more customers to view their unshipped orders." : "No unshipped orders found for the selected customer(s).")
                                         </td>
@@ -147,7 +156,10 @@
                                             <td>
                                                 <span class="badge bg-secondary-subtle text-dark border">@current.CustCode</span>
                                             </td>
-                                            <td class="fw-semibold text-primary">@current.OrderNo</td>
+                                            @if (ShowOrderNo)
+                                            {
+                                                <td class="fw-semibold text-primary">@current.OrderNo</td>
+                                            }
                                             <td class="text-muted">@(string.IsNullOrWhiteSpace(current.InternalRefNo) ? "-" : current.InternalRefNo)</td>
                                         </tr>
                                     }

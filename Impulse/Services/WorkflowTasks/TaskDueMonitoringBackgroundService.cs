@@ -113,7 +113,7 @@ namespace Impulse.Services.WorkflowTasks
 
                     string title = $"⚠️ Task Due Soon (70% Elapsed): {task.Title}";
                     string message = $"Task '{task.Title}' has used 70% of its allotted time. Due date is {task.DueDate:dd-MMM-yyyy HH:mm}. Please expedite completion.";
-                    string actionUrl = !string.IsNullOrEmpty(task.ActionUrl) ? task.ActionUrl : "/office/tasks";
+                    string actionUrl = !string.IsNullOrEmpty(task.ActionUrl) ? task.ActionUrl : $"/office/tasks?taskId={task.Id}";
 
                     foreach (var userName in targetUsers)
                     {
@@ -212,7 +212,7 @@ namespace Impulse.Services.WorkflowTasks
 
                     string overdueTitle = $"🚨 OVERDUE Task Alert: {task.Title}";
                     string overdueMessage = $"Task '{task.Title}' was not completed by its deadline ({task.DueDate:dd-MMM-yyyy HH:mm}) and is now OVERDUE by {formattedOverdue}.";
-                    string actionUrl = !string.IsNullOrEmpty(task.ActionUrl) ? task.ActionUrl : "/office/tasks";
+                    string actionUrl = !string.IsNullOrEmpty(task.ActionUrl) ? task.ActionUrl : $"/office/tasks?taskId={task.Id}";
 
                     // 1. Send high-priority Overdue Notification to supervisors
                     foreach (var supervisor in supervisors)

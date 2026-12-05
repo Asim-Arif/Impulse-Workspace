@@ -38,6 +38,10 @@ namespace DataAccessLibrary.Models.IntraOffice
         public List<string> TargetRoles { get; set; } = new List<string>();
         public string? ActionUrl { get; set; }
 
+        // Optional Customer & Order links (comma-separated CustCodes; "OrderNo|InternalRefNo" entries separated by ";;")
+        public string? LinkedCustCodes { get; set; }
+        public string? LinkedOrders { get; set; }
+
         public IntraUserProfile? Assignee => !string.IsNullOrEmpty(AssignedTo) ? new IntraUserProfile { UserName = AssignedTo, FullUserName = AssigneeName, Designation = AssigneeDesignation } : null;
         public IntraUserProfile? Assigner => !string.IsNullOrEmpty(AssignedBy) ? new IntraUserProfile { UserName = AssignedBy, FullUserName = AssignerName } : null;
 

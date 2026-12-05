@@ -11548,3 +11548,57 @@ BEGIN
     END
 END
 GO
+
+-- ============================================================================
+-- Seed GeneralData Setting: HideCustomerName ('False' default; 'True' for Metro)
+-- ============================================================================
+IF OBJECT_ID('dbo.GeneralData', 'U') IS NOT NULL
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM dbo.GeneralData WHERE DataName = 'HideCustomerName')
+    BEGIN
+        INSERT INTO dbo.GeneralData (DataName, DataValue)
+        VALUES ('HideCustomerName', 'False');
+    END
+END
+GO
+
+-- ============================================================================
+-- IntraOffice Task Board: LinkedCustCodes, LinkedOrders & OfficeCreateTask Right
+-- ============================================================================
+IF OBJECT_ID('dbo.TaskItems', 'U') IS NOT NULL
+BEGIN
+    IF COL_LENGTH('dbo.TaskItems', 'LinkedCustCodes') IS NULL
+    BEGIN
+        ALTER TABLE dbo.TaskItems ADD LinkedCustCodes NVARCHAR(MAX) NULL;
+    END
+
+    IF COL_LENGTH('dbo.TaskItems', 'LinkedOrders') IS NULL
+    BEGIN
+        ALTER TABLE dbo.TaskItems ADD LinkedOrders NVARCHAR(MAX) NULL;
+    END
+END
+GO
+
+IF OBJECT_ID('dbo.MenuOptions', 'U') IS NOT NULL
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM dbo.MenuOptions WHERE OptionID = 'OfficeCreateTask')
+    BEGIN
+        INSERT INTO dbo.MenuOptions (OptionID, OptionName, ModuleName, FormName)
+        VALUES ('OfficeCreateTask', 'Create New Task (Task Board)', 'IntraOffice', NULL);
+    END
+END
+GO
+
+
+-- ============================================================================
+-- Seed GeneralData Setting: RestrictByUserCustomers ('False' default; 'True' for Metro)
+-- ============================================================================
+IF OBJECT_ID('dbo.GeneralData', 'U') IS NOT NULL
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM dbo.GeneralData WHERE DataName = 'RestrictByUserCustomers')
+    BEGIN
+        INSERT INTO dbo.GeneralData (DataName, DataValue)
+        VALUES ('RestrictByUserCustomers', 'False');
+    END
+END
+GO

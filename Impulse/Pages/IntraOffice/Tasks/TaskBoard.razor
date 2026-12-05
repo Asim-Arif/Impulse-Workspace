@@ -3,6 +3,9 @@
 @implements IDisposable
 @attribute [Authorize]
 @using DataAccessLibrary.Models.IntraOffice
+@using DataAccessLibrary.Models.ViewModels.Export
+@using Impulse.Services
+@using Impulse.Services.Export
 @using Impulse.Services.IntraOffice
 @inject AuthenticationStateProvider AuthStateProvider
 @inject IIntraOfficeService IntraOfficeService
@@ -13,6 +16,10 @@
 @inject IAiService AiService
 @inject IAppNotificationService NotificationService
 @inject Impulse.Services.Setup.IUserPermissionService PermissionService
+@inject ICustomerOrderService CustomerOrderService
+@inject IDBHelperService DbHelper
+@inject NavigationManager NavigationManager
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 
 <div class="topbar">
     <div class="d-flex align-items-center gap-2">
@@ -31,9 +38,12 @@
         }
     </div>
     <div class="topbar-actions">
-        <button class="btn btn-primary btn-sm" @onclick="OpenCreateModal">
-            <i class="bi bi-plus-lg"></i> New Task
-        </button>
+        @if (canCreateTask)
+        {
+            <button class="btn btn-primary btn-sm" @onclick="OpenCreateModal">
+                <i class="bi bi-plus-lg"></i> New Task
+            </button>
+        }
     </div>
 </div>
 
@@ -45,7 +55,7 @@
             <div class="col-12 col-md-4">
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" class="form-control border-start-0" placeholder="Search topic, description, assigned by, or assigned to..." 
+                    <input type="text" class="form-control border-start-0" placeholder="Search topic, description, customer, order ref, or user..." 
                            @bind="searchQuery" @bind:event="oninput" />
                     @if (!string.IsNullOrEmpty(searchQuery))
                     {
@@ -126,7 +136,7 @@
                 <div class="task-column-body">
                     @foreach (var task in tasksInColumn)
                     {
-                        <div class="task-card" @onclick="() => SelectTask(task)">
+                        <div id="task-card-@task.Id" class="task-card @(highlightedTaskId == task.Id ? "task-card-highlighted" : "")" @onclick="() => SelectTask(task)">
                             <div class="d-flex align-center justify-content-between gap-8 mb-8">
                                 <span class="priority-badge @GetPriorityBadge(task.Priority)">@task.Priority</span>
                                 @if (!task.IsRead && IsTaskAssignedToUser(task, currentUser?.Id) && task.Status != TaskItemStatus.Completed && task.Status != TaskItemStatus.Cancelled)
@@ -137,6 +147,27 @@
                                 }
                             </div>
                             <div class="task-card-title">@task.Title</div>
+                            @{
+                                var cardCusts = ParseLinkedCustCodes(task.LinkedCustCodes);
+                                var cardOrders = ParseLinkedOrders(task.LinkedOrders);
+                            }
+                            @if (cardCusts.Any() || cardOrders.Any())
+                            {
+                                <div class="d-flex flex-wrap gap-1 mb-2">
+                                    @foreach (var cc in cardCusts)
+                                    {
+                                        <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 d-inline-flex align-items-center gap-1" style="font-size: 0.68rem; font-weight: 600;" title="Linked Customer: @cc">
+                                            <i class="bi bi-building"></i> @cc
+                                        </span>
+                                    }
+                                    @foreach (var ord in cardOrders)
+                                    {
+                                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 d-inline-flex align-items-center gap-1" style="font-size: 0.68rem; font-weight: 600;" title="Linked Order: @ord.DisplayRef">
+                                            <i class="bi bi-file-earmark-text"></i> @ord.DisplayRef
+                                        </span>
+                                    }
+                                </div>
+                            }
                             <div class="task-timing-badge @GetTimingBadgeClass(task.Status)">
                                 @if (task.Status == TaskItemStatus.Pending)
                                 {
@@ -287,7 +318,7 @@
 
                 <!-- User Dropdown Picker -->
                 <div class="dropdown position-relative">
-                    <button class="btn btn-outline-secondary w-100 text-start d-flex justify-content-between align-items-center bg-white" type="button" @onclick="() => showUserDropdown = !showUserDropdown" style="border-color: #cbd5e1; padding: 7px 12px; font-size: 0.9rem;">
+                    <button class="btn btn-outline-secondary w-100 text-start d-flex justify-content-between align-items-center bg-white" type="button" @onclick="ToggleUserDropdown" style="border-color: #cbd5e1; padding: 7px 12px; font-size: 0.9rem;">
                         <span class="text-truncate">
                             @if (!selectedAssigneeIds.Any())
                             {
@@ -348,6 +379,177 @@
                                         }
                                     </div>
                                 }
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Optional Linked Customer(s) Picker -->
+            <div class="form-group">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label class="form-label mb-0">Customer(s) <span class="text-muted fw-normal" style="font-size: 0.78rem;">(Optional)</span></label>
+                    @if (selectedCustomers.Count > 1)
+                    {
+                        <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25" style="font-size: 0.72rem;">
+                            @selectedCustomers.Count customers selected
+                        </span>
+                    }
+                </div>
+
+                @if (selectedCustomers.Any())
+                {
+                    <div class="d-flex flex-wrap gap-1 mb-2 p-2 bg-light rounded border">
+                        @foreach (var c in selectedCustomers)
+                        {
+                            <span class="badge bg-info text-dark d-inline-flex align-items-center gap-1 py-1 px-2" style="font-size: 0.8rem; font-weight: 500;">
+                                <i class="bi bi-building"></i>
+                                <span>@FormatCustomerLabel(c)</span>
+                                <button type="button" class="btn-close ms-1" style="font-size: 0.52rem;" @onclick="() => ToggleCustomerSelectionAsync(c)"></button>
+                            </span>
+                        }
+                        @if (selectedCustomers.Count > 1)
+                        {
+                            <button type="button" class="btn btn-link btn-sm text-danger text-decoration-none p-0 ms-auto" style="font-size: 0.75rem;" @onclick="ClearSelectedCustomers">
+                                Clear all
+                            </button>
+                        }
+                    </div>
+                }
+
+                <div class="dropdown position-relative">
+                    <button class="btn btn-outline-secondary w-100 text-start d-flex justify-content-between align-items-center bg-white" type="button" @onclick="ToggleCustomerDropdown" style="border-color: #cbd5e1; padding: 7px 12px; font-size: 0.9rem;">
+                        <span class="text-truncate">
+                            @if (!selectedCustomers.Any())
+                            {
+                                <span class="text-muted">Select customer(s)...</span>
+                            }
+                            else
+                            {
+                                <span>@string.Join(", ", selectedCustomers.Select(FormatCustomerLabel))</span>
+                            }
+                        </span>
+                        <i class="bi bi-chevron-down text-muted small"></i>
+                    </button>
+                    @if (showCustomerDropdown)
+                    {
+                        <div class="dropdown-menu show w-100 shadow-lg p-2" style="max-height: 230px; overflow-y: auto; z-index: 1050; border: 1px solid #cbd5e1; position: absolute; top: 100%; left: 0;">
+                            <div class="px-1 pb-2 border-bottom mb-2">
+                                <input type="text" class="form-control form-control-sm" placeholder="@(hideCustomerName ? "Search by customer code..." : "Search by code or name...")" @bind="customerSearchFilter" @bind:event="oninput" @onclick:stopPropagation />
+                            </div>
+                            @{
+                                var filteredCustomers = GetFilteredCustomers();
+                            }
+                            @if (filteredCustomers.Any())
+                            {
+                                @foreach (var c in filteredCustomers)
+                                {
+                                    var isSelected = IsCustomerSelected(c.CustCode);
+                                    <div class="dropdown-item d-flex align-items-center gap-2 py-1 px-2 rounded @(isSelected ? "bg-info bg-opacity-10 fw-semibold text-dark" : "")"
+                                         style="cursor: pointer;"
+                                         @onclick="() => ToggleCustomerSelectionAsync(c)" @onclick:stopPropagation>
+                                        <input type="checkbox" class="form-check-input mt-0" checked="@isSelected" @onclick:stopPropagation @onchange="() => ToggleCustomerSelectionAsync(c)" style="cursor: pointer;" />
+                                        <span class="fw-semibold text-dark">@c.CustCode</span>
+                                        @if (!hideCustomerName && !string.IsNullOrWhiteSpace(c.Name))
+                                        {
+                                            <span class="text-secondary small text-truncate">— @c.Name</span>
+                                        }
+                                    </div>
+                                }
+                            }
+                            else
+                            {
+                                <div class="text-center text-muted small py-2">No matching customers</div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Optional Linked Customer Order(s) Picker -->
+            <div class="form-group">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label class="form-label mb-0">Customer Order(s) <span class="text-muted fw-normal" style="font-size: 0.78rem;">(Optional)</span></label>
+                    @if (isLoadingOrders)
+                    {
+                        <span class="text-muted small"><span class="spinner-border spinner-border-sm me-1"></span>Loading orders...</span>
+                    }
+                    else if (selectedOrders.Count > 1)
+                    {
+                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25" style="font-size: 0.72rem;">
+                            @selectedOrders.Count orders selected
+                        </span>
+                    }
+                </div>
+
+                @if (selectedOrders.Any())
+                {
+                    <div class="d-flex flex-wrap gap-1 mb-2 p-2 bg-light rounded border">
+                        @foreach (var ord in selectedOrders)
+                        {
+                            <span class="badge bg-primary d-inline-flex align-items-center gap-1 py-1 px-2" style="font-size: 0.8rem; font-weight: 500;" title="Customer: @ord.CustCode">
+                                <i class="bi bi-file-earmark-text"></i>
+                                <span>@ord.DisplayRef</span>
+                                <span style="opacity: 0.85; font-size: 0.72rem;">(@ord.CustCode)</span>
+                                <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.52rem;" @onclick="() => ToggleOrderSelection(ord)"></button>
+                            </span>
+                        }
+                        @if (selectedOrders.Count > 1)
+                        {
+                            <button type="button" class="btn btn-link btn-sm text-danger text-decoration-none p-0 ms-auto" style="font-size: 0.75rem;" @onclick="ClearSelectedOrders">
+                                Clear all
+                            </button>
+                        }
+                    </div>
+                }
+
+                <div class="dropdown position-relative">
+                    <button class="btn btn-outline-secondary w-100 text-start d-flex justify-content-between align-items-center bg-white" type="button"
+                            disabled="@(!selectedCustomers.Any() || isLoadingOrders)"
+                            @onclick="ToggleOrderDropdown"
+                            style="border-color: #cbd5e1; padding: 7px 12px; font-size: 0.9rem;">
+                        <span class="text-truncate">
+                            @if (!selectedCustomers.Any())
+                            {
+                                <span class="text-muted">Select customer(s) first to link orders...</span>
+                            }
+                            else if (!selectedOrders.Any())
+                            {
+                                <span class="text-muted">Select order(s)... (@availableOrders.Count available)</span>
+                            }
+                            else
+                            {
+                                <span>@string.Join(", ", selectedOrders.Select(o => o.DisplayRef))</span>
+                            }
+                        </span>
+                        <i class="bi bi-chevron-down text-muted small"></i>
+                    </button>
+                    @if (showOrderDropdown && selectedCustomers.Any())
+                    {
+                        <div class="dropdown-menu show w-100 shadow-lg p-2" style="max-height: 230px; overflow-y: auto; z-index: 1050; border: 1px solid #cbd5e1; position: absolute; top: 100%; left: 0;">
+                            <div class="px-1 pb-2 border-bottom mb-2">
+                                <input type="text" class="form-control form-control-sm" placeholder="Search by internal order no or customer code..." @bind="orderSearchFilter" @bind:event="oninput" @onclick:stopPropagation />
+                            </div>
+                            @{
+                                var filteredOrders = GetFilteredOrders();
+                            }
+                            @if (filteredOrders.Any())
+                            {
+                                @foreach (var ord in filteredOrders)
+                                {
+                                    var isSelected = IsOrderSelected(ord.OrderNo);
+                                    <div class="dropdown-item d-flex align-items-center gap-2 py-1 px-2 rounded @(isSelected ? "bg-primary bg-opacity-10 fw-semibold text-primary" : "")"
+                                         style="cursor: pointer;"
+                                         @onclick="() => ToggleOrderSelection(ord)" @onclick:stopPropagation>
+                                        <input type="checkbox" class="form-check-input mt-0" checked="@isSelected" @onclick:stopPropagation @onchange="() => ToggleOrderSelection(ord)" style="cursor: pointer;" />
+                                        <span class="fw-semibold text-dark">@ord.DisplayRef</span>
+                                        <span class="badge bg-light text-muted border ms-auto small" style="font-size: 0.7rem;">@ord.CustCode</span>
+                                    </div>
+                                }
+                            }
+                            else
+                            {
+                                <div class="text-center text-muted small py-2">No unshipped orders found for selected customer(s)</div>
                             }
                         </div>
                     }
@@ -440,7 +642,7 @@
             <div class="modal-header">
                 <h3 class="modal-title">@selectedTask.Title</h3>
                 <div>
-                    @if (isAdmin)
+                    @if (canDeleteTask)
                     {
                         <button class="btn btn-outline-danger btn-sm" @onclick="DeleteSelectedTask" style="margin-right: 8px;"><i class="bi bi-trash"></i> Delete</button>
                     }
@@ -465,12 +667,50 @@
                 <div><strong>Due:</strong> @(selectedTask.DueDate?.ToString("MMM dd, yyyy") ?? "No due date")</div>
             </div>
 
+            @{
+                var detailCusts = ParseLinkedCustCodes(selectedTask.LinkedCustCodes);
+                var detailOrders = ParseLinkedOrders(selectedTask.LinkedOrders);
+            }
+            @if (detailCusts.Any() || detailOrders.Any())
+            {
+                <div class="mb-3 p-2 px-3 rounded-3 bg-info bg-opacity-10 border border-info border-opacity-25">
+                    <div class="fw-semibold text-dark mb-2" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.4px;">
+                        <i class="bi bi-link-45deg text-info me-1"></i> Linked Customers & Orders
+                    </div>
+                    @if (detailCusts.Any())
+                    {
+                        <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                            <span class="text-muted small me-1">Customer(s):</span>
+                            @foreach (var cc in detailCusts)
+                            {
+                                <span class="badge bg-white text-dark border d-inline-flex align-items-center gap-1 py-1 px-2" style="font-size: 0.78rem;">
+                                    <i class="bi bi-building text-info"></i> @cc
+                                </span>
+                            }
+                        </div>
+                    }
+                    @if (detailOrders.Any())
+                    {
+                        <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                            <span class="text-muted small me-1">Order(s):</span>
+                            @foreach (var ord in detailOrders)
+                            {
+                                <span class="badge bg-primary text-white d-inline-flex align-items-center gap-1 py-1 px-2 shadow-sm" style="font-size: 0.78rem;" title="Linked Order: @ord.DisplayRef">
+                                    <i class="bi bi-file-earmark-text"></i>
+                                    <span>@ord.DisplayRef</span>
+                                </span>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+
             @if (!string.IsNullOrEmpty(selectedTask.ActionUrl))
             {
                 <div class="mb-3 p-2 rounded-3 bg-primary bg-opacity-10 border border-primary border-opacity-25 d-flex align-items-center justify-content-between">
                     <div class="d-flex align-items-center gap-2 text-primary" style="font-size: 0.85rem;">
                         <i class="bi bi-link-45deg fs-5"></i>
-                        <span><strong>Linked Entity:</strong> @(selectedTask.SourceEntityType ?? "Record") @(selectedTask.SourceEntityRefId)</span>
+                        <span><strong>Linked Entity:</strong> @(selectedTask.SourceEntityType ?? "Record") @((!showOrderNoInProductionOrderList && string.Equals(selectedTask.SourceEntityType, "CustomerOrder", StringComparison.OrdinalIgnoreCase)) ? "" : selectedTask.SourceEntityRefId)</span>
                     </div>
                     <a href="@selectedTask.ActionUrl" class="btn btn-primary btn-sm px-3 shadow-sm">
                         <i class="bi bi-box-arrow-up-right me-1"></i> Open Record
@@ -616,7 +856,41 @@
     private List<IntraUserProfile>? allUsers;
     private TaskItem? selectedTask;
     private bool isAdmin;
+    private bool isDirector;
+    private bool canDeleteTask => isAdmin || isDirector;
+    private bool canCreateTask;
+    private bool hideCustomerName;
+    private bool showOrderNoInProductionOrderList;
     private bool showCreateModal;
+    private int? highlightedTaskId;
+    private int? pendingScrollTaskId;
+    private int _highlightVersion;
+
+    private List<CustomerLookupModel> allCustomers = new();
+    private List<CustomerLookupModel> selectedCustomers = new();
+    private bool showCustomerDropdown = false;
+    private string customerSearchFilter = "";
+
+    private List<SelectableTaskOrder> availableOrders = new();
+    private List<SelectableTaskOrder> selectedOrders = new();
+    private bool showOrderDropdown = false;
+    private string orderSearchFilter = "";
+    private bool isLoadingOrders = false;
+
+    private sealed class SelectableTaskOrder
+    {
+        public string CustCode { get; set; } = string.Empty;
+        public string OrderNo { get; set; } = string.Empty;
+        public string InternalRefNo { get; set; } = string.Empty;
+        public string DisplayRef => !string.IsNullOrWhiteSpace(InternalRefNo) ? InternalRefNo : OrderNo;
+    }
+
+    private sealed class ParsedLinkedOrder
+    {
+        public string OrderNo { get; set; } = string.Empty;
+        public string InternalRefNo { get; set; } = string.Empty;
+        public string DisplayRef => !string.IsNullOrWhiteSpace(InternalRefNo) ? InternalRefNo : OrderNo;
+    }
     private string newTitle = "";
     private string newDesc = "";
     private int newPriority = 1;
@@ -674,7 +948,9 @@
                     (t.Description != null && t.Description.Contains(s, StringComparison.OrdinalIgnoreCase)) ||
                     (t.Assigner != null && t.Assigner.FullName != null && t.Assigner.FullName.Contains(s, StringComparison.OrdinalIgnoreCase)) ||
                     (t.Assignee != null && t.Assignee.FullName != null && t.Assignee.FullName.Contains(s, StringComparison.OrdinalIgnoreCase)) ||
-                    (t.AssignedToNames != null && t.AssignedToNames.Contains(s, StringComparison.OrdinalIgnoreCase))
+                    (t.AssignedToNames != null && t.AssignedToNames.Contains(s, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(t.LinkedCustCodes) && t.LinkedCustCodes.Contains(s, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(t.LinkedOrders) && t.LinkedOrders.Contains(s, StringComparison.OrdinalIgnoreCase))
                 );
             }
 
@@ -719,6 +995,24 @@
             || string.Equals(user.Identity?.Name, "administrator", StringComparison.OrdinalIgnoreCase)
             || (user.Identity?.Name?.StartsWith("Admin", StringComparison.OrdinalIgnoreCase) == true);
 
+        isDirector = user.Claims.Any(c =>
+            c.Type == System.Security.Claims.ClaimTypes.Role &&
+            string.Equals(c.Value?.Trim(), "Director", StringComparison.OrdinalIgnoreCase));
+
+        canCreateTask = isAdmin || PermissionService.HasOptionAccess("OfficeCreateTask");
+        showOrderNoInProductionOrderList = bool.TryParse(Configuration["AppSettings:ShowOrderNoInProductionOrderList"], out var showOrd) && showOrd;
+
+        try
+        {
+            var hideVal = await DbHelper.getGeneralDataValueAsync("HideCustomerName");
+            hideCustomerName = string.Equals(hideVal?.Trim(), "True", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(hideVal?.Trim(), "1", StringComparison.Ordinal);
+        }
+        catch
+        {
+            hideCustomerName = false;
+        }
+
         var userId = user.Identity?.Name
             ?? user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
             ?? user.FindFirst("sub")?.Value;
@@ -733,7 +1027,9 @@
         allUsers = rawUsers.Where(u => u.IsActive).OrderBy(u => u.UserName).ToList();
 
         await LoadTasks();
+        await ApplyHighlightFromUrlAsync();
 
+        NavigationManager.LocationChanged += OnLocationChanged;
         NotificationService.OnNotificationReceived += HandleTaskNotification;
 
         _countdownTimer = new Timer(async _ =>
@@ -841,10 +1137,14 @@
 
     private async Task DeleteSelectedTask()
     {
-        if (selectedTask != null && isAdmin)
+        if (selectedTask != null && canDeleteTask)
         {
-            await TaskService.DeleteTaskAsync(selectedTask.Id);
-            allTasks?.Remove(selectedTask);
+            var confirmed = await JS.InvokeAsync<bool>("confirm", $"Are you sure you want to delete task \"{selectedTask.Title}\"?");
+            if (!confirmed) return;
+
+            var deletedId = selectedTask.Id;
+            await TaskService.DeleteTaskAsync(deletedId);
+            allTasks?.RemoveAll(t => t.Id == deletedId);
             selectedTask = null;
             toastMessage = "Task deleted successfully!";
             StateHasChanged();
@@ -857,13 +1157,21 @@
         }
     }
 
-    private void OpenCreateModal()
+    private async Task OpenCreateModal()
     {
+        if (!canCreateTask) return;
         showCreateModal = true;
         selectedAssigneeIds.Clear();
         newAssigneeId = "";
         userSearchFilter = "";
         showUserDropdown = false;
+        selectedCustomers.Clear();
+        customerSearchFilter = "";
+        showCustomerDropdown = false;
+        availableOrders.Clear();
+        selectedOrders.Clear();
+        orderSearchFilter = "";
+        showOrderDropdown = false;
         isTitleAutoGenerated = false;
         sendWhatsApp = true;
         sendEmail = true;
@@ -872,6 +1180,190 @@
         newPriority = 1;
         newDueDate = null;
         pendingAttachments.Clear();
+
+        if (!allCustomers.Any())
+        {
+            try
+            {
+                allCustomers = (await CustomerOrderService.GetCustomersAsync())
+                    .Where(c => !string.IsNullOrWhiteSpace(c.CustCode) && c.CustCode != "0")
+                    .OrderBy(c => c.CustCode)
+                    .ToList();
+            }
+            catch
+            {
+                allCustomers = new();
+            }
+        }
+    }
+
+    private void ToggleUserDropdown()
+    {
+        showUserDropdown = !showUserDropdown;
+        if (showUserDropdown)
+        {
+            showCustomerDropdown = false;
+            showOrderDropdown = false;
+        }
+    }
+
+    private void ToggleCustomerDropdown()
+    {
+        showCustomerDropdown = !showCustomerDropdown;
+        if (showCustomerDropdown)
+        {
+            showUserDropdown = false;
+            showOrderDropdown = false;
+        }
+    }
+
+    private void ToggleOrderDropdown()
+    {
+        showOrderDropdown = !showOrderDropdown;
+        if (showOrderDropdown)
+        {
+            showUserDropdown = false;
+            showCustomerDropdown = false;
+        }
+    }
+
+    private string FormatCustomerLabel(CustomerLookupModel c) =>
+        hideCustomerName || string.IsNullOrWhiteSpace(c.Name)
+            ? c.CustCode
+            : $"{c.CustCode} — {c.Name}";
+
+    private bool IsCustomerSelected(string custCode) =>
+        selectedCustomers.Any(c => string.Equals(c.CustCode, custCode, StringComparison.OrdinalIgnoreCase));
+
+    private List<CustomerLookupModel> GetFilteredCustomers()
+    {
+        if (string.IsNullOrWhiteSpace(customerSearchFilter)) return allCustomers;
+        var s = customerSearchFilter.Trim();
+        return allCustomers.Where(c =>
+            c.CustCode.Contains(s, StringComparison.OrdinalIgnoreCase) ||
+            (!hideCustomerName && !string.IsNullOrWhiteSpace(c.Name) && c.Name.Contains(s, StringComparison.OrdinalIgnoreCase))
+        ).ToList();
+    }
+
+    private async Task ToggleCustomerSelectionAsync(CustomerLookupModel customer)
+    {
+        var existing = selectedCustomers.FirstOrDefault(c => string.Equals(c.CustCode, customer.CustCode, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            selectedCustomers.Remove(existing);
+            availableOrders.RemoveAll(o => string.Equals(o.CustCode, customer.CustCode, StringComparison.OrdinalIgnoreCase));
+            selectedOrders.RemoveAll(o => string.Equals(o.CustCode, customer.CustCode, StringComparison.OrdinalIgnoreCase));
+            if (!selectedCustomers.Any()) showOrderDropdown = false;
+            return;
+        }
+
+        selectedCustomers.Add(customer);
+        isLoadingOrders = true;
+        StateHasChanged();
+        try
+        {
+            var countries = await CustomerOrderService.GetCountriesForCustomerAsync(customer.CustCode);
+            if (!countries.Any()) countries.Add(string.Empty);
+
+            var existingOrderNos = new HashSet<string>(availableOrders.Select(o => o.OrderNo), StringComparer.OrdinalIgnoreCase);
+            foreach (var country in countries)
+            {
+                var orders = await CustomerOrderService.GetUnshippedOrdersForCustomerAsync(customer.CustCode, country);
+                foreach (var ord in orders)
+                {
+                    if (!string.IsNullOrWhiteSpace(ord.OrderNo) && existingOrderNos.Add(ord.OrderNo))
+                    {
+                        availableOrders.Add(new SelectableTaskOrder
+                        {
+                            CustCode = customer.CustCode,
+                            OrderNo = ord.OrderNo.Trim(),
+                            InternalRefNo = ord.InternalRefNo?.Trim() ?? string.Empty
+                        });
+                    }
+                }
+            }
+            availableOrders = availableOrders
+                .OrderBy(o => o.CustCode, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(o => o.DisplayRef, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        catch { }
+        finally
+        {
+            isLoadingOrders = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ClearSelectedCustomers()
+    {
+        selectedCustomers.Clear();
+        availableOrders.Clear();
+        selectedOrders.Clear();
+        showOrderDropdown = false;
+    }
+
+    private bool IsOrderSelected(string orderNo) =>
+        selectedOrders.Any(o => string.Equals(o.OrderNo, orderNo, StringComparison.OrdinalIgnoreCase));
+
+    private List<SelectableTaskOrder> GetFilteredOrders()
+    {
+        if (string.IsNullOrWhiteSpace(orderSearchFilter)) return availableOrders;
+        var s = orderSearchFilter.Trim();
+        return availableOrders.Where(o =>
+            o.DisplayRef.Contains(s, StringComparison.OrdinalIgnoreCase) ||
+            o.CustCode.Contains(s, StringComparison.OrdinalIgnoreCase)
+        ).ToList();
+    }
+
+    private void ToggleOrderSelection(SelectableTaskOrder order)
+    {
+        var existing = selectedOrders.FirstOrDefault(o => string.Equals(o.OrderNo, order.OrderNo, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            selectedOrders.Remove(existing);
+        }
+        else
+        {
+            selectedOrders.Add(order);
+        }
+    }
+
+    private void ClearSelectedOrders()
+    {
+        selectedOrders.Clear();
+    }
+
+    private static List<string> ParseLinkedCustCodes(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return new List<string>();
+        return raw.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => x.Trim())
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static List<ParsedLinkedOrder> ParseLinkedOrders(string? raw)
+    {
+        var result = new List<ParsedLinkedOrder>();
+        if (string.IsNullOrWhiteSpace(raw)) return result;
+
+        foreach (var entry in raw.Split(new[] { ";;" }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = entry.Split('|');
+            var orderNo = parts.Length > 0 ? parts[0].Trim() : string.Empty;
+            var internalRef = parts.Length > 1 ? parts[1].Trim() : string.Empty;
+            if (!string.IsNullOrWhiteSpace(orderNo) || !string.IsNullOrWhiteSpace(internalRef))
+            {
+                result.Add(new ParsedLinkedOrder
+                {
+                    OrderNo = orderNo,
+                    InternalRefNo = internalRef
+                });
+            }
+        }
+        return result;
     }
 
     private void ToggleUserSelection(string userId)
@@ -940,11 +1432,17 @@
 
     private async Task CreateTask()
     {
-        if (string.IsNullOrWhiteSpace(newTitle) || currentUser == null || isSavingTask) return;
+        if (!canCreateTask || string.IsNullOrWhiteSpace(newTitle) || currentUser == null || isSavingTask) return;
         isSavingTask = true;
         try
         {
             var firstAssignee = selectedAssigneeIds.FirstOrDefault() ?? (string.IsNullOrEmpty(newAssigneeId) ? null : newAssigneeId);
+            var linkedCustCodes = selectedCustomers.Any()
+                ? string.Join(",", selectedCustomers.Select(c => c.CustCode.Trim()).Distinct(StringComparer.OrdinalIgnoreCase))
+                : null;
+            var linkedOrders = selectedOrders.Any()
+                ? string.Join(";;", selectedOrders.Select(o => $"{o.OrderNo}|{o.InternalRefNo}"))
+                : null;
 
             var task = new TaskItem
             {
@@ -956,6 +1454,8 @@
                 AssignedBy = currentUser.Id,
                 Priority = (TaskPriority)newPriority,
                 DueDate = newDueDate,
+                LinkedCustCodes = linkedCustCodes,
+                LinkedOrders = linkedOrders,
                 Attachments = pendingAttachments.ToList(),
                 Assignees = selectedAssigneeIds.Select(id => new TaskAssignee
                 {
@@ -971,6 +1471,9 @@
             var createdTask = await TaskService.CreateTaskAsync(task, sendWhatsApp, null, sendEmail, selectedAssigneeIds);
             newTitle = ""; newDesc = ""; newAssigneeId = ""; newPriority = 1; newDueDate = null;
             selectedAssigneeIds.Clear();
+            selectedCustomers.Clear();
+            availableOrders.Clear();
+            selectedOrders.Clear();
             pendingAttachments.Clear();
             sendWhatsApp = true;
             sendEmail = true;
@@ -1294,11 +1797,143 @@
         return $"{Math.Max(1, ts.Minutes)}m";
     }
 
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await ApplyHighlightFromUrlAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task ApplyHighlightFromUrlAsync()
+    {
+        try
+        {
+            var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+            if (string.IsNullOrWhiteSpace(uri.Query)) return;
+
+            var queryParams = uri.Query.TrimStart('?')
+                .Split('&', StringSplitOptions.RemoveEmptyEntries)
+                .Select(p => p.Split('=', 2))
+                .Where(p => p.Length == 2)
+                .ToDictionary(p => Uri.UnescapeDataString(p[0]), p => Uri.UnescapeDataString(p[1]), StringComparer.OrdinalIgnoreCase);
+
+            int? targetId = null;
+            if (queryParams.TryGetValue("taskId", out var idStr) && int.TryParse(idStr, out var parsedId) && parsedId > 0)
+            {
+                targetId = parsedId;
+            }
+
+            queryParams.TryGetValue("taskTitle", out var targetTitle);
+
+            if (!targetId.HasValue && string.IsNullOrWhiteSpace(targetTitle)) return;
+
+            TaskItem? match = FindTaskMatch(targetId, targetTitle);
+            if (match == null)
+            {
+                await LoadTasks();
+                match = FindTaskMatch(targetId, targetTitle);
+            }
+
+            if (match == null) return;
+
+            if (!FilteredTasks.Any(t => t.Id == match.Id))
+            {
+                ClearFilters();
+            }
+
+            highlightedTaskId = match.Id;
+            pendingScrollTaskId = match.Id;
+            var myVersion = ++_highlightVersion;
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(6000, _cts.Token);
+                    if (_highlightVersion == myVersion)
+                    {
+                        highlightedTaskId = null;
+                        await InvokeAsync(StateHasChanged);
+                    }
+                }
+                catch (OperationCanceledException) { }
+            });
+        }
+        catch { }
+    }
+
+    private TaskItem? FindTaskMatch(int? targetId, string? targetTitle)
+    {
+        if (allTasks == null || !allTasks.Any()) return null;
+
+        if (targetId.HasValue)
+        {
+            var byId = allTasks.FirstOrDefault(t => t.Id == targetId.Value);
+            if (byId != null) return byId;
+        }
+
+        if (!string.IsNullOrWhiteSpace(targetTitle))
+        {
+            var clean = targetTitle.Trim();
+            var exact = allTasks
+                .Where(t => !string.IsNullOrWhiteSpace(t.Title) && string.Equals(t.Title.Trim(), clean, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(t => t.CreatedAt)
+                .FirstOrDefault();
+            if (exact != null) return exact;
+
+            return allTasks
+                .Where(t => !string.IsNullOrWhiteSpace(t.Title) && t.Title.Contains(clean, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(t => t.CreatedAt)
+                .FirstOrDefault();
+        }
+
+        return null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (pendingScrollTaskId.HasValue)
+        {
+            var scrollId = pendingScrollTaskId.Value;
+            pendingScrollTaskId = null;
+            try
+            {
+                await JS.InvokeVoidAsync("eval", $"document.getElementById('task-card-{scrollId}')?.scrollIntoView({{ behavior: 'smooth', block: 'center', inline: 'nearest' }});");
+            }
+            catch { }
+        }
+    }
+
     public void Dispose()
     {
+        NavigationManager.LocationChanged -= OnLocationChanged;
         NotificationService.OnNotificationReceived -= HandleTaskNotification;
         _countdownTimer?.Dispose();
         _cts.Cancel();
         _cts.Dispose();
     }
 }
+
+<style>
+    .task-card-highlighted {
+        border: 2px solid #4f46e5 !important;
+        background: #eef2ff !important;
+        box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.28), 0 8px 20px rgba(79, 70, 229, 0.22) !important;
+        animation: taskCardHighlightPulse 1.2s ease-in-out 3;
+        position: relative;
+        z-index: 5;
+    }
+
+    @@keyframes taskCardHighlightPulse {
+        0%, 100% {
+            box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.28), 0 8px 20px rgba(79, 70, 229, 0.22);
+            transform: scale(1);
+        }
+        50% {
+            box-shadow: 0 0 0 8px rgba(79, 70, 229, 0.42), 0 12px 28px rgba(79, 70, 229, 0.30);
+            transform: scale(1.015);
+        }
+    }
+</style>

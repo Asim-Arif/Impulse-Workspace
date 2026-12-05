@@ -389,8 +389,54 @@
         notificationOpen = false;
         if (!string.IsNullOrEmpty(notif.ActionUrl))
         {
-            Navigation.NavigateTo(notif.ActionUrl);
+            Navigation.NavigateTo(BuildNotificationTargetUrl(notif));
         }
+    }
+
+    private static string BuildNotificationTargetUrl(AppNotification notif)
+    {
+        var url = notif.ActionUrl?.Trim() ?? "";
+        if (notif.Category != NotificationCategory.Task || string.IsNullOrEmpty(url))
+        {
+            return url;
+        }
+
+        var pathOnly = url.Split('?')[0].TrimEnd('/');
+        if (!string.Equals(pathOnly, "/office/tasks", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(pathOnly, "/tasks", StringComparison.OrdinalIgnoreCase))
+        {
+            return url;
+        }
+
+        var sep = url.Contains('?') ? "&" : "?";
+        if (url.IndexOf("taskId=", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return $"{url}{sep}hl={DateTime.UtcNow.Ticks}";
+        }
+
+        var extractedTitle = ExtractTaskTitleFromNotification(notif.Title);
+        if (!string.IsNullOrWhiteSpace(extractedTitle))
+        {
+            return $"{url}{sep}taskTitle={Uri.EscapeDataString(extractedTitle)}&hl={DateTime.UtcNow.Ticks}";
+        }
+
+        return url;
+    }
+
+    private static string ExtractTaskTitleFromNotification(string? notifTitle)
+    {
+        if (string.IsNullOrWhiteSpace(notifTitle)) return string.Empty;
+        var t = notifTitle.Trim();
+        var colonIdx = t.IndexOf(':');
+        if (colonIdx > 0 && colonIdx < t.Length - 1)
+        {
+            var prefix = t.Substring(0, colonIdx);
+            if (prefix.Contains("Task", StringComparison.OrdinalIgnoreCase))
+            {
+                return t.Substring(colonIdx + 1).Trim();
+            }
+        }
+        return t;
     }
 
     private string GetCategoryClass(NotificationCategory category) => category switch

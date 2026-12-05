@@ -173,7 +173,7 @@
             {
                 <div class="mb-3">
                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill">
-                        Selected Order: <strong>@highlightedOrder.OrderNo</strong> (@highlightedOrder.CompanyName)
+                        @(ShowOrderNoColumn ? "Selected Order:" : "Selected Ref:") <strong>@(ShowOrderNoColumn ? highlightedOrder.OrderNo : highlightedOrder.InternalRefNo)</strong> (@highlightedOrder.CompanyName)
                     </span>
                 </div>
             }
@@ -384,7 +384,7 @@
 <ContextMenu Id="rowContextMenu" UseDefaultEventHandlers="true" Template="Win11Style">
     @if (context.Data is CustomerOrderListItemModel order)
     {
-        <div class="win11-section-header">Order No: @order.OrderNo</div>
+        <div class="win11-section-header">@(ShowOrderNoColumn ? $"Order No: {order.OrderNo}" : $"Internal Ref: {order.InternalRefNo}")</div>
         @if (!IsProductionMode)
         {
             <Item class="win11-menu-item" OnClick="@(() => OpenAttachments(order))">
@@ -562,7 +562,7 @@
 
 <!-- ── Attachment Quick-Access Modal ── -->
 <AttachmentModal @ref="attachmentModalRef" />
-<CustomerOrdersSelectionModal @ref="planningOrdersModalRef" />
+<CustomerOrdersSelectionModal @ref="planningOrdersModalRef" ShowOrderNo="@ShowOrderNoColumn" />
 
 <style>
     .clickable-row:hover {

@@ -40,6 +40,7 @@ namespace Impulse.Services.IntraOffice
         public Task<TaskItem?> GetTaskByIdAsync(int taskId) => _dataAccess.GetTaskByIdAsync(taskId);
         public Task<int> CreateTaskAsync(TaskItem task) => _dataAccess.CreateTaskAsync(task);
         public Task<bool> UpdateTaskStatusAsync(int taskId, TaskItemStatus status) => _dataAccess.UpdateTaskStatusAsync(taskId, status);
+        public Task<bool> DeleteTaskAsync(int taskId) => _dataAccess.DeleteTaskAsync(taskId);
         public Task<int> AddTaskCommentAsync(TaskComment comment) => _dataAccess.AddTaskCommentAsync(comment);
 
         public Task<List<Meeting>> GetMeetingsForUserAsync(string userId) => _dataAccess.GetMeetingsForUserAsync(userId);

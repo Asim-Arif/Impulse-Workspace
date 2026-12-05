@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Configuration;
 using DataAccessLibrary.Models.ViewModels;
 using DataAccessLibrary.Models.ViewModels.Export;
 using Impulse.Services.Export;
@@ -35,6 +36,9 @@ namespace Impulse.Pages.Export.Orders
 
         [Inject]
         public Impulse.Services.Common.IEntityAttachmentService AttachmentService { get; set; } = default!;
+
+        [Inject]
+        public Microsoft.Extensions.Configuration.IConfiguration Configuration { get; set; } = default!;
 
         // bound model
         public CustomerOrderViewModel Order { get; set; } = new();
@@ -784,14 +788,18 @@ namespace Impulse.Pages.Export.Orders
                 if (!pendingItems.Any()) return; // All items already authorized
 
                 bool isPartialUpdate = Order.OrderItems.Any(i => i.Authorized && i.Qty == i.AuthorizedQty);
+                bool showOrderNo = Configuration.GetSection("AppSettings").GetValue<bool>("ShowOrderNoInProductionOrderList", false);
+                string displayOrderNo = (!showOrderNo && !string.IsNullOrWhiteSpace(Order.InternalRefNo))
+                    ? Order.InternalRefNo.Trim()
+                    : orderNo;
 
                 string title = isPartialUpdate
-                    ? $"Authorize New / Modified Articles for Order #{orderNo}"
-                    : $"Authorize Customer Order #{orderNo}";
+                    ? $"Authorize New / Modified Articles for Order #{displayOrderNo}"
+                    : $"Authorize Customer Order #{displayOrderNo}";
 
                 string desc = isPartialUpdate
-                    ? $"Order #{orderNo} edited. {pendingItems.Count} article(s) require Director authorization (Total Order Qty: {totalQty:N0})."
-                    : $"New Customer Order #{orderNo} for {Order.CustCode} ({Order.OrderItems.Count} articles, Total Qty: {totalQty:N0}). Authorization required before production processing.";
+                    ? $"Order #{displayOrderNo} edited. {pendingItems.Count} article(s) require Director authorization (Total Order Qty: {totalQty:N0})."
+                    : $"New Customer Order #{displayOrderNo} for {Order.CustCode} ({Order.OrderItems.Count} articles, Total Qty: {totalQty:N0}). Authorization required before production processing.";
 
                 await WorkflowTaskEngine.CreateRoleTaskAsync(new Impulse.Services.WorkflowTasks.WorkflowTaskCreateRequest
                 {

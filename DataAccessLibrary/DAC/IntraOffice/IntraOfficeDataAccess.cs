@@ -639,7 +639,8 @@ namespace DataAccessLibrary.DAC.IntraOffice
                         t.Priority, t.Status, t.DueDate, t.WhatsAppMessageSent, t.EmailMessageSent, t.IsRead,
                         t.AdditionalAssigneeIds, t.AssignedToNames, t.StartedAt,
                         t.CreatedAt, t.UpdatedAt, t.CompletedAt,
-                        t.SourceEntityType, t.SourceEntityRefId, t.TargetRole, t.CompletedBy, t.ActionUrl
+                        t.SourceEntityType, t.SourceEntityRefId, t.TargetRole, t.CompletedBy, t.ActionUrl,
+                        t.LinkedCustCodes, t.LinkedOrders
                     FROM TaskItems t
                     LEFT JOIN Users u ON t.AssignedTo = u.UserName
                     LEFT JOIN Employees e ON u.EmpID = e.empid
@@ -719,7 +720,8 @@ namespace DataAccessLibrary.DAC.IntraOffice
                         t.Priority, t.Status, t.DueDate, t.WhatsAppMessageSent, t.EmailMessageSent, t.IsRead,
                         t.AdditionalAssigneeIds, t.AssignedToNames, t.StartedAt,
                         t.CreatedAt, t.UpdatedAt, t.CompletedAt,
-                        t.SourceEntityType, t.SourceEntityRefId, t.TargetRole, t.CompletedBy, t.ActionUrl
+                        t.SourceEntityType, t.SourceEntityRefId, t.TargetRole, t.CompletedBy, t.ActionUrl,
+                        t.LinkedCustCodes, t.LinkedOrders
                     FROM TaskItems t
                     LEFT JOIN Users u ON t.AssignedTo = u.UserName
                     LEFT JOIN Employees e ON u.EmpID = e.empid
@@ -770,12 +772,14 @@ namespace DataAccessLibrary.DAC.IntraOffice
                     INSERT INTO TaskItems (
                         Title, Description, AssignedTo, AssignedBy, DepartmentId, Priority, Status, DueDate, 
                         WhatsAppMessageSent, EmailMessageSent, CreatedAt, AdditionalAssigneeIds, AssignedToNames,
-                        SourceEntityType, SourceEntityRefId, TargetRole, CompletedBy, ActionUrl
+                        SourceEntityType, SourceEntityRefId, TargetRole, CompletedBy, ActionUrl,
+                        LinkedCustCodes, LinkedOrders
                     )
                     VALUES (
                         @Title, @Description, @AssignedTo, @AssignedBy, @DepartmentId, @Priority, @Status, @DueDate, 
                         @WhatsAppMessageSent, @EmailMessageSent, GETUTCDATE(), @AdditionalAssigneeIds, @AssignedToNames,
-                        @SourceEntityType, @SourceEntityRefId, @TargetRole, @CompletedBy, @ActionUrl
+                        @SourceEntityType, @SourceEntityRefId, @TargetRole, @CompletedBy, @ActionUrl,
+                        @LinkedCustCodes, @LinkedOrders
                     );
                     SELECT CAST(SCOPE_IDENTITY() AS INT);";
 
@@ -888,6 +892,32 @@ namespace DataAccessLibrary.DAC.IntraOffice
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating status for task {TaskId}", taskId);
+                return false;
+            }
+        }
+
+        public async Task<bool> DeleteTaskAsync(int taskId)
+        {
+            try
+            {
+                using var db = CreateConnection();
+                var sql = @"
+                    IF OBJECT_ID('dbo.TaskComments', 'U') IS NOT NULL
+                        DELETE FROM dbo.TaskComments WHERE TaskId = @Id;
+                    IF OBJECT_ID('dbo.TaskAttachments', 'U') IS NOT NULL
+                        DELETE FROM dbo.TaskAttachments WHERE TaskId = @Id;
+                    IF OBJECT_ID('dbo.TaskStatusHistories', 'U') IS NOT NULL
+                        DELETE FROM dbo.TaskStatusHistories WHERE TaskId = @Id;
+                    IF OBJECT_ID('dbo.TaskAssignees', 'U') IS NOT NULL
+                        DELETE FROM dbo.TaskAssignees WHERE TaskId = @Id;
+                    DELETE FROM dbo.TaskItems WHERE Id = @Id;";
+
+                var rows = await db.ExecuteAsync(sql, new { Id = taskId });
+                return rows > 0;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error deleting task {TaskId}", taskId);
                 return false;
             }
         }

@@ -37,6 +37,7 @@ namespace Impulse.Services.IntraOffice
         Task<TaskItem?> GetTaskByIdAsync(int taskId);
         Task<int> CreateTaskAsync(TaskItem task);
         Task<bool> UpdateTaskStatusAsync(int taskId, TaskItemStatus status);
+        Task<bool> DeleteTaskAsync(int taskId);
         Task<int> AddTaskCommentAsync(TaskComment comment);
 
         // Meetings
