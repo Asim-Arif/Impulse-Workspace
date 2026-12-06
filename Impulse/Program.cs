@@ -555,6 +555,7 @@ builder.Services.AddScoped<DataAccessLibrary.Interface.Setup.IUserRoleDataAccess
 builder.Services.AddScoped<DataAccessLibrary.Interface.Setup.IWorkflowConfigurationDataAccess, DataAccessLibrary.DAC.Setup.WorkflowConfigurationDataAccess>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Setup.IRemoteAccessDataAccess, DataAccessLibrary.DAC.Setup.RemoteAccessDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Security.IFactoryIpSecurityService, Impulse.Services.Security.FactoryIpSecurityService>();
+builder.Services.AddSingleton<Impulse.Services.Security.ISystemLockdownService, Impulse.Services.Security.SystemLockdownService>();
 builder.Services.AddScoped<Impulse.Services.Setup.IUserService, Impulse.Services.Setup.UserService>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Setup.IUserPermissionDataAccess, DataAccessLibrary.DAC.Setup.UserPermissionDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Setup.IUserPermissionService, Impulse.Services.Setup.UserPermissionService>();
@@ -628,6 +629,7 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseMiddleware<Impulse.Middleware.RemoteAccessExpirationMiddleware>();
+app.UseMiddleware<Impulse.Middleware.SystemLockdownMiddleware>();
 
 app.MapRazorPages();
 app.MapControllers();

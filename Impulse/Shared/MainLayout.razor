@@ -12,9 +12,35 @@
 @inject IDBHelperService DB
 @inject Radzen.NotificationService NotificationService
 @inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthStateProvider
+@inject Impulse.Services.Security.ISystemLockdownService SystemLockdownService
 
 <PageTitle>Impulse ERP</PageTitle>
 
+@if (isLockedForCurrentUser)
+{
+    <div style="min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #450a0a 100%); font-family: 'Calibri', 'Segoe UI', sans-serif; padding: 24px;">
+        <div class="card border-0 shadow-lg text-center p-5" style="max-width: 520px; width: 100%; border-radius: 18px; background: rgba(255, 255, 255, 0.96);">
+            <div class="mb-3">
+                <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger" style="width: 78px; height: 78px;">
+                    <i class="fas fa-power-off fa-2x"></i>
+                </span>
+            </div>
+            <h3 class="fw-bold text-dark mb-2">System Temporarily Locked</h3>
+            <p class="text-secondary mb-4" style="font-size: 0.95rem;">
+                Impulse ERP has been temporarily locked by the <strong>Administrator</strong> for maintenance or security review.
+                Access will resume automatically as soon as the Administrator unlocks the system.
+            </p>
+            <div class="d-flex justify-content-center">
+                <a href="/Identity/Account/Logout" class="btn btn-danger px-4 py-2 fw-semibold shadow-sm">
+                    <i class="fas fa-arrow-right-from-bracket me-2"></i>Sign Out
+                </a>
+            </div>
+        </div>
+    </div>
+}
+else
+{
 <div class="layout">
     <div class="sidebar-container">
         <NavMenu IsSidebarCollapsed="@isSidebarCollapsed" IsMobileNavOpen="@isMobileNavOpen" OnToggleSidebar="ToggleSidebar" />
@@ -32,6 +58,15 @@
         </div>
         @* <article class="content px-4"> *@
         <article class="content">
+            @if (SystemLockdownService.IsLocked && SystemLockdownService.IsExemptUser(currentUserName))
+            {
+                <div class="alert alert-danger d-flex align-items-center justify-content-between py-2 px-3 mb-2 shadow-sm border-danger" style="border-radius: 10px; font-size: 0.88rem;">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="fas fa-exclamation-triangle fa-lg"></i>
+                        <span><strong>EMERGENCY KILL SWITCH ACTIVE:</strong> Impulse ERP is currently locked for all users except <strong>Administrator</strong>.</span>
+                    </div>
+                </div>
+            }
             <RoutePermissionGuard>
                 @Body
             </RoutePermissionGuard>
@@ -44,6 +79,7 @@
     <NotificationToaster />
     <RemoteSessionMonitor />
 </div>
+}
 
 @* These modals sit on top of the whole app *@
 <DateRangeModal @ref="rangeModal" />
@@ -151,6 +187,9 @@
     [Inject]
     private IFinancialStatementService _financialstatementService { get; set; }
 
+    private string? currentUserName;
+    private bool isLockedForCurrentUser => SystemLockdownService.IsLocked && !SystemLockdownService.IsExemptUser(currentUserName);
+
     protected override void OnInitialized()
     {
         // Listen for report requests from the NavMenu
@@ -158,6 +197,22 @@
         ReportManager.OnRequestReport += HandleReportRequest;
         SecurityService.OnPasswordRequest += ShowPrompt;
         NavigationManager.LocationChanged += HandleLocationChanged;
+        SystemLockdownService.OnLockdownChanged += HandleLockdownChanged;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            currentUserName = authState.User?.Identity?.Name;
+        }
+        catch { }
+    }
+
+    private void HandleLockdownChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
     }
     private void HandleLoading(bool visible, string message)
     {
@@ -172,6 +227,7 @@
         LoadingService.OnLoadingStateChanged -= HandleLoading;
         SecurityService.OnPasswordRequest -= ShowPrompt;
         NavigationManager.LocationChanged -= HandleLocationChanged;
+        SystemLockdownService.OnLockdownChanged -= HandleLockdownChanged;
     }
 
     private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)

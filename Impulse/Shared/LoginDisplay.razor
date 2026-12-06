@@ -8,6 +8,7 @@
 @inject IJSRuntime JSRuntime
 @inject Radzen.NotificationService NotificationService
 @inject Impulse.Services.Common.WidgetStateService WidgetState
+@inject Impulse.Services.Security.ISystemLockdownService SystemLockdownService
 
 <AuthorizeView>
     <Authorized>
@@ -82,6 +83,20 @@
                 <!-- Global Notifications Bell -->
                 <NotificationBell />
 
+                <!-- Emergency Kill Switch (Strictly UserName == 'Administrator' ONLY) -->
+                @if (SystemLockdownService.IsExemptUser(name))
+                {
+                    <button type="button"
+                            class="btn btn-sm d-flex align-items-center gap-1 rounded-pill px-2 py-1 shadow-sm @(SystemLockdownService.IsLocked ? "btn-danger fw-bold" : "btn-outline-danger fw-semibold")"
+                            style="font-size: 0.76rem;"
+                            disabled="@isTogglingKillSwitch"
+                            @onclick="() => ToggleKillSwitchAsync(name)"
+                            title="@(SystemLockdownService.IsLocked ? "System is LOCKED for all other users — click to unlock" : "Emergency Kill Switch: lock system immediately for all users except Administrator")">
+                        <i class="fas @(SystemLockdownService.IsLocked ? "fa-lock" : "fa-power-off")"></i>
+                        <span>@(SystemLockdownService.IsLocked ? "LOCKED — Unlock" : "Kill Switch")</span>
+                    </button>
+                }
+
                 <!-- Quick Logout Button -->
                 <a href="/Identity/Account/Logout" class="btn btn-outline-danger btn-sm header-logout-btn ms-1 d-flex align-items-center gap-1 shadow-none" title="Sign out of Impulse">
                     <i class="fas fa-arrow-right-from-bracket"></i>
@@ -91,6 +106,16 @@
 
             <!-- Mobile Action Group (Visible on mobile screens < 768px) -->
             <div class="d-flex d-md-none align-items-center gap-2">
+                @if (SystemLockdownService.IsExemptUser(name))
+                {
+                    <button type="button"
+                            class="btn btn-sm p-1 px-2 @(SystemLockdownService.IsLocked ? "btn-danger" : "btn-outline-danger")"
+                            disabled="@isTogglingKillSwitch"
+                            @onclick="() => ToggleKillSwitchAsync(name)"
+                            title="@(SystemLockdownService.IsLocked ? "Unlock System" : "Kill Switch")">
+                        <i class="fas @(SystemLockdownService.IsLocked ? "fa-lock" : "fa-power-off")"></i>
+                    </button>
+                }
                 <button type="button" class="btn btn-sm btn-outline-secondary p-1 px-2" @onclick="OpenLicenseModal" title="License Info">
                     <i class="fas @(LicenseService.IsLicensed ? "fa-shield-alt text-success" : "fa-shield-virus text-danger")"></i>
                 </button>
@@ -255,6 +280,7 @@
         _clockTimer.Elapsed += OnClockTick;
         _clockTimer.AutoReset = true;
         _clockTimer.Start();
+        SystemLockdownService.OnLockdownChanged += HandleLockdownChanged;
 
         try
         {
@@ -301,8 +327,52 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
+    private bool isTogglingKillSwitch = false;
+
+    private void HandleLockdownChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ToggleKillSwitchAsync(string actorUserName)
+    {
+        if (isTogglingKillSwitch || !SystemLockdownService.IsExemptUser(actorUserName)) return;
+
+        bool targetLockState = !SystemLockdownService.IsLocked;
+        string prompt = targetLockState
+            ? "EMERGENCY KILL SWITCH:\n\nAre you sure you want to IMMEDIATELY lock Impulse ERP for ALL users except Administrator?"
+            : "Are you sure you want to UNLOCK Impulse ERP and restore access for all users?";
+
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", prompt);
+        if (!confirmed) return;
+
+        isTogglingKillSwitch = true;
+        try
+        {
+            var ok = await SystemLockdownService.SetLockedAsync(targetLockState, actorUserName);
+            if (ok)
+            {
+                NotificationService.Notify(new Radzen.NotificationMessage
+                {
+                    Severity = targetLockState ? Radzen.NotificationSeverity.Warning : Radzen.NotificationSeverity.Success,
+                    Summary = targetLockState ? "Kill Switch Activated" : "System Unlocked",
+                    Detail = targetLockState
+                        ? "Impulse ERP is now locked for all users except Administrator."
+                        : "Access has been restored for all users.",
+                    Duration = 5000
+                });
+            }
+        }
+        finally
+        {
+            isTogglingKillSwitch = false;
+            StateHasChanged();
+        }
+    }
+
     public void Dispose()
     {
+        SystemLockdownService.OnLockdownChanged -= HandleLockdownChanged;
         if (_clockTimer != null)
         {
             _clockTimer.Elapsed -= OnClockTick;

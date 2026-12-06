@@ -44,6 +44,7 @@ namespace Impulse.Areas.Identity.Pages.Account
         private readonly DataAccessLibrary.Interface.Setup.IUserRoleDataAccess _userRoleData;
         private readonly DataAccessLibrary.Interface.Setup.IUserDataAccess _userData;
         private readonly Impulse.Services.Security.IFactoryIpSecurityService _ipSecurity;
+        private readonly Impulse.Services.Security.ISystemLockdownService _systemLockdown;
 
         public LoginModel(
             CustomUserStore userStore, 
@@ -53,7 +54,8 @@ namespace Impulse.Areas.Identity.Pages.Account
             UserSessionService userSession,
             DataAccessLibrary.Interface.Setup.IUserRoleDataAccess userRoleData,
             DataAccessLibrary.Interface.Setup.IUserDataAccess userData,
-            Impulse.Services.Security.IFactoryIpSecurityService ipSecurity) 
+            Impulse.Services.Security.IFactoryIpSecurityService ipSecurity,
+            Impulse.Services.Security.ISystemLockdownService systemLockdown) 
         { 
             _userStore = userStore; 
             _signInManager = signInManager; 
@@ -63,6 +65,7 @@ namespace Impulse.Areas.Identity.Pages.Account
             _userRoleData = userRoleData;
             _userData = userData;
             _ipSecurity = ipSecurity;
+            _systemLockdown = systemLockdown;
         }
 
         [BindProperty]
@@ -130,6 +133,13 @@ namespace Impulse.Areas.Identity.Pages.Account
                 if (await _userStore.ValidateCredentialsAsync(currentusername, Input.Password))
                 {
                     currentusername = dbUser?.UserName ?? currentusername;
+
+                    if (_systemLockdown.IsLocked && !_systemLockdown.IsExemptUser(currentusername))
+                    {
+                        _logger.LogWarning("Blocked login for user {UserName} because SystemKillSwitch is active.", currentusername);
+                        ModelState.AddModelError(string.Empty, "System is temporarily locked by Administrator for maintenance. Please try again later.");
+                        return Page();
+                    }
 
                     var fullUser = await _userData.GetUserByUserNameAsync(currentusername);
                     if (fullUser != null)
