@@ -21,7 +21,9 @@
                 </div>
                 <div>
                     <h6 class="mb-0 fw-bold">IntraBot Copilot</h6>
-                    <small class="text-success"><i class="bi bi-circle-fill" style="font-size: 0.55rem;"></i> Online (GPT-4o)</small>
+                    <small class="@(AiAssistantService.IsConfigured() ? "text-success" : "text-warning")">
+                        <i class="fas fa-circle" style="font-size: 0.5rem;"></i> @AiAssistantService.GetActiveProviderLabel()
+                    </small>
                 </div>
             </div>
             <p class="text-muted small mb-3">
@@ -64,10 +66,23 @@
             </div>
 
             <div class="prompt-group">
-                <div class="prompt-group-title"><i class="bi bi-briefcase text-success me-1"></i> Business & CRM</div>
-                <button class="prompt-btn" @onclick='() => SendPrompt("What is our current CRM pipeline and customer count?")'>
-                    "What is our current CRM customer count?"
+                <div class="prompt-group-title"><i class="fas fa-chart-line text-success me-1"></i> Live ERP Executive Queries</div>
+                <button class="prompt-btn" @onclick='() => SendPrompt("Give me a quick executive summary of today: open orders, MTD shipments, attendance, and production bottlenecks.")'>
+                    "Give me today's live executive summary."
                 </button>
+                <button class="prompt-btn" @onclick='() => SendPrompt("Which open export orders are most urgent or overdue right now?")'>
+                    "Which open orders are most urgent or overdue?"
+                </button>
+                <button class="prompt-btn" @onclick='() => SendPrompt("Which makers currently have the most overdue POs?")'>
+                    "Which makers have the most overdue POs?"
+                </button>
+                <button class="prompt-btn" @onclick='() => SendPrompt("How many employees are present today and are any cheques due this week?")'>
+                    "Today's attendance & cheques due this week?"
+                </button>
+            </div>
+
+            <div class="prompt-group">
+                <div class="prompt-group-title"><i class="bi bi-briefcase text-success me-1"></i> Business &amp; Trade</div>
                 <button class="prompt-btn" @onclick='() => SendPrompt("Draft a professional follow-up email to a prospective international client for manufacturing export.")'>
                     "Draft client follow-up email for export."
                 </button>

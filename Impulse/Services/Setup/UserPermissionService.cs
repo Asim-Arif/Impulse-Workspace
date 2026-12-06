@@ -877,6 +877,7 @@ namespace Impulse.Services.Setup
             ["office/chat"] = ("IntraOffice", "OfficeChat"),
             ["office/customer-360"] = ("IntraOffice", "OfficeLeads"),
             ["office/directory"] = ("IntraOffice", "OfficeDirectory"),
+            ["office/executive-briefing"] = ("IntraOffice", "OfficeExecutiveBriefing"),
             ["office/hub"] = ("IntraOffice", "OfficeHub"),
             ["office/leads"] = ("IntraOffice", "OfficeLeads"),
             ["office/meetings"] = ("IntraOffice", "OfficeMeetings"),

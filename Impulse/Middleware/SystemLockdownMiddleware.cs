@@ -24,10 +24,11 @@ namespace Impulse.Middleware
 
             var path = context.Request.Path.Value ?? string.Empty;
 
-            // Always allow Login, Logout, Blazor SignalR hub (so MainLayout can display the live lock screen),
+            // Always allow Login, Logout, QR generator (for Crystal Reports), Blazor SignalR hub,
             // and static assets.
             if (path.StartsWith("/Identity/Account/Login", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWith("/Identity/Account/Logout", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith("/api/qr", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWith("/_blazor", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWith("/_framework", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWith("/_content", StringComparison.OrdinalIgnoreCase)

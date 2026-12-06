@@ -87,7 +87,7 @@ namespace Impulse.Services.WorkflowTasks
             {
                 using var db = CreateConnection();
                 var internalRef = await db.QueryFirstOrDefaultAsync<string>(
-                    "SELECT TOP 1 InternalRefNo FROM FOrders WHERE OrderNo = @OrderNo",
+                    "SELECT TOP 1 InternalRefNo FROM FCustomerOrders WHERE OrderNo = @OrderNo",
                     new { OrderNo = orderNo });
                 if (!string.IsNullOrWhiteSpace(internalRef))
                 {

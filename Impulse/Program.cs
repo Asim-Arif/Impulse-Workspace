@@ -572,6 +572,10 @@ builder.Services.AddScoped<Impulse.Services.Notifications.IWebPushNotificationSe
 builder.Services.AddScoped<DataAccessLibrary.Interface.Production.IProductionDeletionDataAccess, DataAccessLibrary.DAC.Production.ProductionDeletionDataAccess>();
 builder.Services.AddScoped<Impulse.Services.WorkflowTasks.IWorkflowTaskEngine, Impulse.Services.WorkflowTasks.WorkflowTaskEngine>();
 
+// Director's Daily WhatsApp Executive Morning Briefing
+builder.Services.AddScoped<Impulse.Services.IntraOffice.IExecutiveBriefingService, Impulse.Services.IntraOffice.ExecutiveBriefingService>();
+builder.Services.AddHostedService<Impulse.Services.IntraOffice.ExecutiveBriefingBackgroundService>();
+
 // WhatsApp Gateway Microservice Process Supervisor
 // builder.Services.AddHostedService<Impulse.Services.IntraOffice.WhatsAppGatewayHostService>();
 

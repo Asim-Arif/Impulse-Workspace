@@ -8,7 +8,7 @@ const { execSync } = require('child_process');
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '5mb' }));
 
 const SESSION_CLIENT_ID = 'impulse-wa';
 
@@ -141,11 +141,52 @@ client.on('qr', async (qr) => {
     }
 });
 
-client.on('ready', () => {
+async function applyWhatsAppMediaPatch() {
+    if (!client?.pupPage) return;
+    try {
+        const patched = await client.pupPage.evaluate(() => {
+            if (!window.WWebJS || typeof window.WWebJS.processMediaData !== 'function') return false;
+            if (window.WWebJS.__impulseMediaPatched) return true;
+
+            const origProcessMediaData = window.WWebJS.processMediaData.bind(window.WWebJS);
+            window.WWebJS.processMediaData = async (...args) => {
+                const mediaData = await origProcessMediaData(...args);
+                if (!mediaData || typeof mediaData !== 'object') return mediaData;
+
+                // WhatsApp Web's MediaData model carries internal __x_id (undefined) which
+                // overwrites/corrupts message.id when whatsapp-web.js spreads ...mediaOptions,
+                // triggering "Data passed to getter must include an id property".
+                const json = typeof mediaData.toJSON === 'function' ? mediaData.toJSON() : {};
+                const clean = { ...mediaData, ...json };
+                if (mediaData.preview !== undefined) clean.preview = mediaData.preview;
+
+                delete clean.__x_id;
+                delete clean.id;
+                for (const key of Object.keys(clean)) {
+                    if (key.startsWith('__x_')) {
+                        delete clean[key];
+                    }
+                }
+                return clean;
+            };
+
+            window.WWebJS.__impulseMediaPatched = true;
+            return true;
+        });
+        if (patched) {
+            console.log('Applied WhatsApp Web media __x_id compatibility patch.');
+        }
+    } catch (err) {
+        console.error('Could not apply WhatsApp media patch:', err.message);
+    }
+}
+
+client.on('ready', async () => {
     console.log('WhatsApp Client is ready!');
     qrCodeDataUrl = null;
     connectionStatus = 'CONNECTED';
     lastErrorMessage = '';
+    await applyWhatsAppMediaPatch();
 });
 
 client.on('authenticated', () => {
@@ -242,7 +283,8 @@ app.post('/send', async (req, res) => {
 
         // Then send attachments if any
         console.log(`Checking attachments for ${phoneNumber}... Length: ${attachments ? attachments.length : 0}`);
-        if (attachments && Array.isArray(attachments)) {
+        if (attachments && Array.isArray(attachments) && attachments.length > 0) {
+            await applyWhatsAppMediaPatch();
             for (const filePath of attachments) {
                 try {
                     console.log(`Attempting to send attachment: ${filePath}`);
@@ -272,6 +314,91 @@ app.post('/send', async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Error sending message:', error);
+        res.status(500).json({ success: false, error: error.toString() });
+    }
+});
+
+// Render an HTML scorecard to a crisp 2x Retina PNG using the already-running Puppeteer browser and send via WhatsApp
+app.post('/send-html-card', async (req, res) => {
+    if (connectionStatus !== 'CONNECTED') {
+        return res.status(400).json({ success: false, error: 'WhatsApp is not connected' });
+    }
+
+    const { phoneNumber, html, caption, fallbackText, width } = req.body;
+    if (!phoneNumber || (!html && !caption && !fallbackText)) {
+        return res.status(400).json({ success: false, error: 'phoneNumber and html/caption are required' });
+    }
+
+    let formattedNumber = phoneNumber.replace(/[\s+()-]/g, '');
+    if (formattedNumber.startsWith('00')) {
+        formattedNumber = formattedNumber.substring(2);
+    }
+    const chatId = `${formattedNumber}@c.us`;
+
+    let page = null;
+    try {
+        // Resolve the canonical WhatsApp JID so WhatsApp Web's media store never gets an unresolved chat id
+        let targetChatId = chatId;
+        try {
+            const numberDetails = await client.getNumberId(formattedNumber);
+            if (numberDetails && numberDetails._serialized) {
+                targetChatId = numberDetails._serialized;
+            }
+        } catch (idErr) {
+            console.log('getNumberId lookup skipped:', idErr.message);
+        }
+
+        if (html && client?.pupBrowser) {
+            let base64Png = null;
+            try {
+                page = await client.pupBrowser.newPage();
+                await page.setViewport({ width: Number(width) || 760, height: 100, deviceScaleFactor: 2 });
+                await page.setContent(html, { waitUntil: 'load', timeout: 15000 });
+                const shot = await page.screenshot({ encoding: 'base64', fullPage: true, type: 'png' });
+                base64Png = typeof shot === 'string' ? shot : Buffer.from(shot).toString('base64');
+            } catch (renderErr) {
+                console.error('HTML card render failed:', renderErr.message);
+            } finally {
+                if (page) {
+                    try { await page.close(); } catch {}
+                    page = null;
+                }
+            }
+
+            if (base64Png) {
+                await applyWhatsAppMediaPatch();
+                const media = new MessageMedia('image/png', base64Png, 'Executive-Morning-Briefing.png');
+                try {
+                    await client.sendMessage(targetChatId, media, { caption: caption || '', sendSeen: false });
+                    console.log(`Visual Executive Briefing PNG sent to ${phoneNumber}`);
+                    return res.json({ success: true, mode: 'image' });
+                } catch (mediaSendErr) {
+                    console.error('Media+caption send failed, retrying media + separate text:', mediaSendErr.message);
+                    try {
+                        await client.sendMessage(targetChatId, media, { sendSeen: false });
+                        if (caption) {
+                            await client.sendMessage(targetChatId, caption, { sendSeen: false });
+                        }
+                        console.log(`Visual Executive Briefing PNG (split) sent to ${phoneNumber}`);
+                        return res.json({ success: true, mode: 'image_split' });
+                    } catch (splitErr) {
+                        console.error('Split media send failed, falling back to text:', splitErr.message);
+                    }
+                }
+            }
+        }
+
+        // Graceful fallback to plain text summary if image rendering/sending is unavailable
+        const textBody = fallbackText || caption;
+        if (textBody) {
+            await client.sendMessage(targetChatId, textBody, { sendSeen: false });
+            console.log(`Fallback text Executive Briefing sent to ${phoneNumber}`);
+            return res.json({ success: true, mode: 'text_fallback' });
+        }
+
+        res.status(500).json({ success: false, error: 'Unable to render HTML card and no fallback caption provided.' });
+    } catch (error) {
+        console.error('Error sending HTML card:', error);
         res.status(500).json({ success: false, error: error.toString() });
     }
 });

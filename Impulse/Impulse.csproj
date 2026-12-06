@@ -34,6 +34,7 @@
     <PackageReference Include="Radzen.Blazor" Version="8.3.2" />
     <PackageReference Include="SSH.NET" Version="2026.0.0" />
     <PackageReference Include="QuestPDF" Version="2024.12.3" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
     <PackageReference Include="WebPush" Version="1.0.12" />
   </ItemGroup>
 
@@ -53,7 +54,11 @@
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
     <Content Remove="whatsapp-service\node_modules\**;whatsapp-service\.wwebjs_auth\**;whatsapp-service\.wwebjs_cache\**" />
-    <Content Update="whatsapp-service\**">
+    <Content Include="whatsapp-service\server.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Update="whatsapp-service\package.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
