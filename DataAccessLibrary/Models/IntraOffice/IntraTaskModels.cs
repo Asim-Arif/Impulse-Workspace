@@ -42,6 +42,10 @@ namespace DataAccessLibrary.Models.IntraOffice
         public string? LinkedCustCodes { get; set; }
         public string? LinkedOrders { get; set; }
 
+        // Latest comment preview for Kanban card display (populated via OUTER APPLY from TaskComments)
+        public string? LatestComment { get; set; }
+        public string? LatestCommentBy { get; set; }
+
         public IntraUserProfile? Assignee => !string.IsNullOrEmpty(AssignedTo) ? new IntraUserProfile { UserName = AssignedTo, FullUserName = AssigneeName, Designation = AssigneeDesignation } : null;
         public IntraUserProfile? Assigner => !string.IsNullOrEmpty(AssignedBy) ? new IntraUserProfile { UserName = AssignedBy, FullUserName = AssignerName } : null;
 

@@ -11,14 +11,23 @@ public class LogoutModel : PageModel
 {
     private readonly SignInManager<IdentityUser> _signInManager;
     private readonly ILogger<LogoutModel> _logger;
+    private readonly Impulse.Services.Security.IUserLoginHistoryService _loginHistory;
     public string ReturnUrl { get; set; }
-    public LogoutModel(SignInManager<IdentityUser> signInManager, ILogger<LogoutModel> logger)
+    public LogoutModel(
+        SignInManager<IdentityUser> signInManager,
+        ILogger<LogoutModel> logger,
+        Impulse.Services.Security.IUserLoginHistoryService loginHistory)
     {
         _signInManager = signInManager;
         _logger = logger;
+        _loginHistory = loginHistory;
     }
     public async Task<IActionResult> OnGetAsync(string? returnUrl = null)
     {
+        var sessionToken = User?.FindFirst("LoginSessionToken")?.Value;
+        var userName = User?.Identity?.Name;
+        await _loginHistory.LogLogoutAsync(sessionToken, userName, "Manual");
+
         await HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         _logger.LogInformation("User signed out.");
@@ -30,6 +39,10 @@ public class LogoutModel : PageModel
     }
     public async Task<IActionResult> OnPostAsync(string? returnUrl = null)
     {
+        var sessionToken = User?.FindFirst("LoginSessionToken")?.Value;
+        var userName = User?.Identity?.Name;
+        await _loginHistory.LogLogoutAsync(sessionToken, userName, "Manual");
+
         await HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         _logger.LogInformation("User signed out.");

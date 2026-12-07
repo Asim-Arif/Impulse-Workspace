@@ -70,6 +70,34 @@ namespace DataAccessLibrary.DAC.Production
 
             try
             {
+                // Serialize concurrent saves for the same Master PO and block rapid double-click duplicates
+                await db.ExecuteAsync(
+                    "EXEC sp_getapplock @Resource = @Res, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;",
+                    new { Res = $"ReceiveAgainstPO_{header.IssuanceRefID}" },
+                    trans);
+
+                long? recentDuplicateId = await db.ExecuteScalarAsync<long?>(@"
+                    SELECT TOP 1 EntryID
+                    FROM VendReceived WITH (UPDLOCK, HOLDLOCK)
+                    WHERE Issuance_RefID = @IssuanceRefID
+                      AND VendID = @VendID
+                      AND ProcessID = @ProcessID
+                      AND ISNULL(UserName, '') = @UserName
+                      AND DATEDIFF(SECOND, DT, GETDATE()) BETWEEN 0 AND 5
+                    ORDER BY EntryID DESC",
+                    new
+                    {
+                        header.IssuanceRefID,
+                        header.VendID,
+                        header.ProcessID,
+                        UserName = userName ?? string.Empty
+                    }, trans);
+
+                if (recentDuplicateId.HasValue && recentDuplicateId.Value > 0)
+                {
+                    throw new InvalidOperationException($"Duplicate receiving blocked: Entry #{recentDuplicateId.Value} was just posted for this PO a moment ago.");
+                }
+
                 // 1. Insert Header into VendReceived
                 string insertHeaderSql = @"INSERT INTO VendReceived (
                                                 VendID, DT, RecieptID, UserID, ProcessID, Issuance_RefID, OverTime, UserName, MachineName, TemperValue

@@ -192,35 +192,77 @@
                 }
                 else
                 {
-                    <!-- Navigation Tabs: To Be Planned vs Already Planned (Locked) -->
-                    <ul class="nav nav-pills mb-3 gap-2 p-1 rounded-3 bg-light border">
-                        <li class="nav-item">
-                            <button type="button"
-                                    class="nav-link py-1 px-3 fw-bold @(ActiveTab == "ToPlan" ? "active bg-primary text-white shadow-sm" : "text-secondary")"
-                                    @onclick='() => ActiveTab = "ToPlan"'
-                                    style="font-size: 0.88rem; border-radius: 8px;">
-                                <i class="fas fa-pencil-ruler me-1"></i> To Be Planned &amp; Active Revisions
-                                <span class="badge @(ActiveTab == "ToPlan" ? "bg-white text-primary" : "bg-warning text-dark") ms-1">@ToPlanItems.Count</span>
-                            </button>
-                        </li>
-                        <li class="nav-item">
-                            <button type="button"
-                                    class="nav-link py-1 px-3 fw-bold @(ActiveTab == "Planned" ? "active bg-success text-white shadow-sm" : "text-secondary")"
-                                    @onclick='() => ActiveTab = "Planned"'
-                                    style="font-size: 0.88rem; border-radius: 8px;">
-                                <i class="fas fa-lock me-1"></i> Already Planned — Locked
-                                <span class="badge @(ActiveTab == "Planned" ? "bg-white text-success" : "bg-secondary text-white") ms-1">@LockedPlannedItems.Count</span>
-                            </button>
-                        </li>
-                        @if (AwaitingAuthItems.Any())
-                        {
-                            <li class="nav-item ms-auto d-flex align-items-center pe-2">
-                                <span class="badge bg-secondary-subtle text-secondary border px-2 py-1" style="font-size: 0.78rem;">
-                                    <i class="fas fa-user-shield me-1"></i> Awaiting Auth: @AwaitingAuthItems.Count
-                                </span>
+                    <!-- Navigation Tabs + Item Search Toolbar -->
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 p-1 px-2 rounded-3 bg-light border">
+                        <ul class="nav nav-pills gap-2 mb-0">
+                            <li class="nav-item">
+                                <button type="button"
+                                        class="nav-link py-1 px-3 fw-bold @(ActiveTab == "ToPlan" ? "active bg-primary text-white shadow-sm" : "text-secondary")"
+                                        @onclick='() => ActiveTab = "ToPlan"'
+                                        style="font-size: 0.88rem; border-radius: 8px;">
+                                    <i class="fas fa-pencil-ruler me-1"></i> To Be Planned &amp; Active Revisions
+                                    <span class="badge @(ActiveTab == "ToPlan" ? "bg-white text-primary" : "bg-warning text-dark") ms-1">
+                                        @(HasActiveItemSearch ? $"{FilteredToPlanItems.Count} / {ToPlanItems.Count}" : ToPlanItems.Count.ToString())
+                                    </span>
+                                </button>
                             </li>
-                        }
-                    </ul>
+                            <li class="nav-item">
+                                <button type="button"
+                                        class="nav-link py-1 px-3 fw-bold @(ActiveTab == "Planned" ? "active bg-success text-white shadow-sm" : "text-secondary")"
+                                        @onclick='() => ActiveTab = "Planned"'
+                                        style="font-size: 0.88rem; border-radius: 8px;">
+                                    <i class="fas fa-lock me-1"></i> Already Planned — Locked
+                                    <span class="badge @(ActiveTab == "Planned" ? "bg-white text-success" : "bg-secondary text-white") ms-1">
+                                        @(HasActiveItemSearch ? $"{FilteredLockedPlannedItems.Count} / {LockedPlannedItems.Count}" : LockedPlannedItems.Count.ToString())
+                                    </span>
+                                </button>
+                            </li>
+                        </ul>
+
+                        <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
+                            @if (AwaitingAuthItems.Any())
+                            {
+                                <span class="badge bg-secondary-subtle text-secondary border px-2 py-1" style="font-size: 0.78rem;">
+                                    <i class="fas fa-user-shield me-1"></i> Awaiting Auth: @(HasActiveItemSearch ? $"{FilteredAwaitingAuthItems.Count}/{AwaitingAuthItems.Count}" : AwaitingAuthItems.Count.ToString())
+                                </span>
+                            }
+                            <div class="input-group input-group-sm" style="width: 300px; max-width: 100%;">
+                                <span class="input-group-text bg-white text-primary border-end-0">
+                                    <i class="fas fa-search"></i>
+                                </span>
+                                <input type="text"
+                                       class="form-control form-control-sm border-start-0 @(HasActiveItemSearch ? "border-primary fw-semibold" : "")"
+                                       placeholder="Search item code, name, group, PO #..."
+                                       value="@ItemSearchInput"
+                                       @oninput="OnItemSearchInput"
+                                       @onkeydown="OnItemSearchKeyDown" />
+                                @if (!string.IsNullOrEmpty(ItemSearchInput))
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-secondary bg-white" @onclick="ClearItemSearch" title="Clear Item Search (Esc)">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    @if (HiddenInvalidItems.Any())
+                    {
+                        <div class="alert alert-warning py-2 px-3 mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2" style="font-size: 0.82rem;">
+                            <div>
+                                <i class="fas fa-exclamation-triangle me-1 text-warning-emphasis"></i>
+                                <strong>@HiddenInvalidItems.Count hidden item(s)</strong> have incomplete or invalid entries blocking Save:
+                            </div>
+                            <div class="d-flex align-items-center flex-wrap gap-1">
+                                @foreach (var inv in HiddenInvalidItems.Take(5))
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-dark py-0 px-2" style="font-size: 0.76rem;" @onclick='() => JumpToItem(inv.CompItemID, "ToPlan")'>
+                                        <i class="fas fa-crosshairs me-1"></i> Show @inv.CompItemID
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    }
 
                     <!-- ═══════════════════════════════════════════════════════════
                          TAB 1: TO BE PLANNED & ACTIVE REVISIONS
@@ -240,12 +282,33 @@
                                 </div>
                             </div>
                         }
+                        else if (!FilteredToPlanItems.Any())
+                        {
+                            <div class="card border border-secondary-subtle bg-light text-center py-4 mb-3 rounded-3">
+                                <div class="card-body py-2">
+                                    <i class="fas fa-search text-secondary fa-2x mb-2 opacity-75"></i>
+                                    <h6 class="fw-bold text-secondary mb-1">No items in "To Be Planned" match "@AppliedItemSearch"</h6>
+                                    <p class="small text-muted mb-3">Your unsaved edits on other items are safely preserved.</p>
+                                    <div class="d-flex justify-content-center flex-wrap gap-2">
+                                        @if (FilteredLockedPlannedItems.Any())
+                                        {
+                                            <button type="button" class="btn btn-sm btn-success px-3" @onclick='() => ActiveTab = "Planned"'>
+                                                <i class="fas fa-lock me-1"></i> Found @FilteredLockedPlannedItems.Count match(es) in Already Planned — Switch Tab
+                                            </button>
+                                        }
+                                        <button type="button" class="btn btn-sm btn-outline-secondary px-3" @onclick="ClearItemSearch">
+                                            <i class="fas fa-times me-1"></i> Clear Search
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        }
                         else
                         {
                             <div class="d-flex flex-column gap-3 mb-3">
-                                @foreach (var item in ToPlanItems)
+                                @foreach (var item in FilteredToPlanItems)
                                 {
-                                    <div class="card border rounded-3 shadow-none order-item-card" style="background-color: #ffffff; border-color: @(item.IsUnlockedForRevision ? "#f59e0b" : "#cbd5e1") !important;">
+                                    <div @key="item" class="card border rounded-3 shadow-none order-item-card" style="background-color: #ffffff; border-color: @(item.IsUnlockedForRevision ? "#f59e0b" : "#cbd5e1") !important;">
                                         <!-- Item Header -->
                                         <div class="card-header py-2 px-3 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2" style="background-color: #f8fafc; font-size: 0.88rem;">
                                             <div class="d-flex align-items-center gap-2">
@@ -452,20 +515,20 @@
                                                     else
                                                     {
                                                         <div class="table-responsive border rounded mb-3">
-                                                            <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.82rem;">
+                                                            <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.82rem; table-layout: fixed; width: 100%;">
                                                                 <thead class="table-light text-secondary" style="font-size: 0.76rem; text-transform: uppercase;">
                                                                     <tr>
-                                                                        <th style="min-width: 155px;">Purchase Process <span class="text-danger">*</span></th>
-                                                                        <th style="min-width: 155px;">Assigned Maker</th>
-                                                                        <th style="width: 80px;" class="text-center">Qty <span class="text-danger">*</span></th>
-                                                                        <th style="width: 80px;" class="text-center">Excess %</th>
-                                                                        <th style="min-width: 150px;" class="text-center">PO / Action</th>
+                                                                        <th style="width: 28%;">Purchase Process <span class="text-danger">*</span></th>
+                                                                        <th style="width: 28%;">Assigned Maker</th>
+                                                                        <th style="width: 14%;" class="text-center">Qty <span class="text-danger">*</span></th>
+                                                                        <th style="width: 14%;" class="text-center">Excess %</th>
+                                                                        <th style="width: 16%;" class="text-center">PO / Action</th>
                                                                     </tr>
                                                                 </thead>
                                                                 <tbody>
                                                                     @foreach (var split in item.Purchases)
                                                                     {
-                                                                        <tr>
+                                                                        <tr @key="split">
                                                                             <td>
                                                                                 <select class="form-select form-select-sm"
                                                                                         value="@split.ProcessID"
@@ -492,22 +555,23 @@
                                                                             </td>
                                                                             <td class="text-center">
                                                                                 <input type="number"
-                                                                                       class="form-control form-control-sm fw-bold text-center"
-                                                                                       style="max-width: 78px; margin: 0 auto;"
+                                                                                       class="form-control form-control-sm fw-bold text-center mx-auto"
+                                                                                       style="width: 100%; max-width: 85px;"
                                                                                        min="@(split.IsIssued ? split.ReceivedQty : 1)"
                                                                                        @bind="split.PurchaseQty"
                                                                                        @bind:event="oninput"
                                                                                        disabled="@(IsSaving || split.IsIssued)" />
                                                                             </td>
                                                                             <td class="text-center">
-                                                                                <div class="input-group input-group-sm" style="max-width: 78px; margin: 0 auto;">
+                                                                                <div class="d-inline-flex align-items-center justify-content-center gap-1" style="max-width: 85px;">
                                                                                     <input type="number"
                                                                                            class="form-control form-control-sm fw-bold text-center px-1"
+                                                                                           style="width: 64px; min-width: 56px;"
                                                                                            min="0" max="1000" step="1"
                                                                                            @bind="split.ExcessQtyPercentage"
                                                                                            @bind:event="oninput"
                                                                                            disabled="@(IsSaving || split.IsIssued)" />
-                                                                                    <span class="input-group-text bg-white text-muted px-1" style="font-size: 0.72rem;">%</span>
+                                                                                    <span class="text-muted fw-semibold" style="font-size: 0.78rem;">%</span>
                                                                                 </div>
                                                                             </td>
                                                                             <td class="text-center">
@@ -581,7 +645,7 @@
                                                                     <tbody>
                                                                         @foreach (var hub in item.HubSchedules)
                                                                         {
-                                                                            <tr>
+                                                                            <tr @key="hub">
                                                                                 <td>
                                                                                     <span class="badge bg-primary px-2 py-1">Hub @hub.Hub_Name</span>
                                                                                 </td>
@@ -631,24 +695,33 @@
                         <!-- Collapsible Awaiting Director Authorization Section -->
                         @if (AwaitingAuthItems.Any())
                         {
+                            var displayAuthItems = HasActiveItemSearch ? FilteredAwaitingAuthItems : AwaitingAuthItems;
+                            bool autoExpandAuth = ShowAwaitingAuthSection || (HasActiveItemSearch && FilteredAwaitingAuthItems.Any());
                             <div class="card border border-secondary-subtle rounded-3 mb-3">
                                 <div class="card-header bg-light py-2 px-3 d-flex align-items-center justify-content-between" style="cursor:pointer;" @onclick="() => ShowAwaitingAuthSection = !ShowAwaitingAuthSection">
                                     <span class="fw-bold text-secondary small">
-                                        <i class="fas fa-user-lock me-1"></i> Awaiting Director Authorization (@AwaitingAuthItems.Count item(s))
+                                        <i class="fas fa-user-lock me-1"></i> Awaiting Director Authorization (@(HasActiveItemSearch ? $"{FilteredAwaitingAuthItems.Count} matching of {AwaitingAuthItems.Count}" : $"{AwaitingAuthItems.Count} item(s)"))
                                     </span>
-                                    <i class="fas @(ShowAwaitingAuthSection ? "fa-chevron-up" : "fa-chevron-down") text-secondary"></i>
+                                    <i class="fas @(autoExpandAuth ? "fa-chevron-up" : "fa-chevron-down") text-secondary"></i>
                                 </div>
-                                @if (ShowAwaitingAuthSection)
+                                @if (autoExpandAuth)
                                 {
                                     <div class="card-body p-2">
-                                        <div class="d-flex flex-wrap gap-2">
-                                            @foreach (var authItem in AwaitingAuthItems)
-                                            {
-                                                <span class="badge bg-secondary-subtle text-secondary border px-2 py-1">
-                                                    @authItem.CompItemID — @authItem.ItemName (@authItem.OrderQty pcs)
-                                                </span>
-                                            }
-                                        </div>
+                                        @if (displayAuthItems.Any())
+                                        {
+                                            <div class="d-flex flex-wrap gap-2">
+                                                @foreach (var authItem in displayAuthItems)
+                                                {
+                                                    <span @key="authItem" class="badge bg-secondary-subtle text-secondary border px-2 py-1">
+                                                        @authItem.CompItemID — @authItem.ItemName (@authItem.OrderQty pcs)
+                                                    </span>
+                                                }
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="small text-muted">No awaiting-authorization items match "@AppliedItemSearch".</span>
+                                        }
                                     </div>
                                 }
                             </div>
@@ -667,12 +740,32 @@
                                 No locked planned items yet for Order <strong>@OrderHeader.DisplayOrderNo</strong>. Plan items in the <strong>To Be Planned &amp; Active Revisions</strong> tab.
                             </div>
                         }
+                        else if (!FilteredLockedPlannedItems.Any())
+                        {
+                            <div class="card border border-secondary-subtle bg-light text-center py-4 mb-3 rounded-3">
+                                <div class="card-body py-2">
+                                    <i class="fas fa-search text-secondary fa-2x mb-2 opacity-75"></i>
+                                    <h6 class="fw-bold text-secondary mb-1">No locked items match "@AppliedItemSearch"</h6>
+                                    <div class="d-flex justify-content-center flex-wrap gap-2 mt-3">
+                                        @if (FilteredToPlanItems.Any())
+                                        {
+                                            <button type="button" class="btn btn-sm btn-primary px-3" @onclick='() => ActiveTab = "ToPlan"'>
+                                                <i class="fas fa-pencil-ruler me-1"></i> Found @FilteredToPlanItems.Count match(es) in To Be Planned — Switch Tab
+                                            </button>
+                                        }
+                                        <button type="button" class="btn btn-sm btn-outline-secondary px-3" @onclick="ClearItemSearch">
+                                            <i class="fas fa-times me-1"></i> Clear Search
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        }
                         else
                         {
                             <div class="d-flex flex-column gap-2 mb-3">
-                                @foreach (var item in LockedPlannedItems)
+                                @foreach (var item in FilteredLockedPlannedItems)
                                 {
-                                    <div class="card border border-success-subtle rounded-3 shadow-none" style="background-color: #fbfefd;">
+                                    <div @key="item" class="card border border-success-subtle rounded-3 shadow-none" style="background-color: #fbfefd;">
                                         <!-- Locked Card Header -->
                                         <div class="card-header py-2 px-3 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2" style="background-color: #f0fdf4; font-size: 0.86rem;">
                                             <div class="d-flex align-items-center gap-2">

@@ -30,11 +30,12 @@ namespace Impulse.Pages.Production.MakerBillingRcvingWise
         public LookupItemString? SelectedDebitHead { get; set; } = null;
         public MakerBillingFilter Filter { get; set; } = new MakerBillingFilter();
 
-        // Customer & Internal Ref Filters
+        // Customer, Internal Ref & Process Filters
         public HashSet<string> SelectedCustCodes { get; set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public bool ShowCustDropdown { get; set; } = false;
         public string CustSearchText { get; set; } = string.Empty;
         public string SelectedInternalRefNo { get; set; } = string.Empty;
+        public string SelectedProcess { get; set; } = string.Empty;
 
         // 6 Tab Datasets
         public List<MakerBillingLotItem> AllLots { get; set; } = new List<MakerBillingLotItem>();
@@ -182,6 +183,7 @@ namespace Impulse.Pages.Production.MakerBillingRcvingWise
             ShowCustDropdown = false;
             CustSearchText = string.Empty;
             SelectedInternalRefNo = string.Empty;
+            SelectedProcess = string.Empty;
 
             // Clear previously loaded maker data without auto-fetching; user clicks Refresh manually
             AllLots.Clear();
@@ -316,6 +318,17 @@ namespace Impulse.Pages.Production.MakerBillingRcvingWise
             ApplyLocalLotFilter();
         }
 
+        public IEnumerable<string> AvailableProcesses =>
+            AllLots.Select(x => x.Process)
+                   .Where(p => !string.IsNullOrWhiteSpace(p))
+                   .Distinct(StringComparer.OrdinalIgnoreCase)
+                   .OrderBy(p => p);
+
+        public void OnProcessFilterChanged()
+        {
+            ApplyLocalLotFilter();
+        }
+
         public void OnInternalRefFilterChanged()
         {
             ApplyLocalLotFilter();
@@ -325,7 +338,8 @@ namespace Impulse.Pages.Production.MakerBillingRcvingWise
         {
             Lots = AllLots.Where(x =>
                 (SelectedCustCodes.Count == 0 || SelectedCustCodes.Contains(x.CustCode)) &&
-                (string.IsNullOrWhiteSpace(SelectedInternalRefNo) || x.InternalRefNo.Equals(SelectedInternalRefNo, StringComparison.OrdinalIgnoreCase))
+                (string.IsNullOrWhiteSpace(SelectedInternalRefNo) || x.InternalRefNo.Equals(SelectedInternalRefNo, StringComparison.OrdinalIgnoreCase)) &&
+                (string.IsNullOrWhiteSpace(SelectedProcess) || string.Equals(x.Process, SelectedProcess, StringComparison.OrdinalIgnoreCase))
             ).ToList();
             StateHasChanged();
         }
@@ -360,6 +374,11 @@ namespace Impulse.Pages.Production.MakerBillingRcvingWise
             {
                 AllLots = await BillingService.GetMakerBillingLotsAsync(Filter);
                 SelectedCustCodes.IntersectWith(AvailableCustomerCodes);
+                if (!string.IsNullOrWhiteSpace(SelectedProcess) &&
+                    !AvailableProcesses.Contains(SelectedProcess, StringComparer.OrdinalIgnoreCase))
+                {
+                    SelectedProcess = string.Empty;
+                }
                 ApplyLocalLotFilter();
                 RepairItems = await BillingService.GetRepairWastageItemsAsync(Filter);
                 MaterialDedItems = await BillingService.GetMaterialDeductionsAsync(Filter.VendID, Filter.MasterPONo);
@@ -640,6 +659,8 @@ namespace Impulse.Pages.Production.MakerBillingRcvingWise
 
         public async Task ConfirmPostWithDuplicatesAsync()
         {
+            if (IsPosting) return;
+
             ShowDuplicatePostModal = false;
             var selectedLots = Lots.Where(x => x.IsSelected).ToList();
             await ExecutePostMakerBillAsync(selectedLots);
@@ -647,6 +668,8 @@ namespace Impulse.Pages.Production.MakerBillingRcvingWise
 
         public async Task PostMakerBill()
         {
+            if (IsPosting) return;
+
             if (!CanPostMakerBill)
             {
                 NotificationService.Notify(new Radzen.NotificationMessage

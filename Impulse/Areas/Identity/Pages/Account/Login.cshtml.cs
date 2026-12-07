@@ -45,6 +45,7 @@ namespace Impulse.Areas.Identity.Pages.Account
         private readonly DataAccessLibrary.Interface.Setup.IUserDataAccess _userData;
         private readonly Impulse.Services.Security.IFactoryIpSecurityService _ipSecurity;
         private readonly Impulse.Services.Security.ISystemLockdownService _systemLockdown;
+        private readonly Impulse.Services.Security.IUserLoginHistoryService _loginHistory;
 
         public LoginModel(
             CustomUserStore userStore, 
@@ -55,7 +56,8 @@ namespace Impulse.Areas.Identity.Pages.Account
             DataAccessLibrary.Interface.Setup.IUserRoleDataAccess userRoleData,
             DataAccessLibrary.Interface.Setup.IUserDataAccess userData,
             Impulse.Services.Security.IFactoryIpSecurityService ipSecurity,
-            Impulse.Services.Security.ISystemLockdownService systemLockdown) 
+            Impulse.Services.Security.ISystemLockdownService systemLockdown,
+            Impulse.Services.Security.IUserLoginHistoryService loginHistory) 
         { 
             _userStore = userStore; 
             _signInManager = signInManager; 
@@ -66,6 +68,7 @@ namespace Impulse.Areas.Identity.Pages.Account
             _userData = userData;
             _ipSecurity = ipSecurity;
             _systemLockdown = systemLockdown;
+            _loginHistory = loginHistory;
         }
 
         [BindProperty]
@@ -122,10 +125,13 @@ namespace Impulse.Areas.Identity.Pages.Account
                     currentusername = Input.UserName;
                 }*/
                 string currentusername = Input.UserName?.Trim();
+                var attemptIp = NormalizeIpAddress(_ipSecurity.GetClientIp(HttpContext));
+                var attemptUa = HttpContext.Request.Headers["User-Agent"].FirstOrDefault();
 
                 var dbUser = await _userStore.GetUserByUsernameAsync(currentusername);
                 if (dbUser != null && dbUser.InActive == true)
                 {
+                    await _loginHistory.LogLoginAttemptAsync(dbUser.UserID, currentusername, "Blocked_Inactive", "User account is inactive.", attemptIp, attemptUa);
                     ModelState.AddModelError(string.Empty, "This user account is inactive. Please contact the administrator.");
                     return Page();
                 }
@@ -136,6 +142,7 @@ namespace Impulse.Areas.Identity.Pages.Account
 
                     if (_systemLockdown.IsLocked && !_systemLockdown.IsExemptUser(currentusername))
                     {
+                        await _loginHistory.LogLoginAttemptAsync(dbUser?.UserID, currentusername, "Blocked_Lockdown", "System locked by Administrator (Kill Switch).", attemptIp, attemptUa);
                         _logger.LogWarning("Blocked login for user {UserName} because SystemKillSwitch is active.", currentusername);
                         ModelState.AddModelError(string.Empty, "System is temporarily locked by Administrator for maintenance. Please try again later.");
                         return Page();
@@ -159,6 +166,7 @@ namespace Impulse.Areas.Identity.Pages.Account
 
                         if (allowedIps.Count > 0 && !allowedIps.Contains(clientIp, StringComparer.OrdinalIgnoreCase))
                         {
+                            await _loginHistory.LogLoginAttemptAsync(fullUser.UserID, currentusername, "Blocked_IP", $"Unauthorized IP ({clientIp}).", clientIp, attemptUa);
                             _logger.LogWarning("Blocked login for user {UserName} from unauthorized IP {ClientIp}.", currentusername, clientIp);
                             ModelState.AddModelError(string.Empty, $"Login is not allowed from your IP address ({clientIp}). This account is restricted to authorized IP(s) only. Please contact the administrator.");
                             return Page();
@@ -169,6 +177,7 @@ namespace Impulse.Areas.Identity.Pages.Account
                             bool isAllowed = await _ipSecurity.CanUserAccessRemotelyAsync(fullUser, clientIp);
                             if (!isAllowed)
                             {
+                                await _loginHistory.LogLoginAttemptAsync(fullUser.UserID, currentusername, "Blocked_Remote", $"Remote access restricted from IP ({clientIp}).", clientIp, attemptUa);
                                 IsRemoteRestricted = true;
                                 RestrictedUserId = fullUser.UserID;
                                 RestrictedUserName = currentusername;
@@ -241,6 +250,19 @@ namespace Impulse.Areas.Identity.Pages.Account
                         }
                     }
 
+                    var sessionToken = await _loginHistory.LogLoginAttemptAsync(
+                        dbUser?.UserID ?? fullUser?.UserID,
+                        currentusername,
+                        "Success",
+                        null,
+                        attemptIp,
+                        attemptUa);
+
+                    if (!string.IsNullOrWhiteSpace(sessionToken))
+                    {
+                        claims.Add(new Claim("LoginSessionToken", sessionToken));
+                    }
+
                     var claimsIdentity = new ClaimsIdentity(claims, IdentityConstants.ApplicationScheme);
                     var principal = new ClaimsPrincipal(claimsIdentity);
 
@@ -258,6 +280,7 @@ namespace Impulse.Areas.Identity.Pages.Account
                 }
                 else
                 {
+                    await _loginHistory.LogLoginAttemptAsync(dbUser?.UserID, currentusername, "Failed", "Invalid username or password.", attemptIp, attemptUa);
                     ModelState.AddModelError(string.Empty, "Invalid login attempt.");
                     return Page();
                 }

@@ -1067,7 +1067,7 @@ namespace Impulse.Pages.Production.MakerPOList
             string idList = string.Join(",", ids);
             await ReportNavigationService.PrintReportAsync(new ReportRequest
             {
-                ReportName = "IssSlip.rpt",
+                ReportName = "IssSlip_WO_Rate.rpt",
                 SelectionFormula = $"{{VendIssued.EntryID}} IN [{idList}]",
                 FormulaValues = new Dictionary<string, object> { { "HideCustomer", true } }
             });

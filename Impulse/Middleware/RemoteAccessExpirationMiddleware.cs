@@ -19,7 +19,7 @@ namespace Impulse.Middleware
             _next = next;
         }
 
-        public async Task InvokeAsync(HttpContext context, IFactoryIpSecurityService ipSecurity, IUserDataAccess userData)
+        public async Task InvokeAsync(HttpContext context, IFactoryIpSecurityService ipSecurity, IUserDataAccess userData, IUserLoginHistoryService loginHistory)
         {
             if (ipSecurity.IsIpRestrictionEnabled && context.User?.Identity?.IsAuthenticated == true)
             {
@@ -50,6 +50,8 @@ namespace Impulse.Middleware
                                 if (activeApproval == null || activeApproval.ExpiresAt <= DateTime.Now)
                                 {
                                     // Remote session has expired or is not active
+                                    var sessionToken = context.User.FindFirst("LoginSessionToken")?.Value;
+                                    await loginHistory.LogLogoutAsync(sessionToken, userName, "RemoteExpired");
                                     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                                     await context.SignOutAsync(IdentityConstants.ApplicationScheme);
 

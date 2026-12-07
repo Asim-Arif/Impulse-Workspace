@@ -438,6 +438,8 @@ namespace Impulse.Pages.Production.AuthorizeReceived
         // POST AUTHORIZATION
         public async Task SaveAuthorization()
         {
+            if (IsSaving) return;
+
             var selectedItems = PendingItems.Where(i => i.IsChecked).ToList();
             if (!selectedItems.Any())
             {

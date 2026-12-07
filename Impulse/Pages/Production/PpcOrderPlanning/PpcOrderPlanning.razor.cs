@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 using DataAccessLibrary.Models.ViewModels.Production;
 using Impulse.Services;
@@ -9,11 +10,12 @@ using Impulse.Services.Production;
 using Impulse.Services.Setup;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Web;
 using Radzen;
 
 namespace Impulse.Pages.Production.PpcOrderPlanning
 {
-    public partial class PpcOrderPlanning : ComponentBase
+    public partial class PpcOrderPlanning : ComponentBase, IDisposable
     {
         [Inject] public IPpcOrderPlanningService PpcPlanningService { get; set; } = default!;
         [Inject] public NavigationManager NavigationManager { get; set; } = default!;
@@ -37,6 +39,13 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
         public bool ShowAwaitingAuthSection { get; set; } = false;
         private readonly HashSet<string> _unlockedRevisionItemIds = new(StringComparer.OrdinalIgnoreCase);
 
+        // ── Item Search State (Debounced for 100+ item orders) ────────────────
+        public string ItemSearchInput { get; set; } = string.Empty;
+        public string AppliedItemSearch { get; private set; } = string.Empty;
+        private CancellationTokenSource? _searchDebounceCts;
+        private bool _isDisposed = false;
+        public bool HasActiveItemSearch => !string.IsNullOrWhiteSpace(AppliedItemSearch);
+
         public bool IsLoading { get; set; } = false;
         public bool IsSaving { get; set; } = false;
 
@@ -44,6 +53,9 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
         public bool IsCustomerRestricted { get; private set; } = false;
         private readonly HashSet<string> _allowedCustCodes = new(StringComparer.OrdinalIgnoreCase);
         public int AllowedCustomersCount => _allowedCustCodes.Count;
+
+        // ── Default Excess Qty % (GeneralData: PPC_DefaultExcessQtyPercentage, fallback 50%) ──
+        public double DefaultExcessQtyPercentage { get; private set; } = 50;
 
         public IEnumerable<PpcOrderSummaryListItem> FilteredAuthorizedOrders => OrderFilterMode switch
         {
@@ -64,14 +76,135 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
             .Where(i => !i.Authorized)
             .ToList() ?? new();
 
+        public List<PpcOrderItemDto> FilteredToPlanItems => HasActiveItemSearch
+            ? ToPlanItems.Where(MatchesItemSearch).ToList()
+            : ToPlanItems;
+
+        public List<PpcOrderItemDto> FilteredLockedPlannedItems => HasActiveItemSearch
+            ? LockedPlannedItems.Where(MatchesItemSearch).ToList()
+            : LockedPlannedItems;
+
+        public List<PpcOrderItemDto> FilteredAwaitingAuthItems => HasActiveItemSearch
+            ? AwaitingAuthItems.Where(MatchesItemSearch).ToList()
+            : AwaitingAuthItems;
+
+        private bool MatchesItemSearch(PpcOrderItemDto item)
+        {
+            if (string.IsNullOrWhiteSpace(AppliedItemSearch)) return true;
+
+            var tokens = AppliedItemSearch.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            foreach (var token in tokens)
+            {
+                bool matched =
+                    (!string.IsNullOrEmpty(item.CompItemID) && item.CompItemID.Contains(token, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(item.ItemCode) && item.ItemCode.Contains(token, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(item.ItemName) && item.ItemName.Contains(token, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(item.GroupName) && item.GroupName.Contains(token, StringComparison.OrdinalIgnoreCase)) ||
+                    (item.Purchases != null && item.Purchases.Any(p =>
+                        (!string.IsNullOrEmpty(p.MasterPONo) && p.MasterPONo.Contains(token, StringComparison.OrdinalIgnoreCase)) ||
+                        (!string.IsNullOrEmpty(p.MakerName) && p.MakerName.Contains(token, StringComparison.OrdinalIgnoreCase))));
+
+                if (!matched) return false;
+            }
+            return true;
+        }
+
+        private static bool IsItemInvalid(PpcOrderItemDto i) =>
+            i.StockQty > i.AvailableInHandStock ||
+            i.StockQty < i.MinAllowedStockQty ||
+            i.SFStockAllocations.Any(a => a.AllocatedQty < a.AlreadyIssuedQty || a.AllocatedQty > a.AvailableQty) ||
+            i.Purchases.Where(p => !string.Equals(p.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
+                .Any(p => p.PurchaseQty <= 0 || p.ProcessID <= 0 || (p.IsIssued && p.PurchaseQty < p.ReceivedQty)) ||
+            i.HubSchedules.Any(h => h.StartDate > h.EndDate);
+
+        public List<PpcOrderItemDto> HiddenInvalidItems =>
+            HasActiveItemSearch && OrderHeader != null
+                ? OrderHeader.Items.Where(i => i.Authorized && IsItemInvalid(i) && !MatchesItemSearch(i)).ToList()
+                : new List<PpcOrderItemDto>();
+
+        public void OnItemSearchInput(ChangeEventArgs e)
+        {
+            ItemSearchInput = e.Value?.ToString() ?? string.Empty;
+            CancelPendingSearchDebounce();
+
+            if (string.IsNullOrWhiteSpace(ItemSearchInput))
+            {
+                AppliedItemSearch = string.Empty;
+                return;
+            }
+
+            var cts = new CancellationTokenSource();
+            _searchDebounceCts = cts;
+            var pendingText = ItemSearchInput.Trim();
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(250, cts.Token);
+                    await InvokeAsync(() =>
+                    {
+                        if (!cts.IsCancellationRequested && !_isDisposed)
+                        {
+                            AppliedItemSearch = pendingText;
+                            StateHasChanged();
+                        }
+                    });
+                }
+                catch (TaskCanceledException) { }
+                catch (ObjectDisposedException) { }
+            });
+        }
+
+        public void OnItemSearchKeyDown(KeyboardEventArgs e)
+        {
+            if (e.Key == "Enter")
+            {
+                CancelPendingSearchDebounce();
+                AppliedItemSearch = ItemSearchInput.Trim();
+            }
+            else if (e.Key == "Escape")
+            {
+                ClearItemSearch();
+            }
+        }
+
+        public void ClearItemSearch()
+        {
+            CancelPendingSearchDebounce();
+            ItemSearchInput = string.Empty;
+            AppliedItemSearch = string.Empty;
+        }
+
+        public void JumpToItem(string compItemId, string targetTab = "ToPlan")
+        {
+            CancelPendingSearchDebounce();
+            ItemSearchInput = compItemId;
+            AppliedItemSearch = compItemId;
+            ActiveTab = targetTab;
+        }
+
+        private void CancelPendingSearchDebounce()
+        {
+            if (_searchDebounceCts != null)
+            {
+                try { _searchDebounceCts.Cancel(); } catch { }
+                try { _searchDebounceCts.Dispose(); } catch { }
+                _searchDebounceCts = null;
+            }
+        }
+
+        public void Dispose()
+        {
+            _isDisposed = true;
+            CancelPendingSearchDebounce();
+        }
+
         public bool CanSavePlan =>
             OrderHeader != null &&
             OrderHeader.Items.Any(i => i.Authorized) &&
             OrderHeader.Items.Any(i => i.Authorized && (i.IsPlanned || i.HasDeltaQty)) &&
-            !OrderHeader.Items.Where(i => i.Authorized).Any(i => i.StockQty > i.AvailableInHandStock || i.StockQty < i.MinAllowedStockQty) &&
-            !OrderHeader.Items.Where(i => i.Authorized).Any(i => i.SFStockAllocations.Any(a => a.AllocatedQty < a.AlreadyIssuedQty || a.AllocatedQty > a.AvailableQty)) &&
-            !OrderHeader.Items.Where(i => i.Authorized).Any(i => i.Purchases.Where(p => !string.Equals(p.Status, "Cancelled", StringComparison.OrdinalIgnoreCase)).Any(p => p.PurchaseQty <= 0 || p.ProcessID <= 0 || (p.IsIssued && p.PurchaseQty < p.ReceivedQty))) &&
-            !OrderHeader.Items.Where(i => i.Authorized).Any(i => i.HubSchedules.Any(h => h.StartDate > h.EndDate));
+            !OrderHeader.Items.Where(i => i.Authorized).Any(IsItemInvalid);
 
         // ── SF Stock Modal State ───────────────────────────────────────────────
         public PpcOrderItemDto? ActiveSfItem { get; set; }
@@ -143,6 +276,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
         protected override async Task OnInitializedAsync()
         {
             await InitializeCustomerRestrictionAsync();
+            await LoadDefaultExcessQtyPercentageAsync();
             await LoadAuthorizedOrdersAsync();
 
             string? initialOrderNo = !string.IsNullOrWhiteSpace(OrderNoParam)
@@ -154,6 +288,25 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                 SelectedOrderNo = initialOrderNo.Trim();
                 SelectedOrderItem = AuthorizedOrders.FirstOrDefault(o => string.Equals(o.OrderNo, SelectedOrderNo, StringComparison.OrdinalIgnoreCase));
                 await LoadOrderDetailsAsync(SelectedOrderNo);
+            }
+        }
+
+        private async Task LoadDefaultExcessQtyPercentageAsync()
+        {
+            DefaultExcessQtyPercentage = 50;
+            try
+            {
+                var val = await DbHelper.getGeneralDataValueAsync("PPC_DefaultExcessQtyPercentage");
+                if (!string.IsNullOrWhiteSpace(val) &&
+                    double.TryParse(val.Trim(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double parsed) &&
+                    parsed >= 0 && parsed <= 1000)
+                {
+                    DefaultExcessQtyPercentage = parsed;
+                }
+            }
+            catch
+            {
+                DefaultExcessQtyPercentage = 50;
             }
         }
 
@@ -273,6 +426,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
             SelectedOrderItem = order;
             SelectedOrderNo = order?.OrderNo ?? string.Empty;
             _unlockedRevisionItemIds.Clear();
+            ClearItemSearch();
 
             if (!string.IsNullOrWhiteSpace(SelectedOrderNo))
             {
@@ -576,6 +730,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                 MakerName = null,
                 PurchaseQty = Math.Max(0, item.ProductionQty),
                 PurchaseRate = 0,
+                ExcessQtyPercentage = DefaultExcessQtyPercentage,
                 Status = "Active"
             };
 
@@ -691,6 +846,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
             {
                 if (item.StockQty < item.MinAllowedStockQty)
                 {
+                    if (HasActiveItemSearch && !MatchesItemSearch(item)) JumpToItem(item.CompItemID, "ToPlan");
                     NotificationService.Notify(new NotificationMessage
                     {
                         Severity = NotificationSeverity.Warning,
@@ -703,6 +859,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
 
                 if (item.StockQty > item.AvailableInHandStock)
                 {
+                    if (HasActiveItemSearch && !MatchesItemSearch(item)) JumpToItem(item.CompItemID, "ToPlan");
                     NotificationService.Notify(new NotificationMessage
                     {
                         Severity = NotificationSeverity.Warning,
@@ -717,6 +874,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                 {
                     if (sfAlloc.AllocatedQty < sfAlloc.AlreadyIssuedQty)
                     {
+                        if (HasActiveItemSearch && !MatchesItemSearch(item)) JumpToItem(item.CompItemID, "ToPlan");
                         NotificationService.Notify(new NotificationMessage
                         {
                             Severity = NotificationSeverity.Warning,
@@ -729,6 +887,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
 
                     if (sfAlloc.AllocatedQty > sfAlloc.AvailableQty)
                     {
+                        if (HasActiveItemSearch && !MatchesItemSearch(item)) JumpToItem(item.CompItemID, "ToPlan");
                         NotificationService.Notify(new NotificationMessage
                         {
                             Severity = NotificationSeverity.Warning,
@@ -743,6 +902,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                 var activePurchases = item.Purchases.Where(p => !string.Equals(p.Status, "Cancelled", StringComparison.OrdinalIgnoreCase)).ToList();
                 if (activePurchases.Any(p => p.PurchaseQty <= 0 || p.ProcessID <= 0))
                 {
+                    if (HasActiveItemSearch && !MatchesItemSearch(item)) JumpToItem(item.CompItemID, "ToPlan");
                     NotificationService.Notify(new NotificationMessage
                     {
                         Severity = NotificationSeverity.Warning,
@@ -757,6 +917,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                 {
                     if (p.PurchaseQty < p.ReceivedQty)
                     {
+                        if (HasActiveItemSearch && !MatchesItemSearch(item)) JumpToItem(item.CompItemID, "ToPlan");
                         NotificationService.Notify(new NotificationMessage
                         {
                             Severity = NotificationSeverity.Warning,
@@ -770,6 +931,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
 
                 if (item.HubSchedules.Any(h => h.StartDate > h.EndDate))
                 {
+                    if (HasActiveItemSearch && !MatchesItemSearch(item)) JumpToItem(item.CompItemID, "ToPlan");
                     NotificationService.Notify(new NotificationMessage
                     {
                         Severity = NotificationSeverity.Warning,
@@ -820,6 +982,13 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
 
                     await LoadAuthorizedOrdersAsync();
                     await LoadOrderDetailsAsync(OrderHeader.OrderNo, preserveActiveTab: false);
+
+                    if (HasActiveItemSearch &&
+                        ((ActiveTab == "ToPlan" && !FilteredToPlanItems.Any()) ||
+                         (ActiveTab == "Planned" && !FilteredLockedPlannedItems.Any())))
+                    {
+                        ClearItemSearch();
+                    }
                 }
                 else
                 {

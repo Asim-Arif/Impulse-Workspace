@@ -193,6 +193,18 @@
                                     <span title="Time before cancellation">Cancelled after <strong>@timeToCancel</strong></span>
                                 }
                             </div>
+                            @if (!string.IsNullOrWhiteSpace(task.LatestComment))
+                            {
+                                var isDoneCard = task.Status == TaskItemStatus.Completed;
+                                <div class="mt-2 px-2 py-1 rounded-2 border @(isDoneCard ? "bg-success-subtle border-success-subtle text-success-emphasis" : "bg-light border-light-subtle text-secondary")" style="font-size: 0.75rem; line-height: 1.35;">
+                                    <i class="fas fa-comment-dots me-1 opacity-75"></i>
+                                    <span>@(task.LatestComment.Length > 120 ? task.LatestComment.Substring(0, 120) + "..." : task.LatestComment)</span>
+                                    @if (!string.IsNullOrWhiteSpace(task.LatestCommentBy))
+                                    {
+                                        <span class="text-muted ms-1" style="font-size: 0.68rem;">— @task.LatestCommentBy</span>
+                                    }
+                                </div>
+                            }
                             <div class="task-card-meta">
                                 <div class="task-card-assignee">
                                     <div class="avatar avatar-sm" style="width:22px;height:22px;font-size:0.6rem; padding: 0; overflow: hidden;">
@@ -663,7 +675,7 @@
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; font-size: 0.88rem;">
                 <div><strong>Assigned To:</strong> @GetTaskAssigneesDisplay(selectedTask)</div>
                 <div><strong>Assigned By:</strong> @(selectedTask.Assigner?.FullName ?? "Unknown")</div>
-                <div><strong>Created:</strong> @selectedTask.CreatedAt.ToString("MMM dd, yyyy hh:mm tt")</div>
+                <div><strong>Created:</strong> @FormatLocalTime(selectedTask.CreatedAt)</div>
                 <div><strong>Due:</strong> @(selectedTask.DueDate?.ToString("MMM dd, yyyy") ?? "No due date")</div>
             </div>
 
@@ -745,7 +757,7 @@
                             <div class="step-dot bg-secondary"></div>
                             <div class="step-content">
                                 <div class="step-title"><strong>Task Created (Pending)</strong></div>
-                                <div class="step-time">@selectedTask.CreatedAt.ToString("MMM dd, yyyy hh:mm tt")</div>
+                                <div class="step-time">@FormatLocalTime(selectedTask.CreatedAt)</div>
                             </div>
                         </div>
 
@@ -766,7 +778,7 @@
                                             <span class="text-muted" style="font-size: 0.78rem;">by @history.ChangedBy.FullName</span>
                                         }
                                     </div>
-                                    <div class="step-time">@history.ChangedAt.ToString("MMM dd, yyyy hh:mm tt")</div>
+                                    <div class="step-time">@FormatLocalTime(history.ChangedAt)</div>
                                 </div>
                             </div>
                         }
@@ -775,20 +787,48 @@
                 else
                 {
                     <div class="text-muted" style="font-size: 0.82rem;">
-                        <i class="bi bi-info-circle me-1"></i>Created on @selectedTask.CreatedAt.ToString("MMM dd, yyyy hh:mm tt"). Currently in <strong>@selectedTask.Status</strong>.
+                        <i class="bi bi-info-circle me-1"></i>Created on @FormatLocalTime(selectedTask.CreatedAt). Currently in <strong>@selectedTask.Status</strong>.
                     </div>
                 }
             </div>
 
             <div class="form-group">
                 <label class="form-label">Update Status</label>
-                <select class="form-control" @onchange="UpdateStatus">
-                    <option value="0" selected="@(selectedTask.Status == TaskItemStatus.Pending)">Pending</option>
-                    <option value="1" selected="@(selectedTask.Status == TaskItemStatus.InProgress)">In Progress</option>
-                    <option value="2" selected="@(selectedTask.Status == TaskItemStatus.Completed)">Completed</option>
-                    <option value="3" selected="@(selectedTask.Status == TaskItemStatus.Cancelled)">Cancelled</option>
+                <select class="form-control" value="@((int)(showCompletionRemarksPrompt ? TaskItemStatus.Completed : selectedTask.Status))" @onchange="UpdateStatus" disabled="@isCompletingTask">
+                    <option value="0">Pending</option>
+                    <option value="1">In Progress</option>
+                    <option value="2">Completed</option>
+                    <option value="3">Cancelled</option>
                 </select>
             </div>
+
+            @if (showCompletionRemarksPrompt)
+            {
+                <div class="mt-3 p-3 rounded-3 border border-success bg-success bg-opacity-10">
+                    <div class="fw-semibold text-success-emphasis mb-2" style="font-size: 0.85rem;">
+                        <i class="fas fa-comment-dots me-1"></i> Completion Remarks Required
+                    </div>
+                    <textarea class="form-control form-control-sm"
+                              rows="3"
+                              @bind="completionRemarks"
+                              placeholder="Enter what was completed / closing remarks (required)..."
+                              disabled="@isCompletingTask"></textarea>
+                    @if (!string.IsNullOrEmpty(completionRemarksError))
+                    {
+                        <div class="text-danger small mt-1">
+                            <i class="fas fa-exclamation-circle me-1"></i>@completionRemarksError
+                        </div>
+                    }
+                    <div class="d-flex justify-content-end gap-2 mt-2">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CancelCompletionPrompt" disabled="@isCompletingTask">
+                            <i class="fas fa-times me-1"></i> Cancel
+                        </button>
+                        <button type="button" class="btn btn-success btn-sm" @onclick="ConfirmCompleteWithRemarks" disabled="@isCompletingTask">
+                            <i class="fas fa-check me-1"></i> @(isCompletingTask ? "Saving..." : "Confirm & Complete")
+                        </button>
+                    </div>
+                </div>
+            }
 
             <h4 style="font-size: 0.95rem; font-weight: 600; margin-bottom: 12px; margin-top: 20px;">Attachments</h4>
             @if (selectedTask.Attachments?.Any() == true)
@@ -831,7 +871,7 @@
                     <div style="padding: 10px; border-bottom: 1px solid var(--border-light);">
                         <div class="d-flex align-center gap-8 mb-8">
                             <strong style="font-size: 0.88rem;">@(c.User?.FullName ?? "Unknown")</strong>
-                            <span class="text-muted" style="font-size: 0.75rem;">@c.CreatedAt.ToString("MMM dd, hh:mm tt")</span>
+                            <span class="text-muted" style="font-size: 0.75rem;">@FormatLocalTime(c.CreatedAt, "MMM dd, hh:mm tt")</span>
                         </div>
                         <p style="font-size: 0.88rem; color: var(--text-secondary);">@c.Content</p>
                     </div>
@@ -1505,6 +1545,9 @@
 
     private async Task SelectTask(TaskItem task)
     {
+        showCompletionRemarksPrompt = false;
+        completionRemarks = "";
+        completionRemarksError = null;
         selectedTask = await TaskService.GetTaskByIdAsync(task.Id);
         var isAssignedToCurrent = currentUser != null && IsTaskAssignedToUser(task, currentUser.Id);
         if (!task.IsRead && isAssignedToCurrent)
@@ -1530,13 +1573,76 @@
         StateHasChanged();
     }
 
+    private bool showCompletionRemarksPrompt = false;
+    private string completionRemarks = "";
+    private string? completionRemarksError;
+    private bool isCompletingTask = false;
+
     private async Task UpdateStatus(ChangeEventArgs e)
     {
         if (selectedTask == null || e.Value == null || currentUser == null) return;
         var status = (TaskItemStatus)int.Parse(e.Value.ToString()!);
+
+        // Require completion remarks before completing manual tasks
+        if (status == TaskItemStatus.Completed
+            && selectedTask.Status != TaskItemStatus.Completed
+            && string.IsNullOrWhiteSpace(selectedTask.SourceEntityType))
+        {
+            showCompletionRemarksPrompt = true;
+            completionRemarks = "";
+            completionRemarksError = null;
+            StateHasChanged();
+            return;
+        }
+
+        showCompletionRemarksPrompt = false;
+        completionRemarks = "";
+        completionRemarksError = null;
+
         await TaskService.UpdateStatusAsync(selectedTask.Id, status, currentUser.Id);
         selectedTask = await TaskService.GetTaskByIdAsync(selectedTask.Id);
         await LoadTasks();
+    }
+
+    private void CancelCompletionPrompt()
+    {
+        showCompletionRemarksPrompt = false;
+        completionRemarks = "";
+        completionRemarksError = null;
+    }
+
+    private async Task ConfirmCompleteWithRemarks()
+    {
+        completionRemarksError = null;
+        if (selectedTask == null || currentUser == null) return;
+
+        if (string.IsNullOrWhiteSpace(completionRemarks))
+        {
+            completionRemarksError = "Please enter completion remarks before marking this task as Completed.";
+            return;
+        }
+
+        isCompletingTask = true;
+        try
+        {
+            await TaskService.AddCommentAsync(new TaskComment
+            {
+                TaskId = selectedTask.Id,
+                UserId = currentUser.Id,
+                Content = completionRemarks.Trim()
+            });
+            await TaskService.UpdateStatusAsync(selectedTask.Id, TaskItemStatus.Completed, currentUser.Id);
+
+            showCompletionRemarksPrompt = false;
+            completionRemarks = "";
+            completionRemarksError = null;
+            selectedTask = await TaskService.GetTaskByIdAsync(selectedTask.Id);
+            await LoadTasks();
+        }
+        finally
+        {
+            isCompletingTask = false;
+        }
     }
 
     private string? commentError;
@@ -1559,7 +1665,8 @@
             Content = newComment.Trim()
         });
         newComment = "";
-        selectedTask = null; // Close the modal
+        selectedTask = await TaskService.GetTaskByIdAsync(selectedTask.Id);
+        await LoadTasks();
     }
 
     private async Task HandleFileUpload(InputFileChangeEventArgs e)
@@ -1646,6 +1753,14 @@
         if (ts.TotalMinutes < 60) return $"{(int)ts.TotalMinutes}m {ts.Seconds}s";
         if (ts.TotalHours < 24) return $"{(int)ts.TotalHours}h {ts.Minutes}m";
         return $"{(int)ts.TotalDays}d {ts.Hours}h";
+    }
+
+    private static string FormatLocalTime(DateTime utcTime, string format = "MMM dd, yyyy hh:mm tt")
+    {
+        var local = utcTime.Kind == DateTimeKind.Local
+            ? utcTime
+            : DateTime.SpecifyKind(utcTime, DateTimeKind.Utc).ToLocalTime();
+        return local.ToString(format);
     }
 
     private string GetTimeToNextState(TaskItem task, TaskItemStatus from, TaskItemStatus to)

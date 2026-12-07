@@ -556,6 +556,7 @@ builder.Services.AddScoped<DataAccessLibrary.Interface.Setup.IWorkflowConfigurat
 builder.Services.AddScoped<DataAccessLibrary.Interface.Setup.IRemoteAccessDataAccess, DataAccessLibrary.DAC.Setup.RemoteAccessDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Security.IFactoryIpSecurityService, Impulse.Services.Security.FactoryIpSecurityService>();
 builder.Services.AddSingleton<Impulse.Services.Security.ISystemLockdownService, Impulse.Services.Security.SystemLockdownService>();
+builder.Services.AddScoped<Impulse.Services.Security.IUserLoginHistoryService, Impulse.Services.Security.UserLoginHistoryService>();
 builder.Services.AddScoped<Impulse.Services.Setup.IUserService, Impulse.Services.Setup.UserService>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Setup.IUserPermissionDataAccess, DataAccessLibrary.DAC.Setup.UserPermissionDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Setup.IUserPermissionService, Impulse.Services.Setup.UserPermissionService>();

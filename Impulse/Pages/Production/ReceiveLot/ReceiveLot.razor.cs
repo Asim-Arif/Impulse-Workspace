@@ -307,6 +307,8 @@ namespace Impulse.Pages.Production.ReceiveLot
 
         public async Task SaveReceiving()
         {
+            if (IsSaving) return;
+
             if (LotHeader == null)
             {
                 NotificationService.Notify(new Radzen.NotificationMessage

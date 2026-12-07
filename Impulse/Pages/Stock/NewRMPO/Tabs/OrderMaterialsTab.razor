@@ -207,6 +207,15 @@
     }
 
     <div class="col-md-1">
+        <label class="form-label fw-bold text-secondary mb-1 text-nowrap" style="font-size:0.8rem;" title="@(SelectedMaterial != null && !string.IsNullOrEmpty(SelectedMaterial.Unit) ? $"Current stock in hand ({SelectedMaterial.Unit})" : "Current stock in hand")">In Hand Qty</label>
+        <input type="text"
+               class="form-control form-control-sm text-end bg-light font-monospace fw-bold @(InHandQty.HasValue ? (InHandQty.Value > 0 ? "text-primary" : "text-danger") : "text-muted")"
+               value="@(InHandQty.HasValue ? InHandQty.Value.ToString("0.##") : "-")"
+               title="@(InHandQty.HasValue && SelectedMaterial != null && !string.IsNullOrEmpty(SelectedMaterial.Unit) ? $"{InHandQty.Value:0.##} {SelectedMaterial.Unit}" : "")"
+               readonly
+               placeholder="-" />
+    </div>
+    <div class="col-md-1">
         <label class="form-label fw-bold text-secondary mb-1" style="font-size:0.8rem;" title="Most recent purchase rate for this vendor">Prev Rate</label>
         <input type="text" class="form-control form-control-sm text-end bg-light text-muted font-monospace fw-bold" value="@(PreviousRate.HasValue ? PreviousRate.Value.ToString("0.##") : "-")" readonly placeholder="-" />
     </div>
@@ -218,7 +227,7 @@
         <label class="form-label fw-bold text-secondary mb-1" style="font-size:0.8rem;">Quantity</label>
         <input type="number" class="form-control form-control-sm text-end" @bind="NewQty" step="0.01" />
     </div>
-    <div class="@(Order.POType > 0 ? "col-md-3" : "col-md-4")">
+    <div class="@(Order.POType > 0 ? "col-md-2" : "col-md-3")">
         <label class="form-label fw-bold text-secondary mb-1" style="font-size:0.8rem;">Remarks</label>
         <input type="text" class="form-control form-control-sm" @bind="NewItemRemarks" />
     </div>
@@ -240,6 +249,7 @@
                 <th>Material Description</th>
                 <th>Material Type</th>
                 <th class="text-end">Price/Unit</th>
+                <th class="text-end">In Hand Qty</th>
                 <th class="text-end">Order Qty</th>
                 <th class="text-end">Amount</th>
                 <th>Remarks</th>
@@ -250,7 +260,7 @@
             @if (Order.OrderDetails == null || !Order.OrderDetails.Any())
             {
                 <tr>
-                    <td colspan="9" class="text-center text-muted py-4">No materials added to this order.</td>
+                    <td colspan="10" class="text-center text-muted py-4">No materials added to this order.</td>
                 </tr>
             }
             else
@@ -275,6 +285,9 @@
                             {
                                 @(item.Rate?.ToString("N2"))
                             }
+                        </td>
+                        <td class="text-end font-monospace @(item.InHandQty.HasValue ? (item.InHandQty.Value > 0 ? "text-primary fw-semibold" : "text-danger") : "text-muted")">
+                            @(item.InHandQty.HasValue ? item.InHandQty.Value.ToString("N2") : "-")
                         </td>
                         <td class="text-end">
                             @if (isEditing)

@@ -255,6 +255,8 @@ namespace Impulse.Pages.Production.ReceiveAgainstPO
 
         public async Task SaveReceiving()
         {
+            if (IsSaving) return;
+
             if (MasterPO == null)
             {
                 NotificationService.Notify(new Radzen.NotificationMessage

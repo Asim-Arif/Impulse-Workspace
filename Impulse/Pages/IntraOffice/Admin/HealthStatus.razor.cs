@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Threading.Tasks;
 using Impulse.Services;
 using Impulse.Services.IntraOffice;
+using Impulse.Services.Security;
 using Impulse.Shared.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Configuration;
@@ -18,6 +19,7 @@ namespace Impulse.Pages.IntraOffice.Admin
         [Inject] private IIntraOfficeService IntraOfficeService { get; set; } = null!;
         [Inject] private IActiveCircuitTracker CircuitTracker { get; set; } = null!;
         [Inject] private IConfiguration Configuration { get; set; } = null!;
+        [Inject] private IUserLoginHistoryService LoginHistoryService { get; set; } = null!;
 
         protected bool IsRefreshing { get; set; } = false;
         protected bool IsDbHealthy { get; set; } = true;
@@ -38,6 +40,14 @@ namespace Impulse.Pages.IntraOffice.Admin
         protected string UserSearchText { get; set; } = string.Empty;
         protected TableSortState SortState { get; } = new();
 
+        // User Login & Logout History
+        protected List<UserLoginHistoryRecord> LoginHistory { get; set; } = new();
+        protected bool IsLoadingHistory { get; set; } = false;
+        protected DateTime HistoryFromDate { get; set; } = DateTime.Today.AddDays(-7);
+        protected DateTime HistoryToDate { get; set; } = DateTime.Today;
+        protected string HistoryStatusFilter { get; set; } = "All";
+        protected string HistorySearchText { get; set; } = string.Empty;
+
         protected IEnumerable<ActiveCircuitInfo> FilteredCircuits => ActiveCircuits
             .Where(c => ShowReconnecting || c.IsConnected)
             .Where(c => string.IsNullOrWhiteSpace(UserSearchText) ||
@@ -53,7 +63,52 @@ namespace Impulse.Pages.IntraOffice.Admin
             CircuitTracker.OnChanged += HandleCircuitsChanged;
             RefreshLiveUsers();
             await RefreshHealthStatusAsync();
+            await LoadLoginHistoryAsync();
         }
+
+        protected async Task LoadLoginHistoryAsync()
+        {
+            IsLoadingHistory = true;
+            try
+            {
+                LoginHistory = await LoginHistoryService.GetRecentHistoryAsync(
+                    HistoryFromDate,
+                    HistoryToDate,
+                    HistorySearchText,
+                    HistoryStatusFilter,
+                    300);
+            }
+            finally
+            {
+                IsLoadingHistory = false;
+            }
+        }
+
+        protected static string FormatSessionDuration(DateTime loginTime, DateTime? logoutTime)
+        {
+            if (!logoutTime.HasValue) return "—";
+            var span = logoutTime.Value - loginTime;
+            if (span.TotalSeconds < 0) return "—";
+            if (span.TotalMinutes < 1) return "< 1m";
+            if (span.TotalHours < 1) return $"{(int)span.TotalMinutes}m";
+            return $"{(int)span.TotalHours}h {span.Minutes}m";
+        }
+
+        protected static string GetLoginStatusBadgeClass(string status) => status switch
+        {
+            "Success" => "bg-success-subtle text-success border border-success-subtle",
+            "Failed" => "bg-danger-subtle text-danger border border-danger-subtle",
+            _ => "bg-warning-subtle text-warning-emphasis border border-warning-subtle"
+        };
+
+        protected static string GetLogoutReasonBadgeClass(string? reason) => reason switch
+        {
+            "Manual" => "bg-secondary-subtle text-secondary border",
+            "IdleTimeout" => "bg-warning-subtle text-warning-emphasis border border-warning-subtle",
+            "BrowserClosed" => "bg-info-subtle text-info-emphasis border border-info-subtle",
+            "RemoteExpired" => "bg-danger-subtle text-danger border border-danger-subtle",
+            _ => "bg-light text-muted border"
+        };
 
         private void ResolveDatabaseName()
         {

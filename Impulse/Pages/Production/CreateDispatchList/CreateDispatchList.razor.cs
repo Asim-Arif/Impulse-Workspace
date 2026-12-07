@@ -620,6 +620,8 @@ namespace Impulse.Pages.Production.CreateDispatchList
 
         public async Task SaveDispatchList()
         {
+            if (IsSaving) return;
+
             if (string.IsNullOrWhiteSpace(DispatchListNo))
             {
                 NotificationService.Notify(new Radzen.NotificationMessage

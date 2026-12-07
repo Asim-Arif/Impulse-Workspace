@@ -132,11 +132,14 @@ namespace DataAccessLibrary.DAC.Production
         {
             string prefix = $"RCV-{DateTime.Today:yyMMdd}-";
             const string sql = @"
-                SELECT MAX(CAST(RIGHT(RcvNo, LEN(RcvNo) - 13) AS INT))
-                FROM RcvItemsSimple
-                WHERE RcvNo LIKE @PrefixPattern";
+                SELECT MAX(TRY_CAST(SUBSTRING(LTRIM(RTRIM(RcvNo)), @PrefixLen + 1, 20) AS INT))
+                FROM RcvItemsSimple WITH (UPDLOCK, HOLDLOCK)
+                WHERE LTRIM(RTRIM(RcvNo)) LIKE @PrefixPattern";
 
-            int maxSeq = await db.ExecuteScalarAsync<int?>(sql, new { PrefixPattern = $"{prefix}%" }, tx) ?? 0;
+            int maxSeq = await db.ExecuteScalarAsync<int?>(
+                sql,
+                new { PrefixLen = prefix.Length, PrefixPattern = $"{prefix}%" },
+                tx) ?? 0;
             return $"{prefix}{(maxSeq + 1):D3}";
         }
 

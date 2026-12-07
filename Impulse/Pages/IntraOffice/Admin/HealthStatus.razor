@@ -232,6 +232,103 @@
                     </div>
                 </div>
             </div>
+
+            <!-- User Login & Logout History Section -->
+            <div class="card border border-light-subtle shadow-sm mt-3 bg-white" style="border-radius: 10px;">
+                <div class="card-body p-3">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="d-flex align-items-center justify-content-center bg-info-subtle text-info rounded-3" style="width: 36px; height: 36px;">
+                                <i class="fas fa-history"></i>
+                            </div>
+                            <div>
+                                <h6 class="mb-0 fw-bold text-dark">User Login &amp; Logout History</h6>
+                                <small class="text-secondary">Audit trail of logins, failed/blocked attempts, and how each session ended</small>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <input type="date" class="form-control form-control-sm" style="width: 135px;" @bind="HistoryFromDate" />
+                            <input type="date" class="form-control form-control-sm" style="width: 135px;" @bind="HistoryToDate" />
+                            <select class="form-select form-select-sm" style="width: 130px;" @bind="HistoryStatusFilter" @bind:after="LoadLoginHistoryAsync">
+                                <option value="All">All Statuses</option>
+                                <option value="Success">Success</option>
+                                <option value="Failed">Failed</option>
+                                <option value="Blocked">Blocked</option>
+                            </select>
+                            <div class="input-group input-group-sm" style="width: 210px;">
+                                <span class="input-group-text bg-light"><i class="fas fa-search text-muted"></i></span>
+                                <input type="text" class="form-control form-control-sm" placeholder="User, IP, reason..."
+                                       @bind="HistorySearchText" />
+                            </div>
+                            <button type="button" class="btn btn-sm btn-primary" @onclick="LoadLoginHistoryAsync" disabled="@IsLoadingHistory">
+                                <i class="fas fa-sync-alt @(IsLoadingHistory ? "fa-spin" : "") me-1"></i> Load
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive rounded-3 border" style="max-height: 45vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.85rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.76rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th style="width: 45px;">#</th>
+                                    <th>User</th>
+                                    <th style="width: 130px;">Status</th>
+                                    <th style="width: 130px;">IP Address</th>
+                                    <th style="width: 140px;">Browser / Device</th>
+                                    <th style="width: 155px;">Login Time</th>
+                                    <th style="width: 155px;">Logout Time</th>
+                                    <th style="width: 120px;">Logout Type</th>
+                                    <th style="width: 85px;">Duration</th>
+                                    <th>Notes / Reason</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!LoginHistory.Any())
+                                {
+                                    <tr>
+                                        <td colspan="10" class="text-center py-4 text-muted">
+                                            <i class="fas fa-shield-alt me-1"></i> No login history records found for the selected filter.
+                                        </td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    int hIdx = 1;
+                                    @foreach (var h in LoginHistory)
+                                    {
+                                        <tr>
+                                            <td class="text-muted">@(hIdx++)</td>
+                                            <td class="fw-semibold text-dark">@h.UserName</td>
+                                            <td>
+                                                <span class="badge @GetLoginStatusBadgeClass(h.Status)">@h.Status</span>
+                                            </td>
+                                            <td class="text-secondary font-monospace small">@(h.IpAddress ?? "-")</td>
+                                            <td class="text-secondary small">@(h.Browser ?? "-")</td>
+                                            <td class="small text-dark">@h.LoginTime.ToString("dd-MMM-yy hh:mm tt")</td>
+                                            <td class="small text-secondary">
+                                                @(h.LogoutTime.HasValue ? h.LogoutTime.Value.ToString("dd-MMM-yy hh:mm tt") : (h.Status == "Success" ? "Active / Open" : "—"))
+                                            </td>
+                                            <td>
+                                                @if (!string.IsNullOrWhiteSpace(h.LogoutReason))
+                                                {
+                                                    <span class="badge @GetLogoutReasonBadgeClass(h.LogoutReason)">@h.LogoutReason</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted small">—</span>
+                                                }
+                                            </td>
+                                            <td class="small text-secondary">@FormatSessionDuration(h.LoginTime, h.LogoutTime)</td>
+                                            <td class="small text-muted">@(h.FailureReason ?? "")</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </div>

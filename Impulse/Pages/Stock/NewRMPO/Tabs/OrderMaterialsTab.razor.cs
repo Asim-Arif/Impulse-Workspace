@@ -113,6 +113,7 @@ namespace Impulse.Pages.Stock.NewRMPO.Tabs
             {
                 _selectedMaterial = value;
                 if (value != null) SelectedMaterialId = value.RMID1;
+                _ = LoadInHandQtyAsync();
                 _ = LoadPreviousRateAsync();
             }
         }
@@ -121,12 +122,47 @@ namespace Impulse.Pages.Stock.NewRMPO.Tabs
         public bool ShowPicture { get; set; }
 
         public RawMaterialLookupModel SelectedForMaterial { get; set; }
+        public double? InHandQty { get; set; }
         public float? PreviousRate { get; set; }
         public float NewRate { get; set; }
         public float NewQty { get; set; }
         public string NewItemRemarks { get; set; }
 
         private int editingRowIndex = -1;
+
+        private async Task LoadInHandQtyAsync()
+        {
+            var requestedMatId = SelectedMaterial?.RMID1;
+            if (string.IsNullOrWhiteSpace(requestedMatId))
+            {
+                InHandQty = null;
+                await InvokeAsync(StateHasChanged);
+                return;
+            }
+
+            try
+            {
+                var safeMatId = requestedMatId.Replace("'", "''");
+                var qtyResult = await DbHelper.getSingleDoubleValueasync(
+                    "TOP 1 ISNULL(QtyInStock, 0)",
+                    "dbo.VRM",
+                    $"WHERE RMID1 = '{safeMatId}'");
+
+                // Ignore stale response if user switched to a different material while awaiting
+                if (!string.Equals(SelectedMaterial?.RMID1, requestedMatId, System.StringComparison.OrdinalIgnoreCase))
+                    return;
+
+                InHandQty = qtyResult;
+            }
+            catch
+            {
+                if (string.Equals(SelectedMaterial?.RMID1, requestedMatId, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    InHandQty = null;
+                }
+            }
+            await InvokeAsync(StateHasChanged);
+        }
 
         private async Task LoadPreviousRateAsync()
         {
@@ -306,6 +342,7 @@ namespace Impulse.Pages.Stock.NewRMPO.Tabs
             // Reset selected items if needed
             SelectedMaterial = null;
             SelectedForMaterial = null;
+            InHandQty = null;
         }
 
         private void AddMaterial()
@@ -339,6 +376,7 @@ namespace Impulse.Pages.Stock.NewRMPO.Tabs
                 RMID = SelectedMaterial.RMID1,
                 RMName = SelectedMaterial.RMName,
                 Unit = SelectedMaterial.Unit,
+                InHandQty = InHandQty,
                 Rate = NewRate,
                 Qty = NewQty,
                 ItemRemarks = NewItemRemarks,
@@ -357,6 +395,7 @@ namespace Impulse.Pages.Stock.NewRMPO.Tabs
             // Reset inputs
             SelectedMaterial = null;
             SelectedForMaterial = null;
+            InHandQty = null;
             PreviousRate = null;
             NewRate = 0;
             NewQty = 0;

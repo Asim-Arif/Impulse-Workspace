@@ -176,9 +176,11 @@ namespace DataAccessLibrary.DAC.Stock
                         SELECT 
                             d.EntryID, d.OrderNo, d.RMID, d.Rate, d.Qty, d.ForRMID, d.CCItem, d.ItemRemarks,
                             r.RMName, r.Unit,
+                            ISNULL(v.QtyInStock, 0) AS InHandQty,
                             'Raw Material' AS RMType
                         FROM VendOrderDetail d
                         LEFT JOIN RM r ON r.RMID1 = d.RMID
+                        LEFT JOIN dbo.VRM v ON v.RMID1 = d.RMID
                         WHERE d.OrderNo = @orderNo;
                     ";
                     var details = await connection.QueryAsync<VendOrderDetailViewModel>(sqlDetails, new { orderNo });

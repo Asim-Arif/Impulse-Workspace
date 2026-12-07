@@ -17,6 +17,7 @@ namespace DataAccessLibrary.Models.ViewModels.Stock
         public string RMName { get; set; }
         public string RMType { get; set; }
         public string Unit { get; set; }
+        public double? InHandQty { get; set; }
         public float Amount => (Rate ?? 0) * (Qty ?? 0);
     }
 }

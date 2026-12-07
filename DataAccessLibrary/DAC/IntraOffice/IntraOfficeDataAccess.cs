@@ -640,12 +640,22 @@ namespace DataAccessLibrary.DAC.IntraOffice
                         t.AdditionalAssigneeIds, t.AssignedToNames, t.StartedAt,
                         t.CreatedAt, t.UpdatedAt, t.CompletedAt,
                         t.SourceEntityType, t.SourceEntityRefId, t.TargetRole, t.CompletedBy, t.ActionUrl,
-                        t.LinkedCustCodes, t.LinkedOrders
+                        t.LinkedCustCodes, t.LinkedOrders,
+                        lc.LatestComment, lc.LatestCommentBy
                     FROM TaskItems t
                     LEFT JOIN Users u ON t.AssignedTo = u.UserName
                     LEFT JOIN Employees e ON u.EmpID = e.empid
                     LEFT JOIN Users bu ON t.AssignedBy = bu.UserName
                     LEFT JOIN Departments d ON t.DepartmentId = d.deptid
+                    OUTER APPLY (
+                        SELECT TOP 1
+                            tc.Content AS LatestComment,
+                            COALESCE(NULLIF(LTRIM(RTRIM(cu.FullUserName)), ''), tc.UserId) AS LatestCommentBy
+                        FROM TaskComments tc
+                        LEFT JOIN Users cu ON tc.UserId = cu.UserName
+                        WHERE tc.TaskId = t.Id
+                        ORDER BY tc.CreatedAt DESC, tc.Id DESC
+                    ) lc
                     WHERE (@RelatedToUser IS NULL 
                            OR t.AssignedBy = @RelatedToUser
                            OR t.AssignedTo = @RelatedToUser 
@@ -721,12 +731,22 @@ namespace DataAccessLibrary.DAC.IntraOffice
                         t.AdditionalAssigneeIds, t.AssignedToNames, t.StartedAt,
                         t.CreatedAt, t.UpdatedAt, t.CompletedAt,
                         t.SourceEntityType, t.SourceEntityRefId, t.TargetRole, t.CompletedBy, t.ActionUrl,
-                        t.LinkedCustCodes, t.LinkedOrders
+                        t.LinkedCustCodes, t.LinkedOrders,
+                        lc.LatestComment, lc.LatestCommentBy
                     FROM TaskItems t
                     LEFT JOIN Users u ON t.AssignedTo = u.UserName
                     LEFT JOIN Employees e ON u.EmpID = e.empid
                     LEFT JOIN Users bu ON t.AssignedBy = bu.UserName
                     LEFT JOIN Departments d ON t.DepartmentId = d.deptid
+                    OUTER APPLY (
+                        SELECT TOP 1
+                            tc.Content AS LatestComment,
+                            COALESCE(NULLIF(LTRIM(RTRIM(cu.FullUserName)), ''), tc.UserId) AS LatestCommentBy
+                        FROM TaskComments tc
+                        LEFT JOIN Users cu ON tc.UserId = cu.UserName
+                        WHERE tc.TaskId = t.Id
+                        ORDER BY tc.CreatedAt DESC, tc.Id DESC
+                    ) lc
                     WHERE t.Id = @Id";
 
                 var task = await db.QueryFirstOrDefaultAsync<TaskItem>(sql, new { Id = taskId });

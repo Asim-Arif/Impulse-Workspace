@@ -55,7 +55,7 @@
                 <!-- Row 1: Core Lookups -->
                 <div class="row g-2 align-items-end mb-2">
                     <!-- Maker Selector -->
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label class="form-label form-label-sm mb-1 fw-bold text-secondary">
                             <i class="fas fa-industry text-primary me-1"></i> Maker / Vendor <span class="text-danger">*</span>
                         </label>
@@ -83,7 +83,7 @@
                     </div>
 
                     <!-- Debit Head Selector -->
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label class="form-label form-label-sm mb-1 fw-bold text-secondary">
                             <i class="fas fa-book text-primary me-1"></i> Debit Head (Account) <span class="text-danger">*</span>
                         </label>
@@ -117,6 +117,20 @@
                             @foreach (var cat in Lookups.Categories)
                             {
                                 <option value="@cat.Id.ToString()">@cat.Name</option>
+                            }
+                        </select>
+                    </div>
+
+                    <!-- Process Filter (In-Memory) -->
+                    <div class="col-md-2">
+                        <label class="form-label form-label-sm mb-1 fw-bold text-secondary">
+                            <i class="fas fa-cogs text-primary me-1"></i> Process
+                        </label>
+                        <select class="form-select form-select-sm" @bind="SelectedProcess" @bind:after="OnProcessFilterChanged">
+                            <option value="">&lt;All Processes&gt;</option>
+                            @foreach (var proc in AvailableProcesses)
+                            {
+                                <option value="@proc">@proc</option>
                             }
                         </select>
                     </div>

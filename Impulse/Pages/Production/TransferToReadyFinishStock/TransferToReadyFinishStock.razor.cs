@@ -271,6 +271,8 @@ namespace Impulse.Pages.Production.TransferToReadyFinishStock
 
         public async Task PostTransfer()
         {
+            if (IsPosting) return;
+
             if (!SelectedLots.Any())
             {
                 NotificationService.Notify(new Radzen.NotificationMessage

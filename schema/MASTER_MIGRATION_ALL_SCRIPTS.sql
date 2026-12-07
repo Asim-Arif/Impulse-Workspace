@@ -11649,3 +11649,13 @@ BEGIN
     VALUES (1, '{"Enabled":false,"SendTime":"08:30","SkipSunday":true,"SendVisualImage":true,"MonthlyShipmentTargetUsd":0,"IncludeOrders":true,"IncludeShipments":true,"IncludeAttendance":true,"IncludeProduction":true,"IncludeApprovals":true,"IncludeCheques":true,"Recipients":[]}');
 END
 GO
+
+-- ====================================================================================================
+-- PPC Order Planning: Default Maker PO Excess Qty % (GeneralData)
+-- ====================================================================================================
+IF NOT EXISTS (SELECT 1 FROM dbo.GeneralData WHERE DataName = 'PPC_DefaultExcessQtyPercentage')
+BEGIN
+    INSERT INTO dbo.GeneralData (DataName, DataValue)
+    VALUES ('PPC_DefaultExcessQtyPercentage', '50');
+END
+GO

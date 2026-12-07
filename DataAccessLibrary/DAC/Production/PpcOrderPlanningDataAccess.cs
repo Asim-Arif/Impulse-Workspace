@@ -26,6 +26,24 @@ namespace DataAccessLibrary.DAC.Production
 
         private IDbConnection CreateConnection() => new SqlConnection(_connectionString);
 
+        private static async Task<double> GetDefaultExcessQtyPercentageAsync(IDbConnection db, IDbTransaction? tx = null)
+        {
+            try
+            {
+                var raw = await db.QueryFirstOrDefaultAsync<string>(
+                    "SELECT TOP 1 DataValue FROM dbo.GeneralData WHERE DataName = 'PPC_DefaultExcessQtyPercentage'",
+                    transaction: tx);
+                if (!string.IsNullOrWhiteSpace(raw) &&
+                    double.TryParse(raw.Trim(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double parsed) &&
+                    parsed >= 0 && parsed <= 1000)
+                {
+                    return parsed;
+                }
+            }
+            catch { }
+            return 50;
+        }
+
         private static bool _schemaEnsured = false;
 
         private async Task EnsureExceptionSchemaAsync(IDbConnection db)
@@ -278,6 +296,7 @@ namespace DataAccessLibrary.DAC.Production
                     FROM PPC_Order_Item_SF_Allocations A
                     WHERE A.OrderNo = @OrderNo";
                 var savedSfAllocations = (await db.QueryAsync<dynamic>(savedSfAllocSql, new { OrderNo = orderNo })).ToList();
+                double defaultExcessPct = await GetDefaultExcessQtyPercentageAsync(db);
 
                 // 2. Fetch saved purchases with live PO execution status
                 const string savedPurchasesSql = @"
@@ -290,7 +309,7 @@ namespace DataAccessLibrary.DAC.Production
                         m.VenderName AS MakerName,
                         pip.PurchaseQty,
                         pip.PurchaseRate,
-                        ISNULL(pip.ExcessQtyPercentage, 50) AS ExcessQtyPercentage,
+                        pip.ExcessQtyPercentage,
                         COALESCE(pip.VendIssued_RefID, po_exec.VendIssued_RefID) AS VendIssued_RefID,
                         COALESCE(pip.MasterPONo, po_exec.MasterPONo) AS MasterPONo,
                         pip.IssuedAt,
@@ -484,7 +503,7 @@ namespace DataAccessLibrary.DAC.Production
                             MakerName = (string?)p.MakerName,
                             PurchaseQty = (int)p.PurchaseQty,
                             PurchaseRate = (double)p.PurchaseRate,
-                            ExcessQtyPercentage = p.ExcessQtyPercentage != null ? Convert.ToDouble(p.ExcessQtyPercentage) : 50,
+                            ExcessQtyPercentage = p.ExcessQtyPercentage != null ? Convert.ToDouble(p.ExcessQtyPercentage) : defaultExcessPct,
                             VendIssued_RefID = (long?)p.VendIssued_RefID,
                             MasterPONo = (string?)p.MasterPONo,
                             IssuedAt = (DateTime?)p.IssuedAt,
@@ -692,6 +711,7 @@ namespace DataAccessLibrary.DAC.Production
                     WHERE OrderNo = @OrderNo";
                 var existingPurchases = (await conn.QueryAsync<dynamic>(existingPurchasesSql, new { OrderNo = orderNo }, trans)).ToList();
                 var retainedEntryIds = new List<int>();
+                double defaultExcessPct = await GetDefaultExcessQtyPercentageAsync(conn, trans);
 
                 // 2. Insert Master record
                 const string masterSql = @"
@@ -794,7 +814,7 @@ namespace DataAccessLibrary.DAC.Production
                                     VendID = p.VendID,
                                     PurchaseQty = p.PurchaseQty,
                                     PurchaseRate = p.PurchaseRate,
-                                    ExcessQtyPercentage = p.ExcessQtyPercentage > 0 ? p.ExcessQtyPercentage : 50,
+                                    ExcessQtyPercentage = p.ExcessQtyPercentage >= 0 ? p.ExcessQtyPercentage : defaultExcessPct,
                                     EntryID = p.EntryID
                                 }, trans);
                             }
@@ -810,7 +830,7 @@ namespace DataAccessLibrary.DAC.Production
                                 VendID = p.VendID,
                                 PurchaseQty = p.PurchaseQty,
                                 PurchaseRate = p.PurchaseRate,
-                                ExcessQtyPercentage = p.ExcessQtyPercentage > 0 ? p.ExcessQtyPercentage : 50,
+                                ExcessQtyPercentage = p.ExcessQtyPercentage >= 0 ? p.ExcessQtyPercentage : defaultExcessPct,
                                 CreatedBy = user
                             }, trans);
 
