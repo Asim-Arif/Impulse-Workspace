@@ -24,11 +24,35 @@ namespace DataAccessLibrary.DAC.Company
             _logger = logger;
         }
 
-        public async Task<List<ItemGroupsViewModel>> GetItemGroupsAsync()
+        public async Task<List<ItemGroupsViewModel>> GetItemGroupsAsync(int? catalogType = null)
         {
             try
             {
                 using IDbConnection db = new SqlConnection(_connectionString);
+                if (catalogType.HasValue)
+                {
+                    const string filteredSql = @"
+                        IF COL_LENGTH('dbo.ItemGroups', 'Item_Catalog_Type') IS NOT NULL
+                        BEGIN
+                            EXEC sp_executesql
+                                N'SELECT v.ID, v.Description, v.GrpColor, v.MainGroup_RefID, v.EmpID_Purchaser, v.name AS PurchaserName, ISNULL(ig.Item_Catalog_Type, 0) AS Item_Catalog_Type
+                                  FROM dbo.VItemGroups v
+                                  INNER JOIN dbo.ItemGroups ig ON ig.ID = v.ID
+                                  WHERE ISNULL(ig.Item_Catalog_Type, 0) = @CatalogType
+                                  ORDER BY v.Description',
+                                N'@CatalogType int',
+                                @CatalogType = @CatalogType;
+                        END
+                        ELSE
+                        BEGIN
+                            SELECT ID, Description, GrpColor, MainGroup_RefID, EmpID_Purchaser, name AS PurchaserName, 0 AS Item_Catalog_Type
+                            FROM dbo.VItemGroups
+                            ORDER BY Description;
+                        END";
+                    var filtered = await db.QueryAsync<ItemGroupsViewModel>(filteredSql, new { CatalogType = catalogType.Value });
+                    return filtered.ToList();
+                }
+
                 const string sql = @"
                     SELECT 
                         ID, 
@@ -72,7 +96,8 @@ namespace DataAccessLibrary.DAC.Company
                 using IDbConnection db = new SqlConnection(_connectionString);
                 const string sql = @"
                     INSERT INTO ItemGroups (Description, GrpColor, EmpID_Purchaser) 
-                    VALUES (@Description, @GrpColor, @EmpID_Purchaser)";
+                    VALUES (@Description, @GrpColor, @EmpID_Purchaser);
+                    SELECT CAST(SCOPE_IDENTITY() AS INT);";
                 
                 var parameters = new
                 {
@@ -81,8 +106,20 @@ namespace DataAccessLibrary.DAC.Company
                     EmpID_Purchaser = model.EmpID_Purchaser ?? string.Empty
                 };
 
-                var rowsAffected = await db.ExecuteAsync(sql, parameters);
-                return rowsAffected > 0;
+                var newId = await db.ExecuteScalarAsync<int?>(sql, parameters) ?? 0;
+                if (newId > 0 && model.Item_Catalog_Type > 0)
+                {
+                    const string partsUpdateSql = @"
+                        IF COL_LENGTH('dbo.ItemGroups', 'Item_Catalog_Type') IS NOT NULL
+                        BEGIN
+                            EXEC sp_executesql
+                                N'UPDATE dbo.ItemGroups SET Item_Catalog_Type = @CatalogType, Parts = 1 WHERE ID = @ID',
+                                N'@CatalogType tinyint, @ID int',
+                                @CatalogType = @CatalogType, @ID = @ID;
+                        END";
+                    await db.ExecuteAsync(partsUpdateSql, new { CatalogType = (byte)model.Item_Catalog_Type, ID = newId });
+                }
+                return newId > 0;
             }
             catch (Exception ex)
             {

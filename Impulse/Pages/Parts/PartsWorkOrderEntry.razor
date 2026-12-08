@@ -1,0 +1,262 @@
+@page "/parts/work-orders/entry"
+@attribute [Authorize]
+@using DataAccessLibrary.Models.ViewModels.Parts
+@using Blazored.Typeahead
+
+<PageTitle>@(Model.EntryID == 0 ? "New Parts Work Order" : $"Edit Work Order #{Model.EntryID}") — Impulse ERP</PageTitle>
+
+<div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
+    <div class="card border-0 shadow-sm" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+        <div class="card-body">
+            <div class="d-flex align-items-end justify-content-between pb-2 mb-3 border-bottom">
+                <div>
+                    <h4 class="fw-bold text-dark mb-0">
+                        <i class="fas fa-clipboard-list text-primary me-2"></i>
+                        @(Model.EntryID == 0 ? "New Parts Work Order" : $"Edit Parts Work Order #{Model.EntryID}")
+                    </h4>
+                    <div class="text-secondary small">Select customer order or main items — parts BOM explodes automatically</div>
+                </div>
+                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="GoBack">
+                    <i class="fas fa-arrow-left me-1"></i>Back
+                </button>
+            </div>
+
+            @if (!IsPartsLicensed)
+            {
+                <div class="alert alert-warning mb-0"><i class="fas fa-lock me-2"></i>Parts &amp; Assembly license is required.</div>
+            }
+            else if (IsLoading)
+            {
+                <div class="text-center py-5 text-secondary"><span class="spinner-border spinner-border-sm me-2"></span>Loading...</div>
+            }
+            else
+            {
+                @* Header Row *@
+                <div class="row g-2 mb-3 align-items-end wo-header-row" style="position: relative !important; z-index: 9999 !important;">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold text-secondary mb-1">Customer <span class="text-danger">*</span></label>
+                        <BlazoredTypeahead SearchMethod="SearchCustomers"
+                                           EnableDropDown="true"
+                                           Data="Customers"
+                                           TValue="string"
+                                           TItem="string"
+                                           Value="Model.CustCode"
+                                           ValueChanged="OnCustomerChangedAsync"
+                                           ValueExpression="@(() => Model.CustCode)"
+                                           Placeholder="Select Customer..."
+                                           MaximumSuggestions="1000">
+                            <SelectedTemplate Context="c">@c</SelectedTemplate>
+                            <ResultTemplate Context="c">@c</ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold text-secondary mb-1">Customer Order No <span class="text-danger">*</span></label>
+                        <BlazoredTypeahead SearchMethod="SearchOrders"
+                                           EnableDropDown="true"
+                                           Data="CustomerOrders"
+                                           TValue="string"
+                                           TItem="string"
+                                           Value="Model.OrderNo"
+                                           ValueChanged="OnOrderChangedAsync"
+                                           ValueExpression="@(() => Model.OrderNo)"
+                                           Placeholder="Select or type Order No..."
+                                           MaximumSuggestions="1000">
+                            <SelectedTemplate Context="o">@o</SelectedTemplate>
+                            <ResultTemplate Context="o">@o</ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold text-secondary mb-1">Work Order Date</label>
+                        <input type="date" class="form-control form-control-sm" style="height: 35px;" @bind="Model.DT" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold text-secondary mb-1">Promise Date</label>
+                        <input type="date" class="form-control form-control-sm" style="height: 35px;" @bind="Model.DT_Promise" />
+                    </div>
+                </div>
+
+                @* Order Items Picker (when OrderNo has items) *@
+                @if (OrderItemsForPicker.Any())
+                {
+                    <div class="border rounded p-2 mb-3 bg-light">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small fw-bold text-primary"><i class="fas fa-file-invoice me-1"></i>Items on Order @Model.OrderNo (@OrderItemsForPicker.Count)</span>
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" @onclick="AddAllPendingOrderItemsAsync">
+                                <i class="fas fa-bolt me-1"></i>Add All Pending with BOM
+                            </button>
+                        </div>
+                        <div class="table-responsive bg-white border rounded" style="max-height: 200px; overflow-y: auto;">
+                            <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.83rem;">
+                                <thead class="table-light text-secondary sticky-top" style="font-size: 0.74rem; text-transform: uppercase; z-index: 2;">
+                                    <tr>
+                                        <th>Main Item</th>
+                                        <th>Name</th>
+                                        <th class="text-end">Order Qty</th>
+                                        <th class="text-end">Already WO</th>
+                                        <th class="text-center">BOM Parts</th>
+                                        <th class="text-center">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var oi in OrderItemsForPicker)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">@oi.ItemID_Main</td>
+                                            <td>@oi.ItemName</td>
+                                            <td class="text-end">@oi.OrderQty</td>
+                                            <td class="text-end text-muted">@oi.AlreadyWoQty</td>
+                                            <td class="text-center">
+                                                <span class="badge @(oi.BomPartCount > 0 ? "bg-success-subtle text-success" : "bg-secondary-subtle text-secondary")">
+                                                    @oi.BomPartCount
+                                                </span>
+                                            </td>
+                                            <td class="text-center">
+                                                <button type="button" class="btn btn-primary btn-sm py-0 px-2"
+                                                        disabled="@(oi.BomPartCount == 0)"
+                                                        @onclick="() => AddOrderItemToWorkOrderAsync(oi)">
+                                                    <i class="fas fa-plus me-1"></i>Add (@(oi.SuggestedQty > 0 ? oi.SuggestedQty : oi.OrderQty))
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                }
+
+                @* Manual Main Item Add Row *@
+                <div class="row g-2 mb-3 align-items-end wo-add-row" style="position: relative !important; z-index: 5000 !important;">
+                    <div class="col-md-7">
+                        <label class="form-label small fw-bold text-secondary mb-1">Add Main Item (with Parts BOM)</label>
+                        <BlazoredTypeahead SearchMethod="SearchMainItems"
+                                           EnableDropDown="true"
+                                           Data="MainItemsWithBom"
+                                           TValue="PartsLookupItem"
+                                           TItem="PartsLookupItem"
+                                           Value="SelectedManualMainItem"
+                                           ValueChanged="OnManualMainItemSelected"
+                                           ValueExpression="@(() => SelectedManualMainItem)"
+                                           Placeholder="Search main item by code or name..."
+                                           MaximumSuggestions="1000">
+                            <SelectedTemplate Context="m">@m.DisplayText</SelectedTemplate>
+                            <ResultTemplate Context="m">@m.DisplayText</ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-secondary mb-1">Production Qty</label>
+                        <input type="number" min="1" class="form-control form-control-sm text-end fw-bold" style="height: 35px;" @bind="ManualMainQty" />
+                    </div>
+                    <div class="col-md-3">
+                        <button type="button" class="btn btn-outline-primary btn-sm w-100" style="height: 35px;" @onclick="AddManualMainItemAsync">
+                            <i class="fas fa-plus-circle me-1"></i>Add &amp; Explode BOM
+                        </button>
+                    </div>
+                </div>
+
+                @* Exploded Work Order Items & Parts *@
+                <div class="border rounded bg-white p-2 mb-3" style="position: relative !important; z-index: 1 !important;">
+                    <h6 class="fw-bold text-dark mb-2">
+                        <i class="fas fa-sitemap text-primary me-1"></i>
+                        Work Order Items &amp; Exploded Parts (@Model.Items.Count main item(s), @Model.Items.Sum(i => i.Parts.Count) part line(s))
+                    </h6>
+
+                    @if (!Model.Items.Any())
+                    {
+                        <div class="text-center text-muted py-4">Add a Main Item above to explode its Parts BOM.</div>
+                    }
+                    else
+                    {
+                        @foreach (var mainItem in Model.Items)
+                        {
+                            <div class="border rounded mb-2 overflow-hidden">
+                                <div class="bg-light px-3 py-2 d-flex align-items-center justify-content-between border-bottom">
+                                    <div>
+                                        <span class="fw-bold text-primary">@mainItem.ItemID_Main</span>
+                                        <span class="text-dark ms-2">@mainItem.MainItemName</span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="small text-secondary fw-semibold">Main Qty:</span>
+                                        <input type="number" min="1" class="form-control form-control-sm text-end fw-bold" style="width: 90px;"
+                                               value="@mainItem.Production_Qty"
+                                               @onchange="e => OnMainItemQtyChanged(mainItem, e)" />
+                                        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" @onclick="() => RemoveMainItem(mainItem)" title="Remove Main Item">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-sm align-middle mb-0" style="font-size: 0.84rem;">
+                                        <thead class="table-light text-secondary" style="font-size: 0.74rem; text-transform: uppercase;">
+                                            <tr>
+                                                <th style="width: 12%;">Type</th>
+                                                <th style="width: 34%;">Part</th>
+                                                <th style="width: 24%;">Variable Group</th>
+                                                <th style="width: 18%;" class="text-end">Part Prod Qty</th>
+                                                <th style="width: 12%;" class="text-center">Remove</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var p in mainItem.Parts)
+                                            {
+                                                <tr>
+                                                    <td>
+                                                        <span class="badge @(p.Parts_Type == "Fix" ? "bg-primary-subtle text-primary" : "bg-info-subtle text-info")">@p.Parts_Type</span>
+                                                    </td>
+                                                    <td>
+                                                        @if (p.Parts_Type == "Variable" && VariableGroupOptions.TryGetValue(p.PVG_RefID, out var options) && options.Any())
+                                                        {
+                                                            <select class="form-select form-select-sm" value="@p.ItemID_Part" @onchange="e => OnVariablePartPicked(p, e)">
+                                                                @foreach (var opt in options)
+                                                                {
+                                                                    <option value="@opt.ItemID">@opt.ItemID — @opt.ItemName</option>
+                                                                }
+                                                            </select>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span class="fw-semibold">@p.ItemID_Part</span>
+                                                            <span class="text-muted ms-1">@p.PartName</span>
+                                                        }
+                                                    </td>
+                                                    <td class="text-muted small">@(string.IsNullOrEmpty(p.VariableGroupName) ? "—" : p.VariableGroupName)</td>
+                                                    <td class="text-end">
+                                                        <input type="number" min="1" class="form-control form-control-sm text-end fw-bold ms-auto" style="width: 100px;" @bind="p.Production_Qty" />
+                                                    </td>
+                                                    <td class="text-center">
+                                                        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" @onclick="() => mainItem.Parts.Remove(p)">
+                                                            <i class="fas fa-times"></i>
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+
+                @* Footer Actions *@
+                <div class="d-flex justify-content-end gap-2 border-top pt-3">
+                    <button type="button" class="btn btn-outline-secondary btn-sm px-3" @onclick="GoBack">Cancel</button>
+                    <button type="button" class="btn btn-primary btn-sm px-4 fw-bold" @onclick="SaveAsync" disabled="@IsSaving">
+                        <i class="fas fa-check me-1"></i>@(IsSaving ? "Saving..." : "Save Work Order")
+                    </button>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<style>
+    .wo-header-row .blazored-typeahead,
+    .wo-add-row .blazored-typeahead { border: 1px solid #d1d5db !important; border-radius: 10px !important; background: #fff; min-height: 38px !important; height: auto !important; padding: 0 !important; box-sizing: border-box !important; }
+    .wo-header-row .blazored-typeahead__controls,
+    .wo-add-row .blazored-typeahead__controls { min-height: 36px !important; align-items: center !important; border: none !important; }
+    .wo-header-row .blazored-typeahead__input, .wo-header-row .blazored-typeahead__input-mask,
+    .wo-add-row .blazored-typeahead__input, .wo-add-row .blazored-typeahead__input-mask { padding: 0.35rem 0.65rem !important; font-size: 0.875rem !important; line-height: 1.4 !important; }
+    .wo-header-row .blazored-typeahead__down-arrow,
+    .wo-add-row .blazored-typeahead__down-arrow { padding: 0 0.6rem !important; height: 100%; display: flex; align-items: center; }
+</style>

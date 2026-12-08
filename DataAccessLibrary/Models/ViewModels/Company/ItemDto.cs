@@ -274,6 +274,9 @@ namespace DataAccessLibrary.Models.ViewModels.Company
         public List<ItemRMComponentModel> RMComponents { get; set; } = new();
         public List<ItemLookAlikeModel> LookAlikes { get; set; } = new();
         public List<ItemSetDetailModel> SetDetails { get; set; } = new();
+        public List<ItemPartBomModel> PartsBom { get; set; } = new();
+        public bool PartsBomModified { get; set; }
+        public int Item_Catalog_Type { get; set; } = 0;
 
         // ── Process Family Link (ItemProcessGroups) ───────────────────────────
         public int? ProcessGroupID { get; set; }
@@ -306,6 +309,24 @@ namespace DataAccessLibrary.Models.ViewModels.Company
         public string? ItemSize { get; set; }
         public decimal? ExWorks { get; set; }
         public string DisplayText => $"[{ItemID}] {ItemName}";
+    }
+
+    public class ItemPartBomModel
+    {
+        public int? EntryID { get; set; }
+        public string ItemID { get; set; } = string.Empty;
+        public string Part_Type { get; set; } = "Fix"; // "Fix" or "Variable"
+        public string ItemID_Part { get; set; } = string.Empty;
+        public string? PartName { get; set; }
+        public int PVG_RefID { get; set; } = 0;
+        public string? VariableGroupName { get; set; }
+        public int Qty { get; set; } = 1;
+    }
+
+    public class PartsVariableGroupLookupModel
+    {
+        public int EntryID { get; set; }
+        public string GroupName { get; set; } = string.Empty;
     }
 
     public class ItemLookAlikeModel

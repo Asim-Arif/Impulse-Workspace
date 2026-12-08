@@ -40,10 +40,12 @@ namespace DataAccessLibrary.DAC.Stock
             return await db.QueryAsync<EmployeeLookupModel>(sql);
         }
 
-        public async Task<IEnumerable<RMLookupModel>> GetMaterialsAsync()
+        public async Task<IEnumerable<RMLookupModel>> GetMaterialsAsync(int catalogType = 0)
         {
             using IDbConnection db = new SqlConnection(_connectionString);
-            string sql = "SELECT RMID, RMID1, RMName, RMSize, SizeUnit, GroupID FROM RM WHERE InActive = 0 ORDER BY RMID";
+            string sql = catalogType == 1
+                ? "SELECT RMID, RMID1, RMName, RMSize, SizeUnit, GroupID FROM RM WHERE InActive = 0 AND ISNULL(Item_Catalog_Type, 0) = 1 ORDER BY RMID"
+                : "SELECT RMID, RMID1, RMName, RMSize, SizeUnit, GroupID FROM RM WHERE InActive = 0 ORDER BY RMID";
             return await db.QueryAsync<RMLookupModel>(sql);
         }
 

@@ -56,6 +56,9 @@ namespace Impulse.Pages.Stock.VendGateRcvd
         
         private string ReturnUrl;
 
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
         protected override async Task OnInitializedAsync()
         {
             var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
@@ -63,13 +66,14 @@ namespace Impulse.Pages.Stock.VendGateRcvd
             {
                 ReturnUrl = returnUrlStr;
             }
+            request.ItemCatalogType = CatalogType;
             
             Stores = await _vendGateRcvdService.GetStoresAsync();
         }
 
         private async Task<IEnumerable<object>> SearchVendors(string searchText)
         {
-            var vendors = await _vendGateRcvdService.GetVendorsWithPendingOrdersAsync();
+            var vendors = await _vendGateRcvdService.GetVendorsWithPendingOrdersAsync(CatalogType);
             if (string.IsNullOrEmpty(searchText))
             {
                 return vendors;
@@ -82,7 +86,7 @@ namespace Impulse.Pages.Stock.VendGateRcvd
             if (SelectedVendor == null) return new List<OrderDropdownItem>();
             
             string vendId = ((dynamic)SelectedVendor).AccNo;
-            var orders = await _vendGateRcvdService.GetPendingOrdersAsync(vendId);
+            var orders = await _vendGateRcvdService.GetPendingOrdersAsync(vendId, CatalogType);
             
             var items = orders.Select(o => new OrderDropdownItem { OrderText = o }).ToList();
             

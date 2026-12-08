@@ -24,12 +24,32 @@ namespace DataAccessLibrary.DAC.Production
             ?? _configuration.GetConnectionString("ImpulseDatabase")
             ?? string.Empty;
 
-        public async Task<List<ProcessGroupListItem>> GetProcessGroupsAsync()
+        public async Task<List<ProcessGroupListItem>> GetProcessGroupsAsync(int? catalogType = null)
         {
             using IDbConnection db = new SqlConnection(ConnectionString);
 
-            const string masterSql = "SELECT EntryID, ISNULL(GroupName, '') AS GroupName FROM ProcessGroups ORDER BY EntryID";
-            var groups = (await db.QueryAsync<ProcessGroupListItem>(masterSql)).ToList();
+            List<ProcessGroupListItem> groups;
+            if (catalogType.HasValue)
+            {
+                const string filteredMasterSql = @"
+                    IF COL_LENGTH('dbo.ProcessGroups', 'Item_Catalog_Type') IS NOT NULL
+                    BEGIN
+                        EXEC sp_executesql
+                            N'SELECT EntryID, ISNULL(GroupName, '''') AS GroupName FROM dbo.ProcessGroups WHERE ISNULL(Item_Catalog_Type, 0) = @CatalogType ORDER BY EntryID',
+                            N'@CatalogType int',
+                            @CatalogType = @CatalogType;
+                    END
+                    ELSE
+                    BEGIN
+                        SELECT EntryID, ISNULL(GroupName, '') AS GroupName FROM dbo.ProcessGroups ORDER BY EntryID;
+                    END";
+                groups = (await db.QueryAsync<ProcessGroupListItem>(filteredMasterSql, new { CatalogType = catalogType.Value })).ToList();
+            }
+            else
+            {
+                const string masterSql = "SELECT EntryID, ISNULL(GroupName, '') AS GroupName FROM ProcessGroups ORDER BY EntryID";
+                groups = (await db.QueryAsync<ProcessGroupListItem>(masterSql)).ToList();
+            }
 
             const string childSql = @"
                 SELECT 
@@ -99,6 +119,19 @@ namespace DataAccessLibrary.DAC.Production
                     SELECT CAST(SCOPE_IDENTITY() AS INT);";
 
                 int groupId = await db.ExecuteScalarAsync<int>(insertMasterSql, new { GroupName = model.GroupName ?? string.Empty }, trans);
+
+                if (groupId > 0 && model.Item_Catalog_Type > 0)
+                {
+                    const string catSql = @"
+                        IF COL_LENGTH('dbo.ProcessGroups', 'Item_Catalog_Type') IS NOT NULL
+                        BEGIN
+                            EXEC sp_executesql
+                                N'UPDATE dbo.ProcessGroups SET Item_Catalog_Type = @CatalogType WHERE EntryID = @EntryID',
+                                N'@CatalogType tinyint, @EntryID int',
+                                @CatalogType = @CatalogType, @EntryID = @EntryID;
+                        END";
+                    await db.ExecuteAsync(catSql, new { CatalogType = (byte)model.Item_Catalog_Type, EntryID = groupId }, trans);
+                }
 
                 int seq = 1;
                 foreach (var p in model.Processes)

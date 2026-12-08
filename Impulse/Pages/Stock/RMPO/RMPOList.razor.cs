@@ -16,6 +16,9 @@ namespace Impulse.Pages.Stock.RMPO
         [SupplyParameterFromQuery]
         public bool IsSampleList { get; set; } = false;
 
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
         private RMPOListSearchFilter Filter { get; set; } = new RMPOListSearchFilter();
         private IEnumerable<RMPOListViewModel> POList { get; set; }
         
@@ -104,6 +107,7 @@ namespace Impulse.Pages.Stock.RMPO
         {
             Filter.DateRangeIndex = 0; // Last 15 Days
             Filter.ShowSamplePOs = IsSampleList;
+            Filter.ItemCatalogType = CatalogType;
             UpdateDateRange();
 
             Vendors = (await VendorService.GetVendorsAsync()).ToList();

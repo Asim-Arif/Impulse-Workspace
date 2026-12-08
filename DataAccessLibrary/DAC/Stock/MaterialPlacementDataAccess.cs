@@ -20,7 +20,7 @@ namespace DataAccessLibrary.DAC.Stock
             _connectionString = config.GetConnectionString("DefaultConnection");
         }
 
-        public async Task<List<MaterialPlacementListViewModel>> GetPendingPlacementsAsync(string vendorId, string materialId)
+        public async Task<List<MaterialPlacementListViewModel>> GetPendingPlacementsAsync(string vendorId, string materialId, int catalogType = 0)
         {
             using (IDbConnection db = new SqlConnection(_connectionString))
             {
@@ -44,6 +44,11 @@ namespace DataAccessLibrary.DAC.Stock
                 {
                     queryBuilder.Append(" AND VendID = @VendID");
                     parameters.Add("VendID", vendorId);
+                }
+
+                if (catalogType == 1)
+                {
+                    queryBuilder.Append(" AND RcvID IN (SELECT RcvID FROM dbo.VendRcvd WHERE ISNULL(Item_Catalog_Type, 0) = 1)");
                 }
 
                 queryBuilder.Append(" ORDER BY RcvDate, EntryID");

@@ -6,7 +6,7 @@ namespace Impulse.Services.Production
 {
     public interface IProcessGroupService
     {
-        Task<List<ProcessGroupListItem>> GetProcessGroupsAsync();
+        Task<List<ProcessGroupListItem>> GetProcessGroupsAsync(int? catalogType = null);
         Task<ProcessGroupDto?> GetProcessGroupByIdAsync(int entryId);
         Task<int> SaveProcessGroupAsync(ProcessGroupDto model);
         Task<bool> UpdateProcessGroupAsync(ProcessGroupDto model);

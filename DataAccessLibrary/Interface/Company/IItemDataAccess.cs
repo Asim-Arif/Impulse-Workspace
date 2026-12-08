@@ -21,6 +21,9 @@ namespace DataAccessLibrary.Interface.Company
         Task<List<ItemRMComponentModel>> GetItemRMComponentsAsync(string itemId);
         Task<List<ItemLookAlikeModel>> GetItemLookAlikesAsync(string itemId);
         Task<List<ItemSetDetailModel>> GetItemSetDetailsAsync(string itemId);
+        Task<List<ItemPartBomModel>> GetItemPartsBomAsync(string itemId);
+        Task<List<ItemSetLookupModel>> GetPartsCatalogLookupsAsync();
+        Task<List<PartsVariableGroupLookupModel>> GetPartsVariableGroupsLookupAsync();
         Task<List<ProcessGroupLookupModel>> GetProcessGroupsLookupAsync();
         Task<List<ProcessItemLookupModel>> GetProcessesLookupAsync(int? groupId = null);
         Task<(int? GroupId, string? GroupName)> GetItemProcessFamilyAsync(string itemId);

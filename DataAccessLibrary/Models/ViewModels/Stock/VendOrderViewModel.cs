@@ -36,6 +36,7 @@ namespace DataAccessLibrary.Models.ViewModels.Stock
         public int? SteelType_RefID { get; set; }
         public bool? SampleOrder { get; set; } = false;
         public string Order_Collection_By { get; set; }
+        public int ItemCatalogType { get; set; } = 0;
 
         public List<VendOrderDetailViewModel> OrderDetails { get; set; } = new List<VendOrderDetailViewModel>();
     }

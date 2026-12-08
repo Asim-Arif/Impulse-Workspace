@@ -24,6 +24,9 @@ namespace Impulse.Services.Company
         public Task<List<ItemRMComponentModel>> GetItemRMComponentsAsync(string itemId) => _dataAccess.GetItemRMComponentsAsync(itemId);
         public Task<List<ItemLookAlikeModel>> GetItemLookAlikesAsync(string itemId)   => _dataAccess.GetItemLookAlikesAsync(itemId);
         public Task<List<ItemSetDetailModel>> GetItemSetDetailsAsync(string itemId)   => _dataAccess.GetItemSetDetailsAsync(itemId);
+        public Task<List<ItemPartBomModel>> GetItemPartsBomAsync(string itemId)       => _dataAccess.GetItemPartsBomAsync(itemId);
+        public Task<List<ItemSetLookupModel>> GetPartsCatalogLookupsAsync()           => _dataAccess.GetPartsCatalogLookupsAsync();
+        public Task<List<PartsVariableGroupLookupModel>> GetPartsVariableGroupsLookupAsync() => _dataAccess.GetPartsVariableGroupsLookupAsync();
         public Task<List<ProcessGroupLookupModel>> GetProcessGroupsLookupAsync()       => _dataAccess.GetProcessGroupsLookupAsync();
         public Task<List<ProcessItemLookupModel>> GetProcessesLookupAsync(int? groupId = null) => _dataAccess.GetProcessesLookupAsync(groupId);
         public Task<(int? GroupId, string? GroupName)> GetItemProcessFamilyAsync(string itemId) => _dataAccess.GetItemProcessFamilyAsync(itemId);

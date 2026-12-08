@@ -1,0 +1,406 @@
+@page "/parts/assembly"
+@attribute [Authorize]
+@using DataAccessLibrary.Models.ViewModels.Parts
+@using Blazored.Typeahead
+
+<div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
+    @if (!IsPartsLicensed)
+    {
+        <div class="card border-0 shadow-sm p-4 text-center" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+            <i class="fas fa-lock fa-2x text-secondary mb-2"></i>
+            <h5 class="mb-1">Parts &amp; Assembly Module Not Licensed</h5>
+            <p class="text-muted small mb-0">Contact your administrator to activate the Parts add-on module.</p>
+        </div>
+    }
+    else
+    {
+        <div class="card border-0 shadow-sm" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-end pb-2 mb-3 border-bottom flex-wrap gap-2">
+                    <div>
+                        <h4 class="mb-0 fw-bold text-dark">
+                            <i class="fas fa-tools text-success me-2"></i>Main Item Assembly &amp; Finished Stock
+                        </h4>
+                        <small class="text-muted">Combine completed parts into finished main instruments and track assembled stock</small>
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button type="button" class="btn btn-outline-info btn-sm" @onclick="PrintFinishStockAsync">
+                            <i class="fas fa-print me-1"></i>Print Finish Stock
+                        </button>
+                        <button type="button" class="btn btn-success btn-sm" @onclick="OpenFinishOpeningModal">
+                            <i class="fas fa-plus-circle me-1"></i>Finish Opening Stock
+                        </button>
+                        <a href="/parts/finish-adjustment" class="btn btn-outline-success btn-sm">
+                            <i class="fas fa-balance-scale me-1"></i>Finish Adjustment
+                        </a>
+                        <a href="/parts" class="btn btn-outline-secondary btn-sm">
+                            <i class="fas fa-arrow-left me-1"></i>Parts Hub
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Tabs -->
+                <ul class="nav nav-tabs mb-3">
+                    <li class="nav-item">
+                        <button type="button" class="nav-link @(ActiveTab == "ready" ? "active fw-semibold" : "")"
+                                @onclick='() => ActiveTab = "ready"'>
+                            <i class="fas fa-puzzle-piece me-1"></i>Parts Ready for Assembly
+                            <span class="badge bg-success ms-1">@ReadyGroups.Count</span>
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button type="button" class="nav-link @(ActiveTab == "ledger" ? "active fw-semibold" : "")"
+                                @onclick='() => ActiveTab = "ledger"'>
+                            <i class="fas fa-clipboard-list me-1"></i>Assembled Main Items Ledger
+                            <span class="badge bg-primary ms-1">@AssembledLedger.Count</span>
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button type="button" class="nav-link @(ActiveTab == "finish" ? "active fw-semibold" : "")"
+                                @onclick='() => ActiveTab = "finish"'>
+                            <i class="fas fa-box-open me-1"></i>Finish Stock Balance
+                            <span class="badge bg-secondary ms-1">@FinishStock.Count</span>
+                        </button>
+                    </li>
+                </ul>
+
+                <!-- Filter Bar -->
+                <div class="row g-2 align-items-end mb-3 parts-filter-row">
+                    @if (ActiveTab == "ready")
+                    {
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1">Customer</label>
+                            <BlazoredTypeahead SearchMethod="SearchCustomersAsync"
+                                               @bind-Value="SelectedCustomer"
+                                               Placeholder="All customers..."
+                                               MaximumSuggestions="1000"
+                                               EnableDropDown="true">
+                                <SelectedTemplate Context="c">@c</SelectedTemplate>
+                                <ResultTemplate Context="c">@c</ResultTemplate>
+                            </BlazoredTypeahead>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1">Order No</label>
+                            <input type="text" class="form-control form-control-sm" @bind="OrderNoFilter" placeholder="Contains..." />
+                        </div>
+                        <div class="col-md-3 d-flex gap-1">
+                            <button type="button" class="btn btn-primary btn-sm" @onclick="LoadAllAsync" disabled="@IsLoading">
+                                <i class="fas fa-search me-1"></i>Search
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="ClearFiltersAsync">
+                                <i class="fas fa-undo"></i>
+                            </button>
+                        </div>
+                    }
+                    else if (ActiveTab == "ledger")
+                    {
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1">From Date</label>
+                            <input type="date" class="form-control form-control-sm" @bind="FromDate" />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1">To Date</label>
+                            <input type="date" class="form-control form-control-sm" @bind="ToDate" />
+                        </div>
+                        <div class="col-md-2">
+                            <button type="button" class="btn btn-primary btn-sm" @onclick="LoadAllAsync" disabled="@IsLoading">
+                                <i class="fas fa-search me-1"></i>Search
+                            </button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="col-md-4">
+                            <input type="text" class="form-control form-control-sm" @bind="FinishSearch" @bind:event="oninput"
+                                   placeholder="Filter finished item code or name..." />
+                        </div>
+                    }
+                </div>
+
+                @if (IsLoading)
+                {
+                    <div class="text-center py-5">
+                        <div class="spinner-border text-primary spinner-border-sm me-2"></div>
+                        <span class="text-muted">Loading assembly data...</span>
+                    </div>
+                }
+                else if (ActiveTab == "ready")
+                {
+                    @if (ReadyGroups.Count == 0)
+                    {
+                        <div class="text-center text-muted py-5">No completed parts awaiting main item assembly.</div>
+                    }
+                    else
+                    {
+                        <div class="parts-table-container" style="max-height: 62vh; overflow-y: auto;">
+                            @foreach (var grp in ReadyGroups)
+                            {
+                                <div class="card border mb-2" style="border-radius: 10px;">
+                                    <div class="card-body py-2 px-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                                            <div>
+                                                <span class="badge bg-dark me-2">WO Item #@grp.PWOI_RefID</span>
+                                                <strong class="text-primary">@grp.MainItemId</strong>
+                                                <span class="text-muted ms-1">@grp.MainItemName</span>
+                                                <span class="ms-3 small text-muted">
+                                                    <i class="fas fa-user me-1"></i>@grp.CustCode &bull; Order <strong>@grp.OrderNo</strong>
+                                                </span>
+                                            </div>
+                                            <button type="button" class="btn btn-success btn-sm" @onclick="() => OpenAssembleModal(grp)">
+                                                <i class="fas fa-tools me-1"></i>Assemble Main Item
+                                            </button>
+                                        </div>
+                                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.85rem;">
+                                            <thead class="table-light text-secondary" style="font-size: 0.76rem; text-transform: uppercase;">
+                                                <tr>
+                                                    <th>Assembly #</th>
+                                                    <th>Date</th>
+                                                    <th>Part</th>
+                                                    <th>Last Process</th>
+                                                    <th class="text-end">Ready Qty</th>
+                                                    <th class="text-end">Assembled</th>
+                                                    <th class="text-end">Balance</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var p in grp.Parts)
+                                                {
+                                                    <tr>
+                                                        <td>#@p.EntryID</td>
+                                                        <td>@p.DT.ToString("dd-MMM-yy")</td>
+                                                        <td>
+                                                            <strong class="text-dark">@p.ItemID_Part</strong>
+                                                            <small class="text-muted ms-1">@p.ItemName_Part</small>
+                                                        </td>
+                                                        <td><span class="badge bg-light text-dark border">@p.ProcessName</span></td>
+                                                        <td class="text-end">@p.Qty</td>
+                                                        <td class="text-end text-muted">@p.Assembled_Qty</td>
+                                                        <td class="text-end fw-bold text-success">@p.BalanceQty</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+                else if (ActiveTab == "ledger")
+                {
+                    <div class="table-responsive parts-table-container" style="max-height: 62vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th>Assembly #</th>
+                                    <th>Date</th>
+                                    <th>Customer / Order</th>
+                                    <th>Main Item</th>
+                                    <th class="text-end">Assembled Qty</th>
+                                    <th>Remarks</th>
+                                    <th>By</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (AssembledLedger.Count == 0)
+                                {
+                                    <tr>
+                                        <td colspan="7" class="text-center text-muted py-4">No assembled main items found in this period.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var m in AssembledLedger)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">#@m.EntryID</td>
+                                            <td>@(m.DT?.ToString("dd-MMM-yy") ?? "-")</td>
+                                            <td>
+                                                <div class="fw-semibold">@m.CustCode</div>
+                                                <small class="text-muted">@m.OrderNo</small>
+                                            </td>
+                                            <td>
+                                                <div class="fw-semibold text-primary">@m.ItemID</div>
+                                                <small class="text-muted">@m.ItemName</small>
+                                            </td>
+                                            <td class="text-end fw-bold text-success">@m.Qty</td>
+                                            <td class="small text-muted">@m.Remarks</td>
+                                            <td class="small text-muted">@m.UserName</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive parts-table-container" style="max-height: 62vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th>Main Item Code</th>
+                                    <th>Main Item Name</th>
+                                    <th class="text-end">Finished Stock Balance</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!FilteredFinishStock.Any())
+                                {
+                                    <tr>
+                                        <td colspan="3" class="text-center text-muted py-4">No finished main item stock on hand.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var f in FilteredFinishStock)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold text-primary">@f.ItemID</td>
+                                            <td>@f.ItemName</td>
+                                            <td class="text-end fw-bold text-success">@f.NetQty</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@if (ShowAssembleModal && AssembleTarget != null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45);">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+                <div class="modal-header border-bottom">
+                    <h6 class="modal-title fw-bold">
+                        <i class="fas fa-tools text-success me-2"></i>Assemble Main Item — @AssembleTarget.MainItemId
+                    </h6>
+                    <button type="button" class="btn-close" @onclick="() => ShowAssembleModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3 p-2 bg-light rounded small">
+                        <div><strong>Main Item:</strong> [@AssembleTarget.MainItemId] @AssembleTarget.MainItemName</div>
+                        <div><strong>Customer:</strong> @AssembleTarget.CustCode &bull; <strong>Order:</strong> @AssembleTarget.OrderNo</div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Assembled Main Qty</label>
+                            <input type="number" class="form-control form-control-sm" min="1" @bind="AssembleMainQty" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Assembly Date</label>
+                            <input type="date" class="form-control form-control-sm" @bind="AssembleDate" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Remarks</label>
+                            <input type="text" class="form-control form-control-sm" @bind="AssembleRemarks" placeholder="Optional..." />
+                        </div>
+                    </div>
+                    <label class="form-label small fw-semibold mb-1">Parts to Consume from Ready Batches</label>
+                    <div class="table-responsive" style="max-height: 35vh; overflow-y: auto;">
+                        <table class="table table-sm align-middle mb-0" style="font-size: 0.85rem;">
+                            <thead class="table-light text-secondary">
+                                <tr>
+                                    <th>Batch #</th>
+                                    <th>Part</th>
+                                    <th class="text-end">Available</th>
+                                    <th class="text-end" style="width: 130px;">Consume Qty</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var line in ConsumeLines)
+                                {
+                                    <tr>
+                                        <td>#@line.PpaRefId</td>
+                                        <td>
+                                            <strong>@line.ItemID_Part</strong>
+                                            <small class="text-muted ms-1">@line.ItemName_Part</small>
+                                        </td>
+                                        <td class="text-end fw-semibold text-success">@line.AvailableQty</td>
+                                        <td>
+                                            <input type="number" class="form-control form-control-sm text-end"
+                                                   min="0" max="@line.AvailableQty" @bind="line.ConsumeQty" />
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => ShowAssembleModal = false">
+                        <i class="fas fa-times me-1"></i>Cancel
+                    </button>
+                    <button type="button" class="btn btn-success btn-sm" @onclick="ConfirmAssembleAsync" disabled="@IsSaving">
+                        <i class="fas fa-check me-1"></i>Confirm Assembly
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowOpeningModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+                <div class="modal-header border-bottom">
+                    <h6 class="modal-title fw-bold">
+                        <i class="fas fa-plus-circle text-success me-2"></i>Add Finished Main Item Opening Stock
+                    </h6>
+                    <button type="button" class="btn-close" @onclick="() => ShowOpeningModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2 parts-filter-row">
+                        <label class="form-label small fw-semibold mb-1">Main Item</label>
+                        <BlazoredTypeahead SearchMethod="SearchMainItemsAsync"
+                                           @bind-Value="OpeningMainItem"
+                                           Placeholder="Select main item..."
+                                           MaximumSuggestions="1000"
+                                           EnableDropDown="true">
+                            <SelectedTemplate Context="mi">@mi.DisplayText</SelectedTemplate>
+                            <ResultTemplate Context="mi">@mi.DisplayText</ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold mb-1">Opening Qty</label>
+                            <input type="number" class="form-control form-control-sm" min="1" @bind="OpeningQty" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold mb-1">Date</label>
+                            <input type="date" class="form-control form-control-sm" @bind="OpeningDate" />
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold mb-1">Remarks</label>
+                        <input type="text" class="form-control form-control-sm" @bind="OpeningRemarks" placeholder="Opening stock note..." />
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => ShowOpeningModal = false">
+                        <i class="fas fa-times me-1"></i>Cancel
+                    </button>
+                    <button type="button" class="btn btn-success btn-sm" @onclick="ConfirmFinishOpeningAsync" disabled="@IsSaving">
+                        <i class="fas fa-check me-1"></i>Save Opening Stock
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .parts-filter-row { position: relative !important; z-index: 9999 !important; }
+    .parts-table-container { position: relative !important; z-index: 1 !important; }
+    .blazored-typeahead { border: 1px solid #d1d5db !important; border-radius: 10px !important; background: #fff; min-height: 38px !important; height: auto !important; padding: 0 !important; box-sizing: border-box !important; }
+    .blazored-typeahead__controls { min-height: 36px !important; align-items: center !important; border: none !important; }
+    .blazored-typeahead__input, .blazored-typeahead__input-mask { padding: 0.35rem 0.65rem !important; font-size: 0.875rem !important; line-height: 1.4 !important; }
+    .blazored-typeahead__down-arrow { padding: 0 0.6rem !important; height: 100%; display: flex; align-items: center; }
+</style>

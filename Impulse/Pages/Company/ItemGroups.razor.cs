@@ -1,6 +1,8 @@
 using BlazorContextMenu;
 using DataAccessLibrary.Models.ViewModels.Company;
+using Impulse.Models.License;
 using Impulse.Services.Company;
+using Impulse.Services.Licensing;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Radzen;
@@ -14,9 +16,18 @@ namespace Impulse.Pages.Company
     public partial class ItemGroups : ComponentBase
     {
         [Inject] private IItemGroupsService ItemGroupsService { get; set; } = default!;
+        [Inject] private ILicenseService LicenseService { get; set; } = default!;
         [Inject] private IBlazorContextMenuService ContextMenuService { get; set; } = default!;
         [Inject] private NotificationService NotificationService { get; set; } = default!;
         [Inject] private NavigationManager NavManager { get; set; } = default!;
+
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
+        private bool IsPartsLicensed => LicenseService.IsModuleAllowed(AppModule.Parts);
+        private int EffectiveCatalogType => (CatalogType == 1 && IsPartsLicensed) ? 1 : 0;
+        private bool IsPartsMode => EffectiveCatalogType == 1;
+        private int _loadedCatalogType = -1;
 
         private List<ItemGroupsViewModel> allGroups = new();
         private List<PurchaserLookupModel> purchasers = new();
@@ -35,9 +46,13 @@ namespace Impulse.Pages.Company
                 : allGroups.Where(g => g.Description.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
                                        g.PurchaserName.Contains(searchText, StringComparison.OrdinalIgnoreCase));
 
-        protected override async Task OnInitializedAsync()
+        protected override async Task OnParametersSetAsync()
         {
-            await LoadDataAsync();
+            if (_loadedCatalogType != EffectiveCatalogType)
+            {
+                _loadedCatalogType = EffectiveCatalogType;
+                await LoadDataAsync();
+            }
         }
 
         private async Task LoadDataAsync()
@@ -45,7 +60,8 @@ namespace Impulse.Pages.Company
             isLoading = true;
             try
             {
-                var groupsTask = ItemGroupsService.GetItemGroupsAsync();
+                int? filterCatalogType = IsPartsLicensed ? EffectiveCatalogType : (int?)null;
+                var groupsTask = ItemGroupsService.GetItemGroupsAsync(filterCatalogType);
                 var purchasersTask = ItemGroupsService.GetPurchasersAsync();
                 
                 await Task.WhenAll(groupsTask, purchasersTask);
@@ -71,7 +87,7 @@ namespace Impulse.Pages.Company
 
         private void AddNewItemGroup()
         {
-            editingModel = new ItemGroupsViewModel();
+            editingModel = new ItemGroupsViewModel { Item_Catalog_Type = EffectiveCatalogType };
             hexColor = "#FFFFFF";
             selectedPurchaser = null;
             showModal = true;

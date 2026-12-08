@@ -40,7 +40,8 @@ namespace DataAccessLibrary.DAC.Stock
             int? groupId = null, 
             string? employeeId = null, 
             int? vendorId = null, 
-            string? deptId = null)
+            string? deptId = null,
+            int catalogType = 0)
         {
             using IDbConnection db = new SqlConnection(_connectionString);
             
@@ -73,6 +74,11 @@ namespace DataAccessLibrary.DAC.Stock
             else if (!string.IsNullOrEmpty(deptId))
             {
                 sql += " AND l.deptid = @DeptId";
+            }
+
+            if (catalogType == 1)
+            {
+                sql += " AND ISNULL(rmi.Item_Catalog_Type, 0) = 1";
             }
 
             sql += " ORDER BY l.DT, l.IssNo";

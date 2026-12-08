@@ -1,0 +1,346 @@
+@page "/parts/sf-stock"
+@attribute [Authorize]
+@using DataAccessLibrary.Models.ViewModels.Parts
+@using Blazored.Typeahead
+
+<div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
+    @if (!IsPartsLicensed)
+    {
+        <div class="card border-0 shadow-sm p-4 text-center" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+            <i class="fas fa-lock fa-2x text-secondary mb-2"></i>
+            <h5 class="mb-1">Parts &amp; Assembly Module Not Licensed</h5>
+            <p class="text-muted small mb-0">Contact your administrator to activate the Parts add-on module.</p>
+        </div>
+    }
+    else
+    {
+        <div class="card border-0 shadow-sm" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-end pb-2 mb-3 border-bottom flex-wrap gap-2">
+                    <div>
+                        <h4 class="mb-0 fw-bold text-dark">
+                            <i class="fas fa-warehouse text-warning me-2"></i>Semi-Finish Stock &amp; Shelf Placement
+                        </h4>
+                        <small class="text-muted">Place incoming semi-finished parts onto store shelves and monitor live stock balances</small>
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button type="button" class="btn btn-outline-info btn-sm" @onclick="PrintSemiFinishStockAsync">
+                            <i class="fas fa-print me-1"></i>Print SF Stock
+                        </button>
+                        <button type="button" class="btn btn-warning btn-sm" @onclick="OpenSfOpeningModal">
+                            <i class="fas fa-plus-circle me-1"></i>Opening Stock
+                        </button>
+                        <button type="button" class="btn btn-outline-primary btn-sm" @onclick="LoadAllAsync" disabled="@IsLoading">
+                            <i class="fas fa-sync-alt me-1"></i>Refresh
+                        </button>
+                        <a href="/parts/sf-adjustment" class="btn btn-outline-primary btn-sm">
+                            <i class="fas fa-exchange-alt me-1"></i>SF Adjustment
+                        </a>
+                        <a href="/parts" class="btn btn-outline-secondary btn-sm">
+                            <i class="fas fa-arrow-left me-1"></i>Parts Hub
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Tabs -->
+                <ul class="nav nav-tabs mb-3">
+                    <li class="nav-item">
+                        <button type="button" class="nav-link @(ActiveTab == "pending" ? "active fw-semibold" : "")"
+                                @onclick='() => ActiveTab = "pending"'>
+                            <i class="fas fa-dolly me-1"></i>Pending Shelf Placement
+                            <span class="badge bg-warning text-dark ms-1">@PendingMoves.Count</span>
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button type="button" class="nav-link @(ActiveTab == "summary" ? "active fw-semibold" : "")"
+                                @onclick='() => ActiveTab = "summary"'>
+                            <i class="fas fa-boxes me-1"></i>Stock Summary
+                            <span class="badge bg-primary ms-1">@StockSummary.Count</span>
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button type="button" class="nav-link @(ActiveTab == "shelfwise" ? "active fw-semibold" : "")"
+                                @onclick='() => ActiveTab = "shelfwise"'>
+                            <i class="fas fa-th-large me-1"></i>Shelf-wise Stock
+                            <span class="badge bg-secondary ms-1">@ShelfwiseStock.Count</span>
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <input type="text" class="form-control form-control-sm" @bind="SearchText" @bind:event="oninput"
+                               placeholder="Filter by part code, name, order, store or rack..." />
+                    </div>
+                </div>
+
+                @if (IsLoading)
+                {
+                    <div class="text-center py-5">
+                        <div class="spinner-border text-primary spinner-border-sm me-2"></div>
+                        <span class="text-muted">Loading semi-finish store data...</span>
+                    </div>
+                }
+                else if (ActiveTab == "pending")
+                {
+                    <div class="table-responsive parts-table-container" style="max-height: 62vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th>Move #</th>
+                                    <th>Date</th>
+                                    <th>Customer / Order</th>
+                                    <th>Part</th>
+                                    <th>Process</th>
+                                    <th class="text-end">Moved Qty</th>
+                                    <th class="text-end">Placed</th>
+                                    <th class="text-end">Unplaced</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!FilteredPending.Any())
+                                {
+                                    <tr>
+                                        <td colspan="9" class="text-center text-muted py-4">All semi-finish receipts have been placed on shelves.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var p in FilteredPending)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">#@p.EntryID</td>
+                                            <td>@(p.DTEntry?.ToString("dd-MMM-yy") ?? "-")</td>
+                                            <td>
+                                                <div class="fw-semibold">@p.CustCode</div>
+                                                <small class="text-muted">@p.OrderNo</small>
+                                            </td>
+                                            <td>
+                                                <div class="fw-semibold text-primary">@p.ItemID_Part</div>
+                                                <small class="text-muted">@p.ItemName_Part</small>
+                                            </td>
+                                            <td><span class="badge bg-info text-dark">@p.ProcessName</span></td>
+                                            <td class="text-end">@p.Qty</td>
+                                            <td class="text-end text-success">@p.Qty_Placed</td>
+                                            <td class="text-end fw-bold text-warning">@p.UnplacedQty</td>
+                                            <td class="text-end">
+                                                <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenPlaceModal(p)">
+                                                    <i class="fas fa-dolly me-1"></i>Place on Shelf
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else if (ActiveTab == "summary")
+                {
+                    <div class="table-responsive parts-table-container" style="max-height: 62vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th>Part Code</th>
+                                    <th>Part Name</th>
+                                    <th class="text-end">Net Semi-Finish Stock</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!FilteredSummary.Any())
+                                {
+                                    <tr>
+                                        <td colspan="3" class="text-center text-muted py-4">No semi-finish stock on hand.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var s in FilteredSummary)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold text-primary">@s.ItemID_Part</td>
+                                            <td>@s.PartName</td>
+                                            <td class="text-end fw-bold">@s.NetQty</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive parts-table-container" style="max-height: 62vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th>Store</th>
+                                    <th>Rack</th>
+                                    <th>Shelf</th>
+                                    <th>Part Code</th>
+                                    <th>Part Name</th>
+                                    <th class="text-end">Net Qty</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!FilteredShelfwise.Any())
+                                {
+                                    <tr>
+                                        <td colspan="6" class="text-center text-muted py-4">No shelf-wise semi-finish stock found.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var s in FilteredShelfwise)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">@s.StoreName</td>
+                                            <td>@s.RackNo</td>
+                                            <td><span class="badge bg-light text-dark border">@s.ShelfNo</span></td>
+                                            <td class="fw-semibold text-primary">@s.ItemID_Part</td>
+                                            <td>@s.PartName</td>
+                                            <td class="text-end fw-bold">@s.NetQty</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@if (ShowPlaceModal && PlaceTarget != null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+                <div class="modal-header border-bottom">
+                    <h6 class="modal-title fw-bold">
+                        <i class="fas fa-dolly text-primary me-2"></i>Place Semi-Finish Part on Shelf
+                    </h6>
+                    <button type="button" class="btn-close" @onclick="() => ShowPlaceModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3 p-2 bg-light rounded small">
+                        <div><strong>Part:</strong> [@PlaceTarget.ItemID_Part] @PlaceTarget.ItemName_Part</div>
+                        <div><strong>Unplaced Qty:</strong> @PlaceTarget.UnplacedQty pcs</div>
+                    </div>
+                    <div class="mb-3 parts-filter-row">
+                        <label class="form-label small fw-semibold">Store / Rack / Shelf</label>
+                        <BlazoredTypeahead SearchMethod="SearchShelfsAsync"
+                                           @bind-Value="SelectedShelf"
+                                           Placeholder="Select shelf..."
+                                           MaximumSuggestions="1000"
+                                           EnableDropDown="true">
+                            <SelectedTemplate Context="sh">@sh.DisplayText</SelectedTemplate>
+                            <ResultTemplate Context="sh">@sh.DisplayText</ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Qty to Place</label>
+                            <input type="number" class="form-control form-control-sm" min="1" max="@PlaceTarget.UnplacedQty" @bind="PlaceQty" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Placement Date</label>
+                            <input type="date" class="form-control form-control-sm" @bind="PlaceDate" />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => ShowPlaceModal = false">
+                        <i class="fas fa-times me-1"></i>Cancel
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" @onclick="ConfirmPlaceAsync" disabled="@IsSaving">
+                        <i class="fas fa-check me-1"></i>Save Placement
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowOpeningModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+                <div class="modal-header border-bottom">
+                    <h6 class="modal-title fw-bold">
+                        <i class="fas fa-plus-circle text-warning me-2"></i>Add Semi-Finish Opening Stock
+                    </h6>
+                    <button type="button" class="btn-close" @onclick="() => ShowOpeningModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2 parts-filter-row">
+                        <label class="form-label small fw-semibold mb-1">Part Item</label>
+                        <BlazoredTypeahead SearchMethod="SearchPartsAsync"
+                                           @bind-Value="OpeningPart"
+                                           Placeholder="Select part..."
+                                           MaximumSuggestions="1000"
+                                           EnableDropDown="true">
+                            <SelectedTemplate Context="p">@p.DisplayText</SelectedTemplate>
+                            <ResultTemplate Context="p">@p.DisplayText</ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold mb-1">Completed Process</label>
+                        <select class="form-select form-select-sm" @bind="OpeningProcessId">
+                            <option value="0">-- Select Process --</option>
+                            @foreach (var pr in ProcessesLookup)
+                            {
+                                <option value="@pr.ProcessID">@pr.ProcessName</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="mb-2 parts-filter-row">
+                        <label class="form-label small fw-semibold mb-1">Store / Rack / Shelf</label>
+                        <BlazoredTypeahead SearchMethod="SearchShelfsAsync"
+                                           @bind-Value="OpeningShelf"
+                                           Placeholder="Select shelf..."
+                                           MaximumSuggestions="1000"
+                                           EnableDropDown="true">
+                            <SelectedTemplate Context="sh">@sh.DisplayText</SelectedTemplate>
+                            <ResultTemplate Context="sh">@sh.DisplayText</ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold mb-1">Opening Qty</label>
+                            <input type="number" class="form-control form-control-sm" min="1" @bind="OpeningQty" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold mb-1">Date</label>
+                            <input type="date" class="form-control form-control-sm" @bind="OpeningDate" />
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold mb-1">Remarks</label>
+                        <input type="text" class="form-control form-control-sm" @bind="OpeningRemarks" placeholder="Opening stock note..." />
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => ShowOpeningModal = false">
+                        <i class="fas fa-times me-1"></i>Cancel
+                    </button>
+                    <button type="button" class="btn btn-warning btn-sm" @onclick="ConfirmSfOpeningAsync" disabled="@IsSaving">
+                        <i class="fas fa-check me-1"></i>Save Opening Stock
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .parts-filter-row { position: relative !important; z-index: 9999 !important; }
+    .parts-table-container { position: relative !important; z-index: 1 !important; }
+    .blazored-typeahead { border: 1px solid #d1d5db !important; border-radius: 10px !important; background: #fff; min-height: 38px !important; height: auto !important; padding: 0 !important; box-sizing: border-box !important; }
+    .blazored-typeahead__controls { min-height: 36px !important; align-items: center !important; border: none !important; }
+    .blazored-typeahead__input, .blazored-typeahead__input-mask { padding: 0.35rem 0.65rem !important; font-size: 0.875rem !important; line-height: 1.4 !important; }
+    .blazored-typeahead__down-arrow { padding: 0 0.6rem !important; height: 100%; display: flex; align-items: center; }
+</style>

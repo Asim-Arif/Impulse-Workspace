@@ -1,0 +1,577 @@
+@page "/parts/production"
+@attribute [Authorize]
+@using DataAccessLibrary.Models.ViewModels.Parts
+@using Blazored.Typeahead
+@using BlazorContextMenu
+
+<div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
+    @if (!IsPartsLicensed)
+    {
+        <div class="card border-0 shadow-sm p-4 text-center" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+            <i class="fas fa-lock fa-2x text-secondary mb-2"></i>
+            <h5 class="mb-1">Parts &amp; Assembly Module Not Licensed</h5>
+            <p class="text-muted small mb-0">Contact your administrator to activate the Parts add-on module.</p>
+        </div>
+    }
+    else
+    {
+        <div class="card border-0 shadow-sm" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-end pb-2 mb-3 border-bottom flex-wrap gap-2">
+                    <div>
+                        <h4 class="mb-0 fw-bold text-dark">
+                            <i class="fas fa-industry text-primary me-2"></i>Parts Production &amp; Processwise Forwarding
+                        </h4>
+                        <small class="text-muted">Track shop-floor part batches across processes, forward to next process or assembly, or move to semi-finish store</small>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a href="/parts/qc" class="btn btn-outline-info btn-sm">
+                            <i class="fas fa-clipboard-check me-1"></i>Parts QC
+                        </a>
+                        <a href="/parts/assembly" class="btn btn-outline-success btn-sm">
+                            <i class="fas fa-tools me-1"></i>Assembly
+                        </a>
+                        <a href="/parts" class="btn btn-outline-secondary btn-sm">
+                            <i class="fas fa-arrow-left me-1"></i>Parts Hub
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Tabs -->
+                <ul class="nav nav-tabs mb-3">
+                    <li class="nav-item">
+                        <button type="button" class="nav-link @(ActiveTab == "processwise" ? "active fw-semibold" : "")"
+                                @onclick='() => SwitchTabAsync("processwise")'>
+                            <i class="fas fa-stream me-1"></i>Processwise Shop-Floor
+                            <span class="badge bg-primary ms-1">@ProcessRows.Count</span>
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button type="button" class="nav-link @(ActiveTab == "start" ? "active fw-semibold" : "")"
+                                @onclick='() => SwitchTabAsync("start")'>
+                            <i class="fas fa-play-circle me-1"></i>Start Batch from Work Orders
+                            <span class="badge bg-secondary ms-1">@ReadyWoParts.Count</span>
+                        </button>
+                    </li>
+                </ul>
+
+                <!-- Filter Bar -->
+                <div class="row g-2 align-items-end mb-3 parts-filter-row">
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">From Date</label>
+                        <input type="date" class="form-control form-control-sm" @bind="FromDate" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">To Date</label>
+                        <input type="date" class="form-control form-control-sm" @bind="ToDate" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Customer</label>
+                        <BlazoredTypeahead SearchMethod="SearchCustomersAsync"
+                                           @bind-Value="SelectedCustomer"
+                                           Placeholder="All customers..."
+                                           MaximumSuggestions="1000"
+                                           EnableDropDown="true">
+                            <SelectedTemplate Context="c">@c</SelectedTemplate>
+                            <ResultTemplate Context="c">@c</ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Order No</label>
+                        <input type="text" class="form-control form-control-sm" @bind="OrderNoFilter" placeholder="Contains..." />
+                    </div>
+                    @if (ActiveTab == "processwise")
+                    {
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1">Process</label>
+                            <select class="form-select form-select-sm" @bind="SelectedProcessId">
+                                <option value="0">All Processes</option>
+                                @foreach (var p in ProcessesLookup)
+                                {
+                                    <option value="@p.ProcessID">@p.ProcessName</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-1">
+                            <div class="form-check mt-3">
+                                <input class="form-check-input" type="checkbox" id="chkActiveOnly" @bind="OnlyActive" />
+                                <label class="form-check-label small" for="chkActiveOnly">Active</label>
+                            </div>
+                        </div>
+                    }
+                    <div class="col-md-1 d-flex gap-1">
+                        <button type="button" class="btn btn-primary btn-sm flex-grow-1" @onclick="LoadCurrentTabAsync" disabled="@IsLoading" title="Search">
+                            <i class="fas fa-search"></i>
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="ClearFiltersAsync" title="Reset">
+                            <i class="fas fa-undo"></i>
+                        </button>
+                    </div>
+                </div>
+
+                @if (IsLoading)
+                {
+                    <div class="text-center py-5">
+                        <div class="spinner-border text-primary spinner-border-sm me-2"></div>
+                        <span class="text-muted">Loading shop-floor data...</span>
+                    </div>
+                }
+                else if (ActiveTab == "processwise")
+                {
+                    <div class="table-responsive parts-table-container" style="max-height: 62vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th style="width: 32px;" class="text-center">
+                                        <input type="checkbox" class="form-check-input" @onchange="ToggleSelectAllProcessRows" title="Select all active rows" />
+                                    </th>
+                                    <th>#</th>
+                                    <th>Date</th>
+                                    <th>Customer / Order</th>
+                                    <th>Main Item</th>
+                                    <th>Part</th>
+                                    <th>Current Process</th>
+                                    <th>Next Step</th>
+                                    <th class="text-end">Qty</th>
+                                    <th class="text-end">Rej / RW</th>
+                                    <th class="text-end">To SF</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (ProcessRows.Count == 0)
+                                {
+                                    <tr>
+                                        <td colspan="13" class="text-center text-muted py-4">No processwise batches found.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var r in FilteredProcessRows)
+                                    {
+                                        <ContextMenuTrigger MenuId="rowContextMenu" Data="@r" WrapperTag="tr"
+                                                            CssClass="@(r.Forward ? "table-light text-muted" : "")">
+                                            <td class="text-center">
+                                                @if (!r.Forward)
+                                                {
+                                                    <input type="checkbox" class="form-check-input" @bind="r.IsSelected" />
+                                                }
+                                            </td>
+                                            <td class="fw-semibold">@r.EntryID</td>
+                                            <td>@(r.DT?.ToString("dd-MMM-yy") ?? "-")</td>
+                                            <td>
+                                                <div class="fw-semibold">@r.CustCode</div>
+                                                <small class="text-muted">@r.OrderNo</small>
+                                            </td>
+                                            <td>
+                                                <div class="fw-semibold">@r.ItemID</div>
+                                                <small class="text-muted text-truncate d-inline-block" style="max-width: 140px;">@r.ItemName</small>
+                                            </td>
+                                            <td>
+                                                <div class="fw-semibold text-primary">@r.ItemID_Part</div>
+                                                <small class="text-muted text-truncate d-inline-block" style="max-width: 150px;">@r.ItemName_Part</small>
+                                            </td>
+                                            <td><span class="badge bg-info text-dark">@r.ProcessName</span></td>
+                                            <td>
+                                                @if (!string.IsNullOrWhiteSpace(r.ProcessName_Next))
+                                                {
+                                                    <span class="badge bg-light text-dark border">@r.ProcessName_Next</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle">Assembly</span>
+                                                }
+                                            </td>
+                                            <td class="text-end fw-bold">@r.Qty</td>
+                                            <td class="text-end">
+                                                @if (r.Rejection > 0 || r.ReWork > 0)
+                                                {
+                                                    <span class="text-danger">@r.Rejection</span>
+                                                    <span class="text-muted"> / </span>
+                                                    <span class="text-warning">@r.ReWork</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">0 / 0</span>
+                                                }
+                                            </td>
+                                            <td class="text-end">@r.Move_To_SF</td>
+                                            <td>
+                                                @if (r.Forward)
+                                                {
+                                                    <span class="badge bg-secondary">Forwarded</span>
+                                                }
+                                                else if (!r.Accepted)
+                                                {
+                                                    <span class="badge bg-warning text-dark">Pending Accept</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-primary">In Progress</span>
+                                                }
+                                                @if (r.Accepted_QC)
+                                                {
+                                                    <span class="badge bg-success ms-1">QC OK</span>
+                                                }
+                                            </td>
+                                            <td class="text-end text-nowrap">
+                                                @if (!r.Forward)
+                                                {
+                                                    @if (!r.Accepted)
+                                                    {
+                                                        <button type="button" class="btn btn-outline-success btn-sm me-1" @onclick="() => AcceptRowAsync(r)" title="Accept Batch">
+                                                            <i class="fas fa-check"></i>
+                                                        </button>
+                                                    }
+                                                    <button type="button" class="btn btn-outline-primary btn-sm me-1" @onclick="() => OpenProgressModal(r)" title="Record Qty / Rej / Rework">
+                                                        <i class="fas fa-pencil-alt"></i>
+                                                    </button>
+                                                    <button type="button" class="btn btn-outline-warning btn-sm me-1" @onclick="() => OpenMoveToSfModal(r)" title="Move to Semi-Finish Store">
+                                                        <i class="fas fa-warehouse"></i>
+                                                    </button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm me-1" @onclick="() => OpenSkipProcessModal(r)" title="Skip Process">
+                                                        <i class="fas fa-forward"></i>
+                                                    </button>
+                                                    <button type="button" class="btn btn-success btn-sm" @onclick="() => ForwardRowAsync(r)" title="Forward to Next Process / Assembly">
+                                                        <i class="fas fa-share"></i>
+                                                    </button>
+                                                }
+                                            </td>
+                                        </ContextMenuTrigger>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center pt-2 mt-2 border-top">
+                        <div class="small text-muted">
+                            Showing <strong>@FilteredProcessRows.Count</strong> batch(es) &bull; Selected: <strong>@FilteredProcessRows.Count(x => x.IsSelected)</strong>
+                        </div>
+                        <button type="button" class="btn btn-success btn-sm" @onclick="ForwardSelectedProcessRowsAsync"
+                                disabled="@(!FilteredProcessRows.Any(x => x.IsSelected) || IsSaving)">
+                            <i class="fas fa-share me-1"></i>Forward Selected
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <!-- Tab 2: Start New Production Batch from Work Order Parts -->
+                    <div class="table-responsive parts-table-container" style="max-height: 62vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th>WO #</th>
+                                    <th>Customer / Order</th>
+                                    <th>Promise Date</th>
+                                    <th>Main Item</th>
+                                    <th>Part</th>
+                                    <th>Type</th>
+                                    <th class="text-end">WO Qty</th>
+                                    <th class="text-end">Done</th>
+                                    <th class="text-end">In Hand</th>
+                                    <th class="text-end">Remaining</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (ReadyWoParts.Count == 0)
+                                {
+                                    <tr>
+                                        <td colspan="11" class="text-center text-muted py-4">No open Work Order parts pending production.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var w in ReadyWoParts)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">#@w.PWO_RefID</td>
+                                            <td>
+                                                <div class="fw-semibold">@w.CustCode</div>
+                                                <small class="text-muted">@w.OrderNo</small>
+                                            </td>
+                                            <td>@(w.DT_Promise?.ToString("dd-MMM-yy") ?? "-")</td>
+                                            <td>
+                                                <div class="fw-semibold">@w.ItemID_Main</div>
+                                                <small class="text-muted text-truncate d-inline-block" style="max-width: 140px;">@w.ItemName</small>
+                                            </td>
+                                            <td>
+                                                <div class="fw-semibold text-primary">@w.ItemID_Part</div>
+                                                <small class="text-muted text-truncate d-inline-block" style="max-width: 160px;">@w.ItemName_Part</small>
+                                            </td>
+                                            <td>
+                                                <span class="badge @(w.Parts_Type == "Variable" ? "bg-warning text-dark" : "bg-light text-dark border")">@w.Parts_Type</span>
+                                            </td>
+                                            <td class="text-end fw-semibold">@w.Production_Qty</td>
+                                            <td class="text-end text-success">@w.TotalDone</td>
+                                            <td class="text-end text-info">@((int)w.InHand)</td>
+                                            <td class="text-end fw-bold text-primary">@w.RemainingToStart</td>
+                                            <td class="text-end">
+                                                <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenStartBatchModal(w)">
+                                                    <i class="fas fa-play me-1"></i>Start Batch
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center pt-2 mt-2 border-top">
+                        <div class="small text-muted">
+                            Showing <strong>@FilteredProcessRows.Count</strong> batch(es) &bull; Selected: <strong>@FilteredProcessRows.Count(x => x.IsSelected)</strong>
+                        </div>
+                        <button type="button" class="btn btn-success btn-sm" @onclick="ForwardSelectedProcessRowsAsync"
+                                disabled="@(!FilteredProcessRows.Any(x => x.IsSelected) || IsSaving)">
+                            <i class="fas fa-share me-1"></i>Forward Selected
+                        </button>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Right-Click Row Context Menu -->
+<ContextMenu Id="rowContextMenu" Template="Win11Style">
+    <Item OnClick="OnContextAcceptAsync" CssClass="win11-menu-item">
+        <i class="fas fa-check text-success win11-icon"></i> Accept Batch
+    </Item>
+    <Item OnClick="OnContextEditProgress" CssClass="win11-menu-item">
+        <i class="fas fa-pencil-alt text-primary win11-icon"></i> Update Qty / Rejection / Rework
+    </Item>
+    <Item OnClick="OnContextForwardAsync" CssClass="win11-menu-item">
+        <i class="fas fa-share text-success win11-icon"></i> Forward to Next Process / Assembly
+    </Item>
+    <Item OnClick="OnContextMoveToSf" CssClass="win11-menu-item">
+        <i class="fas fa-warehouse text-warning win11-icon"></i> Move to Semi-Finish Store
+    </Item>
+    <Item OnClick="OnContextSkipProcess" CssClass="win11-menu-item">
+        <i class="fas fa-forward text-secondary win11-icon"></i> Skip Process Step
+    </Item>
+</ContextMenu>
+
+<!-- Modal: Start Production Batch -->
+@if (ShowStartModal && StartTargetRow != null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+                <div class="modal-header border-bottom">
+                    <h6 class="modal-title fw-bold">
+                        <i class="fas fa-play-circle text-primary me-2"></i>Start Part Production Batch
+                    </h6>
+                    <button type="button" class="btn-close" @onclick="() => ShowStartModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2 small text-muted">
+                        Work Order <strong>#@StartTargetRow.PWO_RefID</strong> &bull; Order <strong>@StartTargetRow.OrderNo</strong>
+                    </div>
+                    <div class="mb-3 p-2 bg-light rounded small">
+                        <div><strong>Part:</strong> [@StartTargetRow.ItemID_Part] @StartTargetRow.ItemName_Part</div>
+                        <div><strong>WO Qty:</strong> @StartTargetRow.Production_Qty &bull; <strong>Done:</strong> @StartTargetRow.TotalDone &bull; <strong>In Hand:</strong> @((int)StartTargetRow.InHand)</div>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Batch Qty</label>
+                            <input type="number" class="form-control form-control-sm" min="1" @bind="StartBatchQty" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Production Date</label>
+                            <input type="date" class="form-control form-control-sm" @bind="StartBatchDate" />
+                        </div>
+                    </div>
+                    <hr class="my-2" />
+                    <div class="small text-muted fw-semibold mb-2">Optional Shop-Floor Assignment (Machine / Operator / RM)</div>
+                    <div class="mb-2 parts-filter-row">
+                        <label class="form-label small fw-semibold mb-1">Machine (Fixed Asset)</label>
+                        <BlazoredTypeahead SearchMethod="SearchMachinesAsync"
+                                           @bind-Value="SelectedMachine"
+                                           Placeholder="Optional machine..."
+                                           MaximumSuggestions="1000"
+                                           EnableDropDown="true">
+                            <SelectedTemplate Context="m">@m.DisplayText</SelectedTemplate>
+                            <ResultTemplate Context="m">@m.DisplayText</ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
+                    <div class="mb-2 parts-filter-row">
+                        <label class="form-label small fw-semibold mb-1">Operator (Employee)</label>
+                        <BlazoredTypeahead SearchMethod="SearchEmployeesAsync"
+                                           @bind-Value="SelectedEmployee"
+                                           Placeholder="Optional operator..."
+                                           MaximumSuggestions="1000"
+                                           EnableDropDown="true">
+                            <SelectedTemplate Context="emp">@if (emp.EmpID != "0") { <text>[@emp.EmpID] </text> }@emp.Name</SelectedTemplate>
+                            <ResultTemplate Context="emp">@if (emp.EmpID != "0") { <text>[@emp.EmpID] </text> }@emp.Name <small class="text-muted">(@emp.Designation)</small></ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-8 parts-filter-row">
+                            <label class="form-label small fw-semibold mb-1">Raw Material</label>
+                            <BlazoredTypeahead SearchMethod="SearchRmAsync"
+                                               @bind-Value="SelectedRm"
+                                               Placeholder="Optional raw material..."
+                                               MaximumSuggestions="1000"
+                                               EnableDropDown="true">
+                                <SelectedTemplate Context="rm">@rm.DisplayText</SelectedTemplate>
+                                <ResultTemplate Context="rm">@rm.DisplayText</ResultTemplate>
+                            </BlazoredTypeahead>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small fw-semibold mb-1">RM Qty</label>
+                            <input type="number" class="form-control form-control-sm" min="0" @bind="StartRmQty" />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => ShowStartModal = false">
+                        <i class="fas fa-times me-1"></i>Cancel
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" @onclick="ConfirmStartBatchAsync" disabled="@IsSaving">
+                        <i class="fas fa-check me-1"></i>Start Production
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Modal: Update Processwise Progress -->
+@if (ShowProgressModal && ProgressTargetRow != null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+                <div class="modal-header border-bottom">
+                    <h6 class="modal-title fw-bold">
+                        <i class="fas fa-pencil-alt text-primary me-2"></i>Update Batch #@ProgressTargetRow.EntryID
+                    </h6>
+                    <button type="button" class="btn-close" @onclick="() => ShowProgressModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3 p-2 bg-light rounded small">
+                        <div><strong>Part:</strong> [@ProgressTargetRow.ItemID_Part] @ProgressTargetRow.ItemName_Part</div>
+                        <div><strong>Process:</strong> @ProgressTargetRow.ProcessName</div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Batch Qty</label>
+                            <input type="number" class="form-control form-control-sm" min="1" @bind="EditQty" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Date</label>
+                            <input type="date" class="form-control form-control-sm" @bind="EditDate" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-danger">Rejection</label>
+                            <input type="number" class="form-control form-control-sm" min="0" @bind="EditRejection" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-warning">Rework</label>
+                            <input type="number" class="form-control form-control-sm" min="0" @bind="EditRework" />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => ShowProgressModal = false">
+                        <i class="fas fa-times me-1"></i>Cancel
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" @onclick="SaveProgressAsync" disabled="@IsSaving">
+                        <i class="fas fa-check me-1"></i>Save Progress
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Modal: Move to Semi-Finish Store -->
+@if (ShowMoveSfModal && MoveSfTargetRow != null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+                <div class="modal-header border-bottom">
+                    <h6 class="modal-title fw-bold">
+                        <i class="fas fa-warehouse text-warning me-2"></i>Move Batch #@MoveSfTargetRow.EntryID to Semi-Finish
+                    </h6>
+                    <button type="button" class="btn-close" @onclick="() => ShowMoveSfModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3 p-2 bg-light rounded small">
+                        <div><strong>Part:</strong> [@MoveSfTargetRow.ItemID_Part] @MoveSfTargetRow.ItemName_Part</div>
+                        <div><strong>Available Qty:</strong> @(Math.Max(0, MoveSfTargetRow.NetGoodQty - MoveSfTargetRow.Move_To_SF)) pcs</div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Qty to Move to Semi-Finish</label>
+                        <input type="number" class="form-control form-control-sm" min="1" @bind="MoveSfQty" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Remarks</label>
+                        <input type="text" class="form-control form-control-sm" @bind="MoveSfRemarks" placeholder="Optional note..." />
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => ShowMoveSfModal = false">
+                        <i class="fas fa-times me-1"></i>Cancel
+                    </button>
+                    <button type="button" class="btn btn-warning btn-sm" @onclick="ConfirmMoveToSfAsync" disabled="@IsSaving">
+                        <i class="fas fa-warehouse me-1"></i>Move to Semi-Finish
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Modal: Skip Process Step -->
+@if (ShowSkipModal && SkipTargetRow != null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+                <div class="modal-header border-bottom">
+                    <h6 class="modal-title fw-bold">
+                        <i class="fas fa-forward text-secondary me-2"></i>Skip Process — Batch #@SkipTargetRow.EntryID
+                    </h6>
+                    <button type="button" class="btn-close" @onclick="() => ShowSkipModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3 p-2 bg-light rounded small">
+                        <div><strong>Part:</strong> [@SkipTargetRow.ItemID_Part] @SkipTargetRow.ItemName_Part</div>
+                        <div><strong>Current Process:</strong> @SkipTargetRow.ProcessName</div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Skip To Target Process</label>
+                        <select class="form-select form-select-sm" @bind="SkipNewProcessId">
+                            <option value="0">-- Select Target Process --</option>
+                            @foreach (var p in ProcessesLookup.Where(x => x.ProcessID != SkipTargetRow.ProcessID))
+                            {
+                                <option value="@p.ProcessID">@p.ProcessName</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => ShowSkipModal = false">
+                        <i class="fas fa-times me-1"></i>Cancel
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" @onclick="ConfirmSkipProcessAsync" disabled="@IsSaving">
+                        <i class="fas fa-forward me-1"></i>Confirm Skip
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .parts-filter-row { position: relative !important; z-index: 9999 !important; }
+    .parts-table-container { position: relative !important; z-index: 1 !important; }
+    .blazored-typeahead { border: 1px solid #d1d5db !important; border-radius: 10px !important; background: #fff; min-height: 38px !important; height: auto !important; padding: 0 !important; box-sizing: border-box !important; }
+    .blazored-typeahead__controls { min-height: 36px !important; align-items: center !important; border: none !important; }
+    .blazored-typeahead__input, .blazored-typeahead__input-mask { padding: 0.35rem 0.65rem !important; font-size: 0.875rem !important; line-height: 1.4 !important; }
+    .blazored-typeahead__down-arrow { padding: 0 0.6rem !important; height: 100%; display: flex; align-items: center; }
+    .blazor-context-menu { max-height: 40vh; overflow-y: auto; }
+</style>

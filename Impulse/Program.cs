@@ -116,6 +116,8 @@ builder.Services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.Circu
 builder.Services.AddSignalR(options =>
 {
     options.MaximumReceiveMessageSize = 500 * 1024 * 1024; // 500 MB
+    options.ClientTimeoutInterval = TimeSpan.FromMinutes(3);
+    options.KeepAliveInterval = TimeSpan.FromSeconds(15);
     options.EnableDetailedErrors = true;
 });
 builder.Services.AddScoped<AuthenticationStateProvider, RevalidatingIdentityAuthenticationStateProvider<IdentityUser>>();
@@ -181,6 +183,10 @@ builder.Services.AddSingleton<Impulse.Services.Payroll.IBiometricAgentCoordinato
 builder.Services.AddScoped<Impulse.Services.Payroll.IIFaceMachineService, Impulse.Services.Payroll.IFaceMachineService>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Payroll.IEmployeeLeaveDataAccess, DataAccessLibrary.DAC.Payroll.EmployeeLeaveDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Payroll.IEmployeeLeaveService, Impulse.Services.Payroll.EmployeeLeaveService>();
+
+// Parts & Assembly Add-on Module Registrations
+builder.Services.AddScoped<DataAccessLibrary.Interface.Parts.IPartsDataAccess, DataAccessLibrary.DAC.Parts.PartsDataAccess>();
+builder.Services.AddScoped<Impulse.Services.Parts.IPartsService, Impulse.Services.Parts.PartsService>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Payroll.IMonthlyAttendanceDataAccess, DataAccessLibrary.DAC.Payroll.MonthlyAttendanceDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Payroll.IMonthlyAttendanceService, Impulse.Services.Payroll.MonthlyAttendanceService>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Payroll.IGatePassDataAccess, DataAccessLibrary.DAC.Payroll.GatePassDataAccess>();

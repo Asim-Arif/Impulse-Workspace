@@ -14,9 +14,9 @@ namespace Impulse.Services.Stock
             _dataAccess = dataAccess;
         }
 
-        public Task<List<MaterialPlacementListViewModel>> GetPendingPlacementsAsync(string vendorId, string materialId)
+        public Task<List<MaterialPlacementListViewModel>> GetPendingPlacementsAsync(string vendorId, string materialId, int catalogType = 0)
         {
-            return _dataAccess.GetPendingPlacementsAsync(vendorId, materialId);
+            return _dataAccess.GetPendingPlacementsAsync(vendorId, materialId, catalogType);
         }
 
         public Task<List<StoreViewModel>> GetStoresForUserAsync(int userId)

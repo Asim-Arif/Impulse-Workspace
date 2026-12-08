@@ -72,6 +72,9 @@ namespace Impulse.Pages.Stock.VendGateRcvdList
         private object SelectedVendor;
         private object SelectedRMGroup;
 
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
         protected override async Task OnInitializedAsync()
         {
             // Initial dates based on standard load (Today to Today, or -15 to Today based on legacy, let's use -15)
@@ -106,7 +109,8 @@ namespace Impulse.Pages.Stock.VendGateRcvdList
                     vendId,
                     Filter.OrderNo,
                     groupId,
-                    IsSampleList
+                    IsSampleList,
+                    CatalogType
                 );
             }
             catch (Exception ex)

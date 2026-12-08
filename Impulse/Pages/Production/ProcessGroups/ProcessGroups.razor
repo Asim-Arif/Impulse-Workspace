@@ -3,7 +3,7 @@
 @using Impulse.Components.Production.ProcessGroups
 @using BlazorContextMenu
 
-<PageTitle>Process Hub Groups | Impulse ERP</PageTitle>
+<PageTitle>@(IsPartsMode ? "Parts Process Groups | Impulse ERP" : "Process Hub Groups | Impulse ERP")</PageTitle>
 <meta name="description" content="Manufacturing hub grouping, sequential routings, and stages." />
 
 <div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
@@ -17,7 +17,13 @@
                         <i class="fas fa-sitemap text-white" style="font-size:1.05rem;"></i>
                     </div>
                     <div>
-                        <h1 class="mb-0 fw-bold" style="font-size:1.25rem;color:#1565C0;">Process Hub Groups</h1>
+                        <h1 class="mb-0 fw-bold" style="font-size:1.25rem;color:#1565C0;">
+                            @(IsPartsMode ? "Parts Process Groups" : "Process Hub Groups")
+                            @if (IsPartsMode)
+                            {
+                                <span class="badge bg-primary-subtle text-primary ms-2" style="font-size: 0.7rem;">Parts</span>
+                            }
+                        </h1>
                         <small class="text-muted" style="font-size:0.75rem;">Manufacturing hub grouping, sequential routings, and stages</small>
                     </div>
                 </div>

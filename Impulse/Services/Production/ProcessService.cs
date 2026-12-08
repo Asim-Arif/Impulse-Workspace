@@ -17,7 +17,7 @@ namespace Impulse.Services.Production
             _auditService = auditService;
         }
 
-        public Task<List<ProcessListItem>> GetProcessesAsync(bool isInspectionProcess = false) => _dataAccess.GetProcessesAsync(isInspectionProcess);
+        public Task<List<ProcessListItem>> GetProcessesAsync(bool isInspectionProcess = false, int? catalogType = null) => _dataAccess.GetProcessesAsync(isInspectionProcess, catalogType);
 
         public Task<ProcessModel?> GetProcessByIdAsync(int processId) => _dataAccess.GetProcessByIdAsync(processId);
 

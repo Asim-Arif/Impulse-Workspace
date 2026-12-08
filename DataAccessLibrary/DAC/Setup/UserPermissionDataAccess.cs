@@ -145,7 +145,22 @@ namespace DataAccessLibrary.DAC.Setup
                     FROM Users u
                     WHERE u.UserName = @UserName";
 
-                return await db.QueryFirstOrDefaultAsync<UserModel>(sql, new { UserName = userName });
+                var user = await db.QueryFirstOrDefaultAsync<UserModel>(sql, new { UserName = userName });
+                if (user != null)
+                {
+                    const string partsColsSql = @"
+                        IF COL_LENGTH('dbo.Users', 'PartsMainLink') IS NOT NULL AND COL_LENGTH('dbo.Users', 'PartsProductionMainLink') IS NOT NULL
+                        BEGIN
+                            EXEC sp_executesql
+                                N'SELECT COALESCE(PartsMainLink, 0) AS PartsMainLink, COALESCE(PartsProductionMainLink, 0) AS PartsProductionMainLink FROM dbo.Users WHERE UserID = @UserID',
+                                N'@UserID int',
+                                @UserID = @UserID;
+                        END";
+                    var partsFlags = await db.QueryFirstOrDefaultAsync<(bool PartsMainLink, bool PartsProductionMainLink)>(partsColsSql, new { UserID = user.UserID });
+                    user.PartsMainLink = partsFlags.PartsMainLink;
+                    user.PartsProductionMainLink = partsFlags.PartsProductionMainLink;
+                }
+                return user;
             }
             catch (Exception ex)
             {

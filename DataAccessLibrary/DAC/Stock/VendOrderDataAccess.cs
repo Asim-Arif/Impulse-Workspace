@@ -90,6 +90,11 @@ namespace DataAccessLibrary.DAC.Stock
                     conditions.Add("DeliveryDT <= GETDATE()");
                 }
 
+                if (filter.ItemCatalogType == 1)
+                {
+                    conditions.Add("OrderNo IN (SELECT OrderNo FROM dbo.VendOrders WHERE ISNULL(Item_Catalog_Type, 0) = 1)");
+                }
+
                 string whereClause = conditions.Count > 0 ? "WHERE " + string.Join(" AND ", conditions) : "";
 
                 string sql = $@"
@@ -237,6 +242,13 @@ namespace DataAccessLibrary.DAC.Stock
                     );
                 ";
                 await connection.ExecuteAsync(sqlInsertMaster, model, transaction);
+
+                if (model.ItemCatalogType == 1)
+                {
+                    await connection.ExecuteAsync(
+                        "UPDATE dbo.VendOrders SET Item_Catalog_Type = 1 WHERE OrderNo = @OrderNo",
+                        new { model.OrderNo }, transaction);
+                }
 
                 if (model.OrderDetails != null && model.OrderDetails.Any())
                 {

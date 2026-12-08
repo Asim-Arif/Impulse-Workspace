@@ -29,9 +29,9 @@ namespace Impulse.Services.Stock
             return await _dataAccess.GetEmployeesAsync();
         }
 
-        public async Task<IEnumerable<RMLookupModel>> GetMaterialsAsync()
+        public async Task<IEnumerable<RMLookupModel>> GetMaterialsAsync(int catalogType = 0)
         {
-            return await _dataAccess.GetMaterialsAsync();
+            return await _dataAccess.GetMaterialsAsync(catalogType);
         }
 
         public async Task<IEnumerable<RMLocationModel>> GetMaterialLocationsAsync(int rmid)

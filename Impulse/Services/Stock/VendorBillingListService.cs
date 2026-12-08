@@ -15,9 +15,9 @@ namespace Impulse.Services.Stock
             _dataAccess = dataAccess;
         }
 
-        public Task<IEnumerable<VendorBillingListViewModel>> GetVendorBillingListAsync(DateTime fromDate, DateTime toDate, string vendorId, bool isSample)
+        public Task<IEnumerable<VendorBillingListViewModel>> GetVendorBillingListAsync(DateTime fromDate, DateTime toDate, string vendorId, bool isSample, int catalogType = 0)
         {
-            return _dataAccess.GetVendorBillingListAsync(fromDate, toDate, vendorId, isSample);
+            return _dataAccess.GetVendorBillingListAsync(fromDate, toDate, vendorId, isSample, catalogType);
         }
 
         public Task<IEnumerable<object>> GetVendorsAsync()

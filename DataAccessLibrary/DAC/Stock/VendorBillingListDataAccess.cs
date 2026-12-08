@@ -19,7 +19,7 @@ namespace DataAccessLibrary.DAC.Stock
             _connectionString = config.GetConnectionString("DefaultConnection");
         }
 
-        public async Task<IEnumerable<VendorBillingListViewModel>> GetVendorBillingListAsync(DateTime fromDate, DateTime toDate, string vendorId, bool isSample)
+        public async Task<IEnumerable<VendorBillingListViewModel>> GetVendorBillingListAsync(DateTime fromDate, DateTime toDate, string vendorId, bool isSample, int catalogType = 0)
         {
             using (IDbConnection db = new SqlConnection(_connectionString))
             {
@@ -45,6 +45,11 @@ namespace DataAccessLibrary.DAC.Stock
                 {
                     sql += " AND AccNo = @VendorId";
                     parameters.Add("VendorId", vendorId);
+                }
+
+                if (catalogType == 1)
+                {
+                    sql += " AND EntryID IN (SELECT EntryID FROM dbo.VenderPostedBills WHERE ISNULL(Item_Catalog_Type, 0) = 1)";
                 }
 
                 sql += " ORDER BY EntryID";

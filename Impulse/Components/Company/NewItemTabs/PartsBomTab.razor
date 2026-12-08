@@ -1,0 +1,141 @@
+@using DataAccessLibrary.Models.ViewModels.Company
+@using Blazored.Typeahead
+
+<div class="parts-bom-container">
+    <fieldset class="border rounded p-3 mb-3" style="background: rgba(255, 255, 255, 0.6); border-color: #dee2e6 !important;">
+        <legend class="float-none w-auto px-2 fw-bold text-secondary mb-2" style="font-size: 0.92rem;">
+            <i class="fas fa-cogs me-1 text-primary"></i> Parts BOM (Main Item Components)
+        </legend>
+
+        @* Entry Row — elevated stacking context so BlazoredTypeahead renders above sticky table header *@
+        <div class="row g-2 mb-3 align-items-end" style="position: relative !important; z-index: 9999 !important;">
+            <div class="col-6 col-md-2">
+                <label class="form-label mb-1 fw-semibold text-secondary" style="font-size: 0.82rem;">Part Type</label>
+                <select class="form-select form-select-sm" style="height: 35px;" value="@SelectedPartType" @onchange="OnPartTypeChanged">
+                    <option value="Fix">Fix Part</option>
+                    <option value="Variable">Variable Group</option>
+                </select>
+            </div>
+
+            @if (SelectedPartType == "Fix")
+            {
+                <div class="col-12 col-md-6">
+                    <label class="form-label mb-1 fw-semibold text-secondary" style="font-size: 0.82rem;">
+                        Part Item <span class="text-danger">*</span>
+                    </label>
+                    <BlazoredTypeahead SearchMethod="SearchParts"
+                                       EnableDropDown="true"
+                                       Data="PartsCatalog"
+                                       TValue="ItemSetLookupModel"
+                                       TItem="ItemSetLookupModel"
+                                       Value="SelectedPart"
+                                       ValueChanged="OnPartSelected"
+                                       ValueExpression="@(() => SelectedPart)"
+                                       Placeholder="Search part by code or name..."
+                                       MaximumSuggestions="1000">
+                        <SelectedTemplate Context="p">
+                            <strong>[@p.ItemID]</strong> @p.ItemName
+                        </SelectedTemplate>
+                        <ResultTemplate Context="p">
+                            <strong>[@p.ItemID]</strong> @p.ItemName
+                        </ResultTemplate>
+                    </BlazoredTypeahead>
+                </div>
+            }
+            else
+            {
+                <div class="col-12 col-md-6">
+                    <label class="form-label mb-1 fw-semibold text-secondary" style="font-size: 0.82rem;">
+                        Variable Part Group <span class="text-danger">*</span>
+                    </label>
+                    <BlazoredTypeahead SearchMethod="SearchVariableGroups"
+                                       EnableDropDown="true"
+                                       Data="VariableGroups"
+                                       TValue="PartsVariableGroupLookupModel"
+                                       TItem="PartsVariableGroupLookupModel"
+                                       Value="SelectedVariableGroup"
+                                       ValueChanged="OnVariableGroupSelected"
+                                       ValueExpression="@(() => SelectedVariableGroup)"
+                                       Placeholder="Search variable group..."
+                                       MaximumSuggestions="1000">
+                        <SelectedTemplate Context="vg">@vg.GroupName</SelectedTemplate>
+                        <ResultTemplate Context="vg">@vg.GroupName</ResultTemplate>
+                    </BlazoredTypeahead>
+                </div>
+            }
+
+            <div class="col-6 col-md-2">
+                <label class="form-label mb-1 fw-semibold text-secondary" style="font-size: 0.82rem;">
+                    Qty <span class="text-danger">*</span>
+                </label>
+                <input type="number" min="1" step="1" class="form-control form-control-sm text-end fw-bold"
+                       style="height: 35px;" @bind="QtyInput" />
+            </div>
+
+            <div class="col-6 col-md-2">
+                <button type="button" class="btn btn-primary btn-sm w-100 d-flex align-items-center justify-content-center"
+                        style="height: 35px;" @onclick="AddPartRow">
+                    <i class="fas fa-plus me-1"></i> Add Part
+                </button>
+            </div>
+        </div>
+
+        @* Parts BOM Grid *@
+        <div class="table-responsive border rounded bg-white" style="position: relative !important; z-index: 1 !important; min-height: 240px; max-height: 440px; overflow-y: auto;">
+            <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                    <tr>
+                        <th style="width: 6%;" class="text-center">#</th>
+                        <th style="width: 14%;">Type</th>
+                        <th style="width: 22%;">Part Code</th>
+                        <th style="width: 38%;">Part / Variable Group Name</th>
+                        <th style="width: 12%;" class="text-end">Qty / Pc</th>
+                        <th style="width: 8%;" class="text-center">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Item.PartsBom == null || !Item.PartsBom.Any())
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-4">
+                                <i class="fas fa-puzzle-piece me-1"></i>No parts defined for this item yet.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        int idx = 1;
+                        @foreach (var row in Item.PartsBom)
+                        {
+                            <tr>
+                                <td class="text-center text-muted">@(idx++)</td>
+                                <td>
+                                    <span class="badge @(row.Part_Type == "Fix" ? "bg-primary-subtle text-primary" : "bg-info-subtle text-info")">
+                                        @row.Part_Type
+                                    </span>
+                                </td>
+                                <td class="fw-semibold">@(row.Part_Type == "Fix" ? row.ItemID_Part : "—")</td>
+                                <td>@(row.Part_Type == "Fix" ? row.PartName : row.VariableGroupName)</td>
+                                <td class="text-end fw-bold">@row.Qty</td>
+                                <td class="text-center">
+                                    <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2"
+                                            @onclick="() => RemovePartRow(row)" title="Remove Part">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </fieldset>
+</div>
+
+<style>
+    .parts-bom-container .blazored-typeahead {
+        height: 35px !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
+    }
+</style>

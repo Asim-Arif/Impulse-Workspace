@@ -10,6 +10,7 @@ namespace DataAccessLibrary.Models.ViewModels.Company
         public int? MainGroup_RefID { get; set; }
         public string EmpID_Purchaser { get; set; } = string.Empty;
         public string PurchaserName { get; set; } = string.Empty;
+        public int Item_Catalog_Type { get; set; } = 0;
     }
 
     public class PurchaserLookupModel

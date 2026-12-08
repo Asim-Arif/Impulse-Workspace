@@ -19,6 +19,7 @@ namespace DataAccessLibrary.Models.ViewModels.Production
         public bool InspectionProcess { get; set; } = false;
         public int? BillingProcessID { get; set; }
         public int EstimatedMinutes { get; set; } = 0;
+        public int Item_Catalog_Type { get; set; } = 0;
         public bool IsSelected { get; set; }
     }
 

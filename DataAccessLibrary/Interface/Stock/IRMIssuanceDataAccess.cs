@@ -9,7 +9,7 @@ namespace DataAccessLibrary.Interface.Stock
     {
         Task<IEnumerable<MakerLookupModel>> GetMakersAsync();
         Task<IEnumerable<EmployeeLookupModel>> GetEmployeesAsync();
-        Task<IEnumerable<RMLookupModel>> GetMaterialsAsync();
+        Task<IEnumerable<RMLookupModel>> GetMaterialsAsync(int catalogType = 0);
         Task<IEnumerable<RMLocationModel>> GetMaterialLocationsAsync(int rmid);
         Task<RMDetailsModel> GetRMDetailsAsync(int rmid);
         Task<IEnumerable<RMHistoryRowModel>> GetIssuanceHistoryAsync(bool isMaker, string recipientId, DateTime fromDate, DateTime toDate);

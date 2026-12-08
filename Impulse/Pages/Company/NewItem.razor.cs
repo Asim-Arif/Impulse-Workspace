@@ -1,5 +1,7 @@
 using DataAccessLibrary.Models.ViewModels.Company;
+using Impulse.Models.License;
 using Impulse.Services.Company;
+using Impulse.Services.Licensing;
 using Microsoft.AspNetCore.Components;
 
 namespace Impulse.Pages.Company
@@ -25,13 +27,21 @@ namespace Impulse.Pages.Company
         [SupplyParameterFromQuery(Name = "returnUrl")]
         public string? ReturnUrl { get; set; }
 
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
         public string? EffectiveItemId => !string.IsNullOrWhiteSpace(QueryItemId) ? QueryItemId : ItemId;
         public string? EffectiveCopyFromId => !string.IsNullOrWhiteSpace(QueryCopyFromId) ? QueryCopyFromId : CopyFromId;
 
         // ── Injected services ────────────────────────────────────────────────
         [Inject] public IItemService ItemService { get; set; } = default!;
+        [Inject] public ILicenseService LicenseService { get; set; } = default!;
         [Inject] public NavigationManager NavigationManager { get; set; } = default!;
         [Inject] public Radzen.NotificationService NotificationService { get; set; } = default!;
+
+        public bool IsPartsLicensed => LicenseService.IsModuleAllowed(AppModule.Parts);
+        public int EffectiveCatalogType => (CatalogType == 1 && IsPartsLicensed) ? 1 : 0;
+        public bool IsPartsMode => EffectiveCatalogType == 1;
 
         // ── State ────────────────────────────────────────────────────────────
         public ItemDto Item { get; set; } = new();
@@ -140,6 +150,10 @@ namespace Impulse.Pages.Company
                     Item.RMComponents = await ItemService.GetItemRMComponentsAsync(resolvedId);
                     Item.LookAlikes   = await ItemService.GetItemLookAlikesAsync(resolvedId);
                     Item.SetDetails   = await ItemService.GetItemSetDetailsAsync(resolvedId);
+                    if (IsPartsLicensed && !IsPartsMode)
+                    {
+                        Item.PartsBom = await ItemService.GetItemPartsBomAsync(resolvedId);
+                    }
 
                     SelectedCategory  = Categories.FirstOrDefault(c => c.CatID       == Item.CatID);
                     SelectedItemGroup = ItemGroups.FirstOrDefault(g => g.ID          == Item.GroupID);
@@ -301,6 +315,10 @@ namespace Impulse.Pages.Company
             Item.FinishedWeight ??= 0;
             Item.WasteVisible ??= 0;
             Item.MasterCartonTotalPcs ??= 0;
+            if (IsPartsMode)
+            {
+                Item.Item_Catalog_Type = 1;
+            }
 
             IsSaving = true;
             try

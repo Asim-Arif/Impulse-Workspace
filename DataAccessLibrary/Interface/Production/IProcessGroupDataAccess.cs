@@ -6,7 +6,7 @@ namespace DataAccessLibrary.Interface.Production
 {
     public interface IProcessGroupDataAccess
     {
-        Task<List<ProcessGroupListItem>> GetProcessGroupsAsync();
+        Task<List<ProcessGroupListItem>> GetProcessGroupsAsync(int? catalogType = null);
         Task<ProcessGroupDto?> GetProcessGroupByIdAsync(int entryId);
         Task<int> SaveProcessGroupAsync(ProcessGroupDto model);
         Task<bool> UpdateProcessGroupAsync(ProcessGroupDto model);

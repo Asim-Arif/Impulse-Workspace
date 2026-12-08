@@ -75,13 +75,16 @@ namespace Impulse.Pages.Stock.RMIssuance
         private double CurrentPrice = 0;
         private double TotalQtyInStock = 0;
 
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
         protected override async Task OnInitializedAsync()
         {
             try
             {
                 var empTask = RMIssuanceService.GetEmployeesAsync();
                 var makerTask = RMIssuanceService.GetMakersAsync();
-                var matTask = RMIssuanceService.GetMaterialsAsync();
+                var matTask = RMIssuanceService.GetMaterialsAsync(CatalogType);
 
                 await Task.WhenAll(empTask, makerTask, matTask);
 

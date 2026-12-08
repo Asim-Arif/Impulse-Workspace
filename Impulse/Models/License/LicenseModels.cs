@@ -19,6 +19,7 @@ namespace Impulse.Models.License
         Budgeting = 128,
         FixedAssets = 256,
         GateManagement = 512,
+        Parts = 1024,
 
         // Core ERP represents the standard "All" bundle
         CoreAll = IntraOffice | Payroll | Production | Stock | Accounts | Export,
@@ -66,13 +67,14 @@ namespace Impulse.Models.License
                 "budgeting" or "budget" => true,
                 "fixedassets" => true,
                 "gate" or "gatemanagement" => true,
+                "parts" or "partsproduction" => true,
                 _ => false
             };
         }
 
         public static bool IsAddonModule(AppModule module)
         {
-            return module == AppModule.QMS || module == AppModule.Budgeting || module == AppModule.FixedAssets || module == AppModule.GateManagement;
+            return module == AppModule.QMS || module == AppModule.Budgeting || module == AppModule.FixedAssets || module == AppModule.GateManagement || module == AppModule.Parts;
         }
 
         public bool IsModuleAllowed(AppModule module)
@@ -112,6 +114,7 @@ namespace Impulse.Models.License
                 "export" => "Export",
                 "office" or "intraoffice" => "IntraOffice",
                 "qms" or "quality" => "QMS",
+                "parts" or "partsproduction" => "Parts",
                 _ => moduleName.Trim()
             };
 

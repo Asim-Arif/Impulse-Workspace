@@ -14,9 +14,9 @@ namespace Impulse.Services.Company
             _dataAccess = dataAccess;
         }
 
-        public Task<List<ItemGroupsViewModel>> GetItemGroupsAsync()
+        public Task<List<ItemGroupsViewModel>> GetItemGroupsAsync(int? catalogType = null)
         {
-            return _dataAccess.GetItemGroupsAsync();
+            return _dataAccess.GetItemGroupsAsync(catalogType);
         }
 
         public Task<List<PurchaserLookupModel>> GetPurchasersAsync()

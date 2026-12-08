@@ -4,7 +4,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using BlazorContextMenu;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Models.License;
 using Impulse.Services;
+using Impulse.Services.Licensing;
 using Impulse.Services.Production;
 using Microsoft.AspNetCore.Components;
 using Radzen;
@@ -14,8 +16,17 @@ namespace Impulse.Pages.Production.ProcessGroups
     public partial class ProcessGroups : ComponentBase
     {
         [Inject] public IProcessGroupService ProcessGroupService { get; set; } = default!;
+        [Inject] public ILicenseService LicenseService { get; set; } = default!;
         [Inject] public IReportNavigationService ReportNavigationService { get; set; } = default!;
         [Inject] public Radzen.NotificationService NotificationService { get; set; } = default!;
+
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
+        public bool IsPartsLicensed => LicenseService.IsModuleAllowed(AppModule.Parts);
+        public int EffectiveCatalogType => (CatalogType == 1 && IsPartsLicensed) ? 1 : 0;
+        public bool IsPartsMode => EffectiveCatalogType == 1;
+        private int _loadedCatalogType = -1;
 
         public List<ProcessGroupListItem> GroupsList { get; set; } = new();
         public ProcessGroupListItem? SelectedGroup { get; set; }
@@ -65,9 +76,13 @@ namespace Impulse.Pages.Production.ProcessGroups
             }
         }
 
-        protected override async Task OnInitializedAsync()
+        protected override async Task OnParametersSetAsync()
         {
-            await LoadGroupsAsync();
+            if (_loadedCatalogType != EffectiveCatalogType)
+            {
+                _loadedCatalogType = EffectiveCatalogType;
+                await LoadGroupsAsync();
+            }
         }
 
         public async Task LoadGroupsAsync()
@@ -75,7 +90,8 @@ namespace Impulse.Pages.Production.ProcessGroups
             IsLoading = true;
             try
             {
-                GroupsList = await ProcessGroupService.GetProcessGroupsAsync();
+                int? filterCatalogType = IsPartsLicensed ? EffectiveCatalogType : (int?)null;
+                GroupsList = await ProcessGroupService.GetProcessGroupsAsync(filterCatalogType);
                 if (SelectedGroup != null)
                 {
                     SelectedGroup = GroupsList.FirstOrDefault(g => g.EntryID == SelectedGroup.EntryID);
@@ -100,7 +116,7 @@ namespace Impulse.Pages.Production.ProcessGroups
         public void OpenCreateModal()
         {
             IsCopyMode = false;
-            GroupForEdit = new ProcessGroupDto();
+            GroupForEdit = new ProcessGroupDto { Item_Catalog_Type = EffectiveCatalogType };
             ShowGroupModal = true;
         }
 

@@ -198,6 +198,18 @@ namespace DataAccessLibrary.DAC.Setup
                     const string rolesSql = "SELECT User_Role FROM Users_User_Roles WHERE UserID = @UserID ORDER BY User_Role";
                     var roles = await db.QueryAsync<string>(rolesSql, new { UserID = userId });
                     user.AssignedRoles = roles.ToList();
+
+                    const string partsColsSql = @"
+                        IF COL_LENGTH('dbo.Users', 'PartsMainLink') IS NOT NULL AND COL_LENGTH('dbo.Users', 'PartsProductionMainLink') IS NOT NULL
+                        BEGIN
+                            EXEC sp_executesql
+                                N'SELECT COALESCE(PartsMainLink, 0) AS PartsMainLink, COALESCE(PartsProductionMainLink, 0) AS PartsProductionMainLink FROM dbo.Users WHERE UserID = @UserID',
+                                N'@UserID int',
+                                @UserID = @UserID;
+                        END";
+                    var partsFlags = await db.QueryFirstOrDefaultAsync<(bool PartsMainLink, bool PartsProductionMainLink)>(partsColsSql, new { UserID = userId });
+                    user.PartsMainLink = partsFlags.PartsMainLink;
+                    user.PartsProductionMainLink = partsFlags.PartsProductionMainLink;
                 }
                 return user;
             }
@@ -253,7 +265,12 @@ namespace DataAccessLibrary.DAC.Setup
                     );
                     SELECT CAST(SCOPE_IDENTITY() AS INT);";
 
-                return await db.ExecuteScalarAsync<int>(sql, user);
+                int newUserId = await db.ExecuteScalarAsync<int>(sql, user);
+                if (newUserId > 0)
+                {
+                    await SavePartsUserFlagsIfPresentAsync(db, newUserId, user.PartsMainLink, user.PartsProductionMainLink);
+                }
+                return newUserId;
             }
             catch (Exception ex)
             {
@@ -321,6 +338,10 @@ namespace DataAccessLibrary.DAC.Setup
                     WHERE UserID = @UserID";
 
                 var rows = await db.ExecuteAsync(sql, user);
+                if (rows > 0)
+                {
+                    await SavePartsUserFlagsIfPresentAsync(db, user.UserID, user.PartsMainLink, user.PartsProductionMainLink);
+                }
                 return rows > 0;
             }
             catch (Exception ex)
@@ -328,6 +349,19 @@ namespace DataAccessLibrary.DAC.Setup
                 _logger.LogError(ex, "Error updating user ID {UserID}", user.UserID);
                 throw;
             }
+        }
+
+        private static async Task SavePartsUserFlagsIfPresentAsync(IDbConnection db, int userId, bool partsMainLink, bool partsProductionMainLink)
+        {
+            const string partsUpdateSql = @"
+                IF COL_LENGTH('dbo.Users', 'PartsMainLink') IS NOT NULL AND COL_LENGTH('dbo.Users', 'PartsProductionMainLink') IS NOT NULL
+                BEGIN
+                    EXEC sp_executesql
+                        N'UPDATE dbo.Users SET PartsMainLink = @PartsMainLink, PartsProductionMainLink = @PartsProductionMainLink WHERE UserID = @UserID',
+                        N'@PartsMainLink bit, @PartsProductionMainLink bit, @UserID int',
+                        @PartsMainLink = @PartsMainLink, @PartsProductionMainLink = @PartsProductionMainLink, @UserID = @UserID;
+                END";
+            await db.ExecuteAsync(partsUpdateSql, new { UserID = userId, PartsMainLink = partsMainLink, PartsProductionMainLink = partsProductionMainLink });
         }
 
         public async Task<bool> ToggleUserStatusAsync(int userId, bool inActive)

@@ -35,6 +35,8 @@ namespace DataAccessLibrary.Models.Setup
         public bool FixedAssetsMainLink { get; set; }
         public bool BudgetingMainLink { get; set; }
         public bool GateMainLink { get; set; }
+        public bool PartsMainLink { get; set; }
+        public bool PartsProductionMainLink { get; set; }
         public bool SamplingMainLink { get; set; }
         public bool HelpMainLink { get; set; }
         public bool IntraOfficeMainLink { get; set; }

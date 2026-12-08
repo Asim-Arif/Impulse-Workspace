@@ -404,6 +404,28 @@
             </a>
         }
 
+        <!-- 11b. Parts & Parts Production (Add-on: hidden if client unlicensed) -->
+        @if (PermissionService.IsModuleLicensed("Parts") && PermissionService.HasModuleAccess("Parts"))
+        {
+            <a href="/parts" class="module-card parts">
+                <div class="module-card-icon">
+                    <i class="fas fa-cogs"></i>
+                </div>
+                <div class="module-card-body">
+                    <h2 class="module-card-title">Parts &amp; Assembly</h2>
+                    <p class="module-card-desc">Parts catalog, BOMs, work orders, production &amp; assembly</p>
+                    <div class="module-card-metrics">
+                        <span class="metric-item"><i class="fas fa-puzzle-piece me-1 text-primary"></i> Parts BOM</span>
+                        <span class="metric-separator">•</span>
+                        <span class="metric-item text-muted">Shop Floor &amp; Assembly</span>
+                    </div>
+                </div>
+                <div class="module-card-arrow">
+                    <i class="fas fa-arrow-right"></i>
+                </div>
+            </a>
+        }
+
         <!-- 12. Setups -->
         @if (PermissionService.HasModuleAccess("Setup"))
         {
@@ -517,6 +539,7 @@
                 (PermissionService.IsModuleLicensed("Budgeting") && PermissionService.HasModuleAccess("Budgeting")) ||
                 (PermissionService.IsModuleLicensed("FixedAssets") && PermissionService.HasModuleAccess("FixedAssets")) ||
                 (PermissionService.IsModuleLicensed("GateManagement") && PermissionService.HasModuleAccess("GateManagement")) ||
+                (PermissionService.IsModuleLicensed("Parts") && PermissionService.HasModuleAccess("Parts")) ||
                 canSetup;
 
             permissionsLoaded = true;
@@ -907,6 +930,7 @@
     .module-card.budgeting::before   { background: #0284c7; }
     .module-card.fixedassets::before { background: #475569; }
     .module-card.gate::before        { background: #ea580c; }
+    .module-card.parts::before       { background: #4f46e5; }
     .module-card.setups::before     { background: #475569; }
 
     .module-card.dashboards:hover { box-shadow: 0 10px 24px rgba(13, 71, 161, 0.14); }
@@ -920,6 +944,7 @@
     .module-card.budgeting:hover   { box-shadow: 0 10px 24px rgba(2, 132, 199, 0.14); }
     .module-card.fixedassets:hover { box-shadow: 0 10px 24px rgba(71, 85, 105, 0.14); }
     .module-card.gate:hover        { box-shadow: 0 10px 24px rgba(234, 88, 12, 0.14); }
+    .module-card.parts:hover       { box-shadow: 0 10px 24px rgba(79, 70, 229, 0.14); }
     .module-card.setups:hover     { box-shadow: 0 10px 24px rgba(71, 85, 105, 0.14); }
 
     /* Module Icon Bubbles */
@@ -945,6 +970,7 @@
     .budgeting   .module-card-icon { background: #f0f9ff; color: #0284c7; }
     .fixedassets .module-card-icon { background: #f1f5f9; color: #334155; }
     .gate        .module-card-icon { background: #fff7ed; color: #ea580c; }
+    .parts       .module-card-icon { background: #eef2ff; color: #4f46e5; }
     .setups     .module-card-icon { background: #f8fafc; color: #475569; }
 
     .module-card-body {

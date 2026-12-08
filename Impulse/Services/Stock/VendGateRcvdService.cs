@@ -18,14 +18,14 @@ namespace Impulse.Services.Stock
             _stockNotificationService = stockNotificationService;
         }
 
-        public async Task<List<object>> GetVendorsWithPendingOrdersAsync()
+        public async Task<List<object>> GetVendorsWithPendingOrdersAsync(int catalogType = 0)
         {
-            return await _dataAccess.GetVendorsWithPendingOrdersAsync();
+            return await _dataAccess.GetVendorsWithPendingOrdersAsync(catalogType);
         }
 
-        public async Task<List<string>> GetPendingOrdersAsync(string vendId)
+        public async Task<List<string>> GetPendingOrdersAsync(string vendId, int catalogType = 0)
         {
-            return await _dataAccess.GetPendingOrdersAsync(vendId);
+            return await _dataAccess.GetPendingOrdersAsync(vendId, catalogType);
         }
 
         public async Task<List<VendGateRcvdItemViewModel>> GetPendingOrderItemsAsync(string orderNo)

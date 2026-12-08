@@ -21,25 +21,32 @@ namespace DataAccessLibrary.DAC.Stock
             _config = config;
         }
 
-        public async Task<List<object>> GetVendorsWithPendingOrdersAsync()
+        public async Task<List<object>> GetVendorsWithPendingOrdersAsync(int catalogType = 0)
         {
             using IDbConnection connection = new SqlConnection(_config.GetConnectionString("DefaultConnection"));
-            string sql = @"
+            string catFilter = catalogType == 1
+                ? " WHERE v.PONo IN (SELECT OrderNo FROM dbo.VendOrders WHERE ISNULL(Item_Catalog_Type, 0) = 1)"
+                : string.Empty;
+            string sql = $@"
                 SELECT DISTINCT v.VendID as AccNo, a.AccTitle 
                 FROM VVendOrdersToRcv v
                 INNER JOIN VVenders a ON v.VendID = a.AccNo
+                {catFilter}
                 ORDER BY a.AccTitle";
             var result = await connection.QueryAsync(sql);
             return result.ToList();
         }
 
-        public async Task<List<string>> GetPendingOrdersAsync(string vendId)
+        public async Task<List<string>> GetPendingOrdersAsync(string vendId, int catalogType = 0)
         {
             using IDbConnection connection = new SqlConnection(_config.GetConnectionString("DefaultConnection"));
-            string sql = @"
+            string catFilter = catalogType == 1
+                ? " AND PONo IN (SELECT OrderNo FROM dbo.VendOrders WHERE ISNULL(Item_Catalog_Type, 0) = 1)"
+                : string.Empty;
+            string sql = $@"
                 SELECT DISTINCT PONo + ' (' + CAST(RunningPONo AS VARCHAR(50)) + ')' AS OrderText, PONo
                 FROM VVendOrdersToRcv 
-                WHERE VendID = @VendID
+                WHERE VendID = @VendID {catFilter}
                 ORDER BY OrderText";
             var result = await connection.QueryAsync<string>(sql, new { VendID = vendId });
             return result.ToList();
@@ -115,6 +122,13 @@ namespace DataAccessLibrary.DAC.Stock
                 PostingDate = DateTime.Now,
                 RunningRcvNo = runningRcvNo
             });
+
+            if (request.ItemCatalogType == 1)
+            {
+                await connection.ExecuteAsync(
+                    "UPDATE dbo.VendRcvd SET Item_Catalog_Type = 1 WHERE RcvID = @RcvID",
+                    new { RcvID = rcvId });
+            }
             
             // 4. Insert details and update inventory
             foreach (var item in request.ReceivedItems.Where(x => x.QtyRcvd > 0))

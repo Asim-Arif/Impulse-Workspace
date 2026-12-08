@@ -574,6 +574,19 @@ namespace Impulse.Pages.Accounts
             if (SelectedCheque == null)
                 return;
 
+            // Save Payee, Designation, Company, and Print Date BEFORE rendering the report
+            // so VChqLedger reflects the updated values immediately.
+            if (_cachedMenuEvent != null)
+            {
+                await ChangeChequeStatus(2, _cachedMenuEvent);
+            }
+            else
+            {
+                SelectedCheque.UserName = strUserName;
+                SelectedCheque.MachineName = strComputerName;
+                await _chqbookService.ChangeChqStatus(SelectedCheque, SelectedCheque.ChqNo, SelectedCheque.CSNo, 2, 0);
+            }
+
             string rptName = await _idbHelperService.getSingleStringValue("ChqFormat", "VChqLedger", " WHERE SNo=" + SelectedCheque.CSNo + "");
             if (string.IsNullOrWhiteSpace(rptName))
             {
@@ -584,17 +597,24 @@ namespace Impulse.Pages.Accounts
                 rptName = rptName.Replace(".rpt", "", StringComparison.OrdinalIgnoreCase) + ".rpt";
             }
 
+            static string EscCrystal(string? val) => (val ?? string.Empty).Replace("'", "''");
+            string designation = SelectedCheque.chqdesignation == "-" ? "" : (SelectedCheque.chqdesignation ?? "");
+            string company = SelectedCheque.chqcompany == "-" ? "" : (SelectedCheque.chqcompany ?? "");
+            DateTime printDt = SelectedCheque.chqprintdate != DateTime.MinValue ? SelectedCheque.chqprintdate : DateTime.Today;
+
             var request = new ReportRequest
             {
                 ReportName = rptName,
-                SelectionFormula = "{VChqLedger.SNo}=" + SelectedCheque.CSNo
+                SelectionFormula = "{VChqLedger.SNo}=" + SelectedCheque.CSNo,
+                FormulaValues = new Dictionary<string, object>
+                {
+                    { "Pay", $"'{EscCrystal(SelectedCheque.chqpayee)}'" },
+                    { "Designation", $"'{EscCrystal(designation)}'" },
+                    { "Company", $"'{EscCrystal(company)}'" },
+                    { "PrintDT", $"#{printDt:yyyy-MM-dd}#" }
+                }
             };
             await ReportNavigationService.PrintReportAsync(request);
-
-            if (_cachedMenuEvent != null)
-            {
-                await ChangeChequeStatus(2, _cachedMenuEvent);
-            }
 
             bPrintCheque = false;
             StateHasChanged();

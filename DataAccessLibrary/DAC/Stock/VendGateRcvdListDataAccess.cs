@@ -35,7 +35,7 @@ namespace DataAccessLibrary.DAC.Stock
             return result.AsList();
         }
 
-        public async Task<List<VendGateRcvdListViewModel>> GetReceivingListAsync(DateTime fromDate, DateTime toDate, string vendorId, string poNo, string groupId, bool sampleOrder)
+        public async Task<List<VendGateRcvdListViewModel>> GetReceivingListAsync(DateTime fromDate, DateTime toDate, string vendorId, string poNo, string groupId, bool sampleOrder, int catalogType = 0)
         {
             using IDbConnection connection = new SqlConnection(_config.GetConnectionString("DefaultConnection"));
             
@@ -66,6 +66,11 @@ namespace DataAccessLibrary.DAC.Stock
             {
                 sql += " AND RcvID IN(SELECT RcvID FROM VVendRcvdDetailPO WHERE GroupID = @GroupID)";
                 parameters.Add("@GroupID", groupId);
+            }
+
+            if (catalogType == 1)
+            {
+                sql += " AND RcvID IN (SELECT RcvID FROM dbo.VendRcvd WHERE ISNULL(Item_Catalog_Type, 0) = 1)";
             }
 
             sql += " ORDER BY RcvDate ASC";

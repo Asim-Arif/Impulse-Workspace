@@ -120,9 +120,15 @@ namespace DataAccessLibrary.Models.ViewModels.Payroll
     /// </summary>
     public class IFacePunchRecord
     {
-        public string   EmpID    { get; set; } = string.Empty;
-        public DateTime AttDate  { get; set; }
-        public string   AttTime  { get; set; } = string.Empty;  // "HH:mm"
+        public string    EmpID            { get; set; } = string.Empty;
+        public DateTime  AttDate          { get; set; }
+        public string    AttTime          { get; set; } = string.Empty;  // "HH:mm"
+        /// <summary>
+        /// Exact unadjusted punch timestamp from the biometric device (including seconds).
+        /// Used for accurate chronological sorting across night-shift rollovers.
+        /// Nullable for backwards compatibility with older Sync Agents.
+        /// </summary>
+        public DateTime? RawPunchDateTime { get; set; }
     }
 
     /// <summary>
@@ -130,23 +136,54 @@ namespace DataAccessLibrary.Models.ViewModels.Payroll
     /// </summary>
     public class BiometricAgentReadCommand
     {
-        public string RequestId { get; set; } = string.Empty;
-        public string IPAddress { get; set; } = string.Empty;
-        public int    MachineNo { get; set; } = 1;
-        public int    PortNo    { get; set; } = 4370;
-        public string Prefix    { get; set; } = "EMP";
-        public bool   ClearLogs { get; set; } = false;
+        public string RequestId    { get; set; } = string.Empty;
+        public string IPAddress    { get; set; } = string.Empty;
+        public int    MachineNo    { get; set; } = 1;
+        public int    PortNo       { get; set; } = 4370;
+        public string Prefix       { get; set; } = "EMP";
+        public bool   ClearLogs    { get; set; } = false;
+        public string UserName     { get; set; } = "System";
+        public string ComputerName { get; set; } = "Unknown";
     }
 
     /// <summary>
     /// Result returned by the sync agent to the cloud VPS after reading the machine.
+    /// Carries full machine/user metadata so spooled retries and late completions
+    /// still log accurately to AttendanceMachineReadLog even after a VPS restart.
     /// </summary>
     public class BiometricAgentReadResult
     {
-        public string RequestId    { get; set; } = string.Empty;
-        public bool   Success      { get; set; }
-        public string ErrorMessage { get; set; } = string.Empty;
+        public string    RequestId          { get; set; } = string.Empty;
+        public bool      Success            { get; set; }
+        public string    ErrorMessage       { get; set; } = string.Empty;
         public List<IFacePunchRecord> Punches { get; set; } = new();
+        public string    ClientKey          { get; set; } = string.Empty;
+        public string    IPAddress          { get; set; } = string.Empty;
+        public int       MachineNo          { get; set; } = 1;
+        public string    UserName           { get; set; } = string.Empty;
+        public string    ComputerName       { get; set; } = string.Empty;
+        public DateTime? ReadStartTime      { get; set; }
+        public DateTime? ReadEndTime        { get; set; }
+        public bool      IsSpoolRetry       { get; set; }
+        public bool      ClearLogsRequested { get; set; }
+        public bool      ClearLogsSucceeded { get; set; }
+        public List<string> SkippedRawEntries { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Server acknowledgement returned by BiometricAgentHub.ReportReadResult
+    /// ONLY after punches have been durably committed to SQL Server.
+    /// </summary>
+    public class BiometricBatchAck
+    {
+        public bool   Accepted          { get; set; }
+        public bool   Success           { get; set; }
+        public int    RecordsRead       { get; set; }
+        public int    RecordsProcessed  { get; set; }
+        public int    DuplicatesSkipped { get; set; }
+        public int    UnknownEmployees  { get; set; }
+        public string Message           { get; set; } = string.Empty;
+        public string ErrorMessage      { get; set; } = string.Empty;
     }
 }
 

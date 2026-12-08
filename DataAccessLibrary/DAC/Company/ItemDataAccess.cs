@@ -489,6 +489,7 @@ namespace DataAccessLibrary.DAC.Company
                 await SaveItemRMComponentsAsync(db, tx, item);
                 await SaveItemLookAlikesAsync(db, tx, item);
                 await SaveItemSetDetailsAsync(db, tx, item);
+                await SaveItemPartsMetadataAndBomAsync(db, tx, item);
 
                 tx.Commit();
                 return true;
@@ -844,6 +845,128 @@ namespace DataAccessLibrary.DAC.Company
                         s.Qty
                     }, tx);
                 }
+            }
+        }
+
+        public async Task<List<ItemPartBomModel>> GetItemPartsBomAsync(string itemId)
+        {
+            using IDbConnection db = new SqlConnection(_connectionString);
+            const string sql = @"
+                IF OBJECT_ID('dbo.Items_Parts_Details', 'U') IS NOT NULL
+                BEGIN
+                    SELECT
+                        d.EntryID,
+                        d.ItemID,
+                        ISNULL(d.Part_Type, 'Fix') AS Part_Type,
+                        ISNULL(d.ItemID_Part, '') AS ItemID_Part,
+                        ISNULL(p.ItemName, '') AS PartName,
+                        ISNULL(d.PVG_RefID, 0) AS PVG_RefID,
+                        ISNULL(vg.GroupName, '') AS VariableGroupName,
+                        ISNULL(d.Qty, 1) AS Qty
+                    FROM dbo.Items_Parts_Details d
+                    LEFT JOIN dbo.Items p ON d.ItemID_Part = p.ItemID
+                    LEFT JOIN dbo.PartsVariableGroups vg ON d.PVG_RefID = vg.EntryID
+                    WHERE d.ItemID = @ItemID
+                    ORDER BY d.EntryID;
+                END";
+            try
+            {
+                return (await db.QueryAsync<ItemPartBomModel>(sql, new { ItemID = itemId })).ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not load Parts BOM for ItemID {ItemID}", itemId);
+                return new List<ItemPartBomModel>();
+            }
+        }
+
+        public async Task<List<ItemSetLookupModel>> GetPartsCatalogLookupsAsync()
+        {
+            using IDbConnection db = new SqlConnection(_connectionString);
+            const string sql = @"
+                IF COL_LENGTH('dbo.Items', 'Item_Catalog_Type') IS NOT NULL
+                BEGIN
+                    EXEC sp_executesql N'
+                        SELECT ItemID, ISNULL(ItemName, '''') AS ItemName, ItemSize, ExWorks
+                        FROM dbo.Items
+                        WHERE ISNULL(Item_Catalog_Type, 0) = 1 AND ISNULL(InActive, 0) = 0
+                        ORDER BY ItemID';
+                END";
+            try
+            {
+                return (await db.QueryAsync<ItemSetLookupModel>(sql)).ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not load Parts catalog lookup.");
+                return new List<ItemSetLookupModel>();
+            }
+        }
+
+        public async Task<List<PartsVariableGroupLookupModel>> GetPartsVariableGroupsLookupAsync()
+        {
+            using IDbConnection db = new SqlConnection(_connectionString);
+            const string sql = @"
+                IF OBJECT_ID('dbo.PartsVariableGroups', 'U') IS NOT NULL
+                BEGIN
+                    SELECT EntryID, ISNULL(GroupName, '') AS GroupName
+                    FROM dbo.PartsVariableGroups
+                    ORDER BY GroupName;
+                END";
+            try
+            {
+                return (await db.QueryAsync<PartsVariableGroupLookupModel>(sql)).ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not load PartsVariableGroups lookup.");
+                return new List<PartsVariableGroupLookupModel>();
+            }
+        }
+
+        private async Task SaveItemPartsMetadataAndBomAsync(IDbConnection db, IDbTransaction tx, ItemDto item)
+        {
+            if (item.Item_Catalog_Type > 0)
+            {
+                const string catSql = @"
+                    IF COL_LENGTH('dbo.Items', 'Item_Catalog_Type') IS NOT NULL
+                    BEGIN
+                        EXEC sp_executesql
+                            N'UPDATE dbo.Items SET Item_Catalog_Type = @CatalogType, Parts = 1 WHERE ItemID = @ItemID',
+                            N'@CatalogType tinyint, @ItemID varchar(50)',
+                            @CatalogType = @CatalogType, @ItemID = @ItemID;
+                    END";
+                await db.ExecuteAsync(catSql, new { CatalogType = (byte)item.Item_Catalog_Type, item.ItemID }, tx);
+            }
+
+            if (!item.PartsBomModified) return;
+
+            const string delSql = @"
+                IF OBJECT_ID('dbo.Items_Parts_Details', 'U') IS NOT NULL
+                BEGIN
+                    DELETE FROM dbo.Items_Parts_Details WHERE ItemID = @ItemID;
+                END";
+            await db.ExecuteAsync(delSql, new { item.ItemID }, tx);
+
+            if (item.PartsBom == null || !item.PartsBom.Any()) return;
+
+            const string insSql = @"
+                IF OBJECT_ID('dbo.Items_Parts_Details', 'U') IS NOT NULL
+                BEGIN
+                    INSERT INTO dbo.Items_Parts_Details (ItemID, Part_Type, ItemID_Part, PVG_RefID, Qty)
+                    VALUES (@ItemID, @Part_Type, @ItemID_Part, @PVG_RefID, @Qty);
+                END";
+
+            foreach (var row in item.PartsBom)
+            {
+                await db.ExecuteAsync(insSql, new
+                {
+                    item.ItemID,
+                    Part_Type = string.IsNullOrWhiteSpace(row.Part_Type) ? "Fix" : row.Part_Type,
+                    ItemID_Part = row.ItemID_Part ?? string.Empty,
+                    PVG_RefID = row.PVG_RefID,
+                    Qty = row.Qty <= 0 ? 1 : row.Qty
+                }, tx);
             }
         }
     }

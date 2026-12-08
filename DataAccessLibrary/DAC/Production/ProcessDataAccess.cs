@@ -24,9 +24,51 @@ namespace DataAccessLibrary.DAC.Production
             ?? _configuration.GetConnectionString("ImpulseDatabase")
             ?? string.Empty;
 
-        public async Task<List<ProcessListItem>> GetProcessesAsync(bool isInspectionProcess = false)
+        public async Task<List<ProcessListItem>> GetProcessesAsync(bool isInspectionProcess = false, int? catalogType = null)
         {
             using IDbConnection db = new SqlConnection(ConnectionString);
+            if (catalogType.HasValue)
+            {
+                const string filteredSql = @"
+                    IF COL_LENGTH('dbo.Processes', 'Item_Catalog_Type') IS NOT NULL
+                    BEGIN
+                        EXEC sp_executesql
+                            N'SELECT 
+                                vp.ProcessID, vp.SNO, ISNULL(vp.Code, '''') AS Code, ISNULL(vp.Description, '''') AS Description,
+                                ISNULL(vp.Supervisor, '''') AS Supervisor, ISNULL(vp.Operation, 0) AS Operation, vp.AuthRequired,
+                                ISNULL(vp.ProcessNameUrdu, '''') AS ProcessNameUrdu, ISNULL(vp.ProcessNameUrduOther, '''') AS ProcessNameUrduOther,
+                                vp.Insp_RefID, vp.Fix_Maker_RefID, ISNULL(vp.VenderName, '''') AS VenderName, ISNULL(vp.Insp_Code, '''') AS Insp_Code,
+                                ISNULL(vp.Insp_ProcessName, '''') AS Insp_ProcessName, ISNULL(vp.Insp_ProcessNameUrdu, '''') AS Insp_ProcessNameUrdu,
+                                vp.InspectionProcess, vp.BillingProcessID, ISNULL(bp.Description, '''') AS BillingProcessName,
+                                ISNULL(vp.EstimatedMinutes, 0) AS EstimatedMinutes
+                            FROM dbo.VProcesses vp
+                            INNER JOIN dbo.Processes pcat ON vp.ProcessID = pcat.ProcessID
+                            LEFT JOIN dbo.Processes bp ON vp.BillingProcessID = bp.ProcessID
+                            WHERE ISNULL(vp.InspectionProcess, 0) = @IsInsp
+                              AND ISNULL(pcat.Item_Catalog_Type, 0) = @CatalogType
+                            ORDER BY vp.Code',
+                            N'@IsInsp int, @CatalogType int',
+                            @IsInsp = @IsInsp, @CatalogType = @CatalogType;
+                    END
+                    ELSE
+                    BEGIN
+                        SELECT 
+                            vp.ProcessID, vp.SNO, ISNULL(vp.Code, '') AS Code, ISNULL(vp.Description, '') AS Description,
+                            ISNULL(vp.Supervisor, '') AS Supervisor, ISNULL(vp.Operation, 0) AS Operation, vp.AuthRequired,
+                            ISNULL(vp.ProcessNameUrdu, '') AS ProcessNameUrdu, ISNULL(vp.ProcessNameUrduOther, '') AS ProcessNameUrduOther,
+                            vp.Insp_RefID, vp.Fix_Maker_RefID, ISNULL(vp.VenderName, '') AS VenderName, ISNULL(vp.Insp_Code, '') AS Insp_Code,
+                            ISNULL(vp.Insp_ProcessName, '') AS Insp_ProcessName, ISNULL(vp.Insp_ProcessNameUrdu, '') AS Insp_ProcessNameUrdu,
+                            vp.InspectionProcess, vp.BillingProcessID, ISNULL(bp.Description, '') AS BillingProcessName,
+                            ISNULL(vp.EstimatedMinutes, 0) AS EstimatedMinutes
+                        FROM dbo.VProcesses vp
+                        LEFT JOIN dbo.Processes bp ON vp.BillingProcessID = bp.ProcessID
+                        WHERE ISNULL(vp.InspectionProcess, 0) = @IsInsp
+                        ORDER BY vp.Code;
+                    END";
+
+                return (await db.QueryAsync<ProcessListItem>(filteredSql, new { IsInsp = isInspectionProcess ? 1 : 0, CatalogType = catalogType.Value })).ToList();
+            }
+
             const string sql = @"
                 SELECT 
                     vp.ProcessID,
@@ -115,7 +157,7 @@ namespace DataAccessLibrary.DAC.Production
                 );
                 SELECT CAST(SCOPE_IDENTITY() AS INT);";
 
-            return await db.ExecuteScalarAsync<int>(insertSql, new
+            int newId = await db.ExecuteScalarAsync<int>(insertSql, new
             {
                 SNo = nextSno,
                 Description = model.Description ?? string.Empty,
@@ -131,6 +173,21 @@ namespace DataAccessLibrary.DAC.Production
                 BillingProcessID = model.BillingProcessID,
                 EstimatedMinutes = model.EstimatedMinutes
             });
+
+            if (newId > 0 && model.Item_Catalog_Type > 0)
+            {
+                const string catSql = @"
+                    IF COL_LENGTH('dbo.Processes', 'Item_Catalog_Type') IS NOT NULL
+                    BEGIN
+                        EXEC sp_executesql
+                            N'UPDATE dbo.Processes SET Item_Catalog_Type = @CatalogType WHERE ProcessID = @ProcessID',
+                            N'@CatalogType int, @ProcessID int',
+                            @CatalogType = @CatalogType, @ProcessID = @ProcessID;
+                    END";
+                await db.ExecuteAsync(catSql, new { CatalogType = model.Item_Catalog_Type, ProcessID = newId });
+            }
+
+            return newId;
         }
 
         public async Task<bool> UpdateProcessAsync(ProcessModel model)

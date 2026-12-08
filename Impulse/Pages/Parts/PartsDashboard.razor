@@ -1,0 +1,141 @@
+@page "/parts"
+@attribute [Authorize]
+
+<PageTitle>Parts &amp; Assembly — Impulse ERP</PageTitle>
+
+<div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
+    <div class="card border-0 shadow-sm" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+        <div class="card-body">
+            <div class="d-flex align-items-end justify-content-between pb-2 mb-3 border-bottom">
+                <div>
+                    <h4 class="fw-bold text-dark mb-0">
+                        <i class="fas fa-cogs text-primary me-2"></i>Parts &amp; Assembly Hub
+                    </h4>
+                    <div class="text-secondary small">Parts Catalog, BOMs, Work Orders, Production &amp; Main Item Assembly</div>
+                </div>
+                <span class="badge bg-primary-subtle text-primary px-3 py-2 rounded-pill">
+                    <i class="fas fa-shield-alt me-1"></i>Licensed Add-on Module
+                </span>
+            </div>
+
+            @if (!IsPartsLicensed)
+            {
+                <div class="alert alert-warning d-flex align-items-center gap-2 mb-0">
+                    <i class="fas fa-lock"></i>
+                    <span>The Parts &amp; Assembly add-on module is not enabled on this server's license.</span>
+                </div>
+            }
+            else
+            {
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <div class="card border-0 shadow-sm h-100" style="border-radius: 12px; border-left: 4px solid #4f46e5 !important;">
+                            <div class="card-body d-flex flex-column">
+                                <h6 class="fw-bold text-dark mb-1"><i class="fas fa-boxes-stacked text-primary me-2"></i>Parts Catalog &amp; Setup</h6>
+                                <p class="text-secondary small mb-3">Manage Parts items, Part Groups, Processes, Process Groups, and Item-to-Parts BOM definitions.</p>
+                                <div class="d-flex flex-wrap gap-2 mt-auto">
+                                    <a href="/company/items?catalogType=1" class="btn btn-sm btn-primary">
+                                        <i class="fas fa-boxes-stacked me-1"></i>Parts Catalog
+                                    </a>
+                                    <a href="/company/item-groups?catalogType=1" class="btn btn-sm btn-outline-primary">
+                                        <i class="fas fa-layer-group me-1"></i>Parts Groups
+                                    </a>
+                                    <a href="/parts/variable-groups" class="btn btn-sm btn-outline-primary">
+                                        <i class="fas fa-object-group me-1"></i>Variable Groups
+                                    </a>
+                                    <a href="/production/processes?catalogType=1" class="btn btn-sm btn-outline-secondary">
+                                        <i class="fas fa-cogs me-1"></i>Parts Processes
+                                    </a>
+                                    <a href="/production/process-groups?catalogType=1" class="btn btn-sm btn-outline-secondary">
+                                        <i class="fas fa-sitemap me-1"></i>Process Groups
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card border-0 shadow-sm h-100" style="border-radius: 12px; border-left: 4px solid #0284c7 !important;">
+                            <div class="card-body d-flex flex-column">
+                                <h6 class="fw-bold text-dark mb-1"><i class="fas fa-clipboard-list text-info me-2"></i>Orders, RM &amp; Work Orders</h6>
+                                <p class="text-secondary small mb-3">Parts Raw Materials, customer order parts planning, and BOM-exploding Parts Work Orders.</p>
+                                <div class="d-flex flex-wrap gap-2 mt-auto">
+                                    <a href="/parts/orders" class="btn btn-sm btn-info text-white">
+                                        <i class="fas fa-clipboard-check me-1"></i>Orders (Parts)
+                                    </a>
+                                    <a href="/parts/work-orders" class="btn btn-sm btn-primary">
+                                        <i class="fas fa-clipboard-list me-1"></i>Work Orders
+                                    </a>
+                                    <a href="/parts/work-orders/entry" class="btn btn-sm btn-outline-primary">
+                                        <i class="fas fa-plus-circle me-1"></i>New WO
+                                    </a>
+                                    <a href="/rmlist?catalogType=1" class="btn btn-sm btn-outline-info">
+                                        <i class="fas fa-cubes me-1"></i>Parts RM
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card border-0 shadow-sm h-100" style="border-radius: 12px; border-left: 4px solid #16a34a !important;">
+                            <div class="card-body d-flex flex-column">
+                                <h6 class="fw-bold text-dark mb-1"><i class="fas fa-industry text-success me-2"></i>Production, QC &amp; Assembly</h6>
+                                <p class="text-secondary small mb-3">Processwise parts production tracking, Parts QC, Semi-Finish shelf placement, and Main Item assembly.</p>
+                                <div class="d-flex flex-wrap gap-2 mt-auto">
+                                    <a href="/parts/production" class="btn btn-sm btn-success">
+                                        <i class="fas fa-industry me-1"></i>Production Floor
+                                    </a>
+                                    <a href="/parts/qc" class="btn btn-sm btn-outline-info">
+                                        <i class="fas fa-clipboard-check me-1"></i>Parts QC
+                                    </a>
+                                    <a href="/parts/sf-stock" class="btn btn-sm btn-outline-warning">
+                                        <i class="fas fa-warehouse me-1"></i>SF Stock &amp; Opening
+                                    </a>
+                                    <a href="/parts/sf-adjustment" class="btn btn-sm btn-outline-primary">
+                                        <i class="fas fa-exchange-alt me-1"></i>SF Adjustment
+                                    </a>
+                                    <a href="/parts/assembly" class="btn btn-sm btn-outline-success">
+                                        <i class="fas fa-tools me-1"></i>Assembly &amp; Opening
+                                    </a>
+                                    <a href="/parts/finish-adjustment" class="btn btn-sm btn-outline-secondary">
+                                        <i class="fas fa-balance-scale me-1"></i>Finish Adjustment
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Parts Crystal Reports Quick-Launch -->
+                <div class="card border-0 shadow-sm mt-3" style="border-radius: 12px; border-left: 4px solid #7c3aed !important;">
+                    <div class="card-body">
+                        <h6 class="fw-bold text-dark mb-1"><i class="fas fa-print text-primary me-2"></i>Parts &amp; Assembly Reports</h6>
+                        <p class="text-secondary small mb-3">Launch Parts catalog, BOM, reverse-usage, and stock balance Crystal Reports directly.</p>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.Parts_Catalogue)">
+                                <i class="fas fa-print me-1"></i>Parts Catalogue
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.Items_Parts)">
+                                <i class="fas fa-print me-1"></i>Items Parts BOM
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.Items_Parts_Detail_List)">
+                                <i class="fas fa-print me-1"></i>Items Parts Detail List
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.PartsList_Itemwise)">
+                                <i class="fas fa-print me-1"></i>Parts List (Item-wise)
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.PartwiseMainItems)">
+                                <i class="fas fa-print me-1"></i>Part-wise Main Items
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-warning" @onclick="() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.PartsWithSemiFinishStock)">
+                                <i class="fas fa-print me-1"></i>Parts Semi-Finish Stock
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-success" @onclick="() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.PartsWithFinishStock)">
+                                <i class="fas fa-print me-1"></i>Parts Finish Stock
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>

@@ -9,7 +9,7 @@ namespace Impulse.Services.Stock
     {
         Task<List<object>> GetVendorsAsync();
         Task<List<object>> GetRMGroupsAsync();
-        Task<List<VendGateRcvdListViewModel>> GetReceivingListAsync(DateTime fromDate, DateTime toDate, string vendorId, string poNo, string groupId, bool sampleOrder);
+        Task<List<VendGateRcvdListViewModel>> GetReceivingListAsync(DateTime fromDate, DateTime toDate, string vendorId, string poNo, string groupId, bool sampleOrder, int catalogType = 0);
         Task DeleteReceivingAsync(string rcvId);
     }
 }

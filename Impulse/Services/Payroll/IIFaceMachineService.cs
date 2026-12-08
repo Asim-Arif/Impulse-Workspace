@@ -20,6 +20,12 @@ namespace Impulse.Services.Payroll
             string ipAddress, int machineNo, int portNo = 4370, string userName = "System", string computerName = "Unknown", bool? clearLogs = null, string clientKey = "Default");
 
         /// <summary>
+        /// Ingests a punch batch returned by a remote Biometric Sync Agent (live, late, or spool retry)
+        /// atomically and idempotently, returning a durable DB acknowledgement.
+        /// </summary>
+        Task<BiometricBatchAck> IngestRemoteReadResultAsync(BiometricAgentReadResult result, bool isBackgroundOrLate = false);
+
+        /// <summary>
         /// Returns true if an office Sync Agent is currently connected to the server.
         /// </summary>
         bool IsAgentConnected(string clientKey = "Default");

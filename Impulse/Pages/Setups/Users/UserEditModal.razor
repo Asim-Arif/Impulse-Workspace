@@ -179,76 +179,120 @@
                             <span class="small text-secondary fw-semibold">Select the top-level modules this user is authorized to access:</span>
                         </div>
                         <div class="row g-3">
-                            <div class="col-md-4">
-                                <div class="p-2 border rounded-2 bg-light">
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" id="chkFin" @bind="User.FinancialMainLink" />
-                                        <label class="form-check-label small fw-semibold text-dark" for="chkFin">
-                                            <i class="fas fa-file-invoice-dollar text-primary me-1"></i>Financial Accounts
-                                        </label>
+                            @if (PermissionService.IsModuleLicensed("Accounts"))
+                            {
+                                <div class="col-md-4">
+                                    <div class="p-2 border rounded-2 bg-light">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" id="chkFin" @bind="User.FinancialMainLink" />
+                                            <label class="form-check-label small fw-semibold text-dark" for="chkFin">
+                                                <i class="fas fa-file-invoice-dollar text-primary me-1"></i>Financial Accounts
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="p-2 border rounded-2 bg-light">
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" id="chkBud" @bind="User.BudgetingMainLink" />
-                                        <label class="form-check-label small fw-semibold text-dark" for="chkBud">
-                                            <i class="fas fa-calculator text-primary me-1"></i>Financial Budgeting
-                                        </label>
+                            }
+                            @if (PermissionService.IsModuleLicensed("Budgeting"))
+                            {
+                                <div class="col-md-4">
+                                    <div class="p-2 border rounded-2 bg-light">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" id="chkBud" @bind="User.BudgetingMainLink" />
+                                            <label class="form-check-label small fw-semibold text-dark" for="chkBud">
+                                                <i class="fas fa-calculator text-primary me-1"></i>Financial Budgeting
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="p-2 border rounded-2 bg-light">
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" id="chkPay" @bind="User.PayrollMainLink" />
-                                        <label class="form-check-label small fw-semibold text-dark" for="chkPay">
-                                            <i class="fas fa-users-cog text-success me-1"></i>Payroll &amp; HR
-                                        </label>
+                            }
+                            @if (PermissionService.IsModuleLicensed("Payroll"))
+                            {
+                                <div class="col-md-4">
+                                    <div class="p-2 border rounded-2 bg-light">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" id="chkPay" @bind="User.PayrollMainLink" />
+                                            <label class="form-check-label small fw-semibold text-dark" for="chkPay">
+                                                <i class="fas fa-users-cog text-success me-1"></i>Payroll &amp; HR
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="p-2 border rounded-2 bg-light">
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" id="chkStk" @bind="User.StockMainLink" />
-                                        <label class="form-check-label small fw-semibold text-dark" for="chkStk">
-                                            <i class="fas fa-warehouse text-warning me-1"></i>Inventory &amp; Stock
-                                        </label>
+                            }
+                            @if (PermissionService.IsModuleLicensed("Stock"))
+                            {
+                                <div class="col-md-4">
+                                    <div class="p-2 border rounded-2 bg-light">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" id="chkStk" @bind="User.StockMainLink" />
+                                            <label class="form-check-label small fw-semibold text-dark" for="chkStk">
+                                                <i class="fas fa-warehouse text-warning me-1"></i>Inventory &amp; Stock
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="p-2 border rounded-2 bg-light">
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" id="chkGate" @bind="User.GateMainLink" />
-                                        <label class="form-check-label small fw-semibold text-dark" for="chkGate">
-                                            <i class="fas fa-door-open text-warning me-1"></i>Gate Management
-                                        </label>
+                            }
+                            @if (PermissionService.IsModuleLicensed("GateManagement"))
+                            {
+                                <div class="col-md-4">
+                                    <div class="p-2 border rounded-2 bg-light">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" id="chkGate" @bind="User.GateMainLink" />
+                                            <label class="form-check-label small fw-semibold text-dark" for="chkGate">
+                                                <i class="fas fa-door-open text-warning me-1"></i>Gate Management
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="p-2 border rounded-2 bg-light">
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" id="chkPrd" @bind="User.ProductionMainLink" />
-                                        <label class="form-check-label small fw-semibold text-dark" for="chkPrd">
-                                            <i class="fas fa-industry text-danger me-1"></i>Production
-                                        </label>
+                            }
+                            @if (PermissionService.IsModuleLicensed("Production"))
+                            {
+                                <div class="col-md-4">
+                                    <div class="p-2 border rounded-2 bg-light">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" id="chkPrd" @bind="User.ProductionMainLink" />
+                                            <label class="form-check-label small fw-semibold text-dark" for="chkPrd">
+                                                <i class="fas fa-industry text-danger me-1"></i>Production
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="p-2 border rounded-2 bg-light">
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" id="chkExp" @bind="User.ExportMainLink" />
-                                        <label class="form-check-label small fw-semibold text-dark" for="chkExp">
-                                            <i class="fas fa-globe text-info me-1"></i>Commercial Export
-                                        </label>
+                            }
+                            @if (PermissionService.IsModuleLicensed("Parts"))
+                            {
+                                <div class="col-md-4">
+                                    <div class="p-2 border rounded-2 bg-light">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" id="chkParts" @bind="User.PartsMainLink" />
+                                            <label class="form-check-label small fw-semibold text-dark" for="chkParts">
+                                                <i class="fas fa-cogs text-primary me-1"></i>Parts &amp; Assembly
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
+                                <div class="col-md-4">
+                                    <div class="p-2 border rounded-2 bg-light">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" id="chkPartsProd" @bind="User.PartsProductionMainLink" />
+                                            <label class="form-check-label small fw-semibold text-dark" for="chkPartsProd">
+                                                <i class="fas fa-tools text-primary me-1"></i>Parts Production
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                            @if (PermissionService.IsModuleLicensed("Export"))
+                            {
+                                <div class="col-md-4">
+                                    <div class="p-2 border rounded-2 bg-light">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" id="chkExp" @bind="User.ExportMainLink" />
+                                            <label class="form-check-label small fw-semibold text-dark" for="chkExp">
+                                                <i class="fas fa-globe text-info me-1"></i>Commercial Export
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
                             <div class="col-md-4">
                                 <div class="p-2 border rounded-2 bg-light">
                                     <div class="form-check form-switch">
@@ -259,26 +303,32 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="col-md-4">
-                                <div class="p-2 border rounded-2 bg-light">
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" id="chkQms" @bind="User.QMSMainLink" />
-                                        <label class="form-check-label small fw-semibold text-dark" for="chkQms">
-                                            <i class="fas fa-certificate text-primary me-1"></i>QMS Quality
-                                        </label>
+                            @if (PermissionService.IsModuleLicensed("QMS"))
+                            {
+                                <div class="col-md-4">
+                                    <div class="p-2 border rounded-2 bg-light">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" id="chkQms" @bind="User.QMSMainLink" />
+                                            <label class="form-check-label small fw-semibold text-dark" for="chkQms">
+                                                <i class="fas fa-certificate text-primary me-1"></i>QMS Quality
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="p-2 border rounded-2 bg-light">
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" id="chkFix" @bind="User.FixedAssetsMainLink" />
-                                        <label class="form-check-label small fw-semibold text-dark" for="chkFix">
-                                            <i class="fas fa-cubes text-secondary me-1"></i>Fixed Assets
-                                        </label>
+                            }
+                            @if (PermissionService.IsModuleLicensed("FixedAssets"))
+                            {
+                                <div class="col-md-4">
+                                    <div class="p-2 border rounded-2 bg-light">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" id="chkFix" @bind="User.FixedAssetsMainLink" />
+                                            <label class="form-check-label small fw-semibold text-dark" for="chkFix">
+                                                <i class="fas fa-cubes text-secondary me-1"></i>Fixed Assets
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
+                            }
                             <div class="col-md-4">
                                 <div class="p-2 border rounded-2 bg-light">
                                     <div class="form-check form-switch">
@@ -319,16 +369,19 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="col-md-4">
-                                <div class="p-2 border rounded-2 bg-light">
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" id="chkIntraOffice" @bind="User.IntraOfficeMainLink" />
-                                        <label class="form-check-label small fw-semibold text-dark" for="chkIntraOffice">
-                                            <i class="fas fa-network-wired text-info me-1"></i>IntraOffice CRM
-                                        </label>
+                            @if (PermissionService.IsModuleLicensed("IntraOffice"))
+                            {
+                                <div class="col-md-4">
+                                    <div class="p-2 border rounded-2 bg-light">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" id="chkIntraOffice" @bind="User.IntraOfficeMainLink" />
+                                            <label class="form-check-label small fw-semibold text-dark" for="chkIntraOffice">
+                                                <i class="fas fa-network-wired text-info me-1"></i>IntraOffice CRM
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
+                            }
                             <div class="col-md-4">
                                 <div class="p-2 border rounded-2 bg-light">
                                     <div class="form-check form-switch">

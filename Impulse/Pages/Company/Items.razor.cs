@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
+using Impulse.Models.License;
 using Impulse.Services;
+using Impulse.Services.Licensing;
 using Impulse.Constants;
 using Impulse.Shared.Components;
 using BlazorContextMenu;
@@ -14,10 +16,19 @@ namespace Impulse.Pages.Company
     public partial class Items : ComponentBase
     {
         [Inject] private IDBHelperService DbHelper { get; set; } = null!;
+        [Inject] private ILicenseService LicenseService { get; set; } = null!;
         [Inject] private INotificationService NotificationService { get; set; } = null!;
         [Inject] private IReportNavigationService ReportNavigation { get; set; } = null!;
         [Inject] private IBlazorContextMenuService BlazorContextMenuService { get; set; } = null!;
         [Inject] private NavigationManager NavigationManager { get; set; } = null!;
+
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
+        private bool IsPartsLicensed => LicenseService.IsModuleAllowed(AppModule.Parts);
+        private int EffectiveCatalogType => (CatalogType == 1 && IsPartsLicensed) ? 1 : 0;
+        private bool IsPartsMode => EffectiveCatalogType == 1;
+        private int _loadedCatalogType = -1;
 
         private bool isLoading = true;
         private bool showInactive = false;
@@ -48,19 +59,26 @@ namespace Impulse.Pages.Company
         private int totalPages = 1;
         private int totalCount = 0;
 
-        protected override async Task OnInitializedAsync()
+        protected override async Task OnParametersSetAsync()
         {
-            await LoadFilters();
-            await LoadData();
+            if (_loadedCatalogType != EffectiveCatalogType)
+            {
+                _loadedCatalogType = EffectiveCatalogType;
+                selectedGroup = null;
+                selectedMainGroup = null;
+                await LoadFilters();
+                await LoadData();
+            }
         }
 
         private async Task LoadFilters()
         {
             try
             {
-                groups = await DbHelper.GetListAsync<ItemGroupModel>("ID, Description", "ItemGroups", "ORDER BY Description");
+                string catCond = IsPartsLicensed ? $"WHERE ISNULL(Item_Catalog_Type, 0) = {EffectiveCatalogType} " : string.Empty;
+                groups = await DbHelper.GetListAsync<ItemGroupModel>("ID, Description", "ItemGroups", catCond + "ORDER BY Description");
                 categories = await DbHelper.GetListAsync<ItemCategoryModel>("CatID, Description", "ItemCatagories", "ORDER BY Description");
-                mainGroups = await DbHelper.GetListAsync<ItemMainGroupModel>("MainGroupID, MainGroupName", "ItemGroupsMain", "ORDER BY MainGroupName");
+                mainGroups = await DbHelper.GetListAsync<ItemMainGroupModel>("MainGroupID, MainGroupName", "ItemGroupsMain", catCond + "ORDER BY MainGroupName");
             }
             catch (Exception ex)
             {
@@ -74,6 +92,11 @@ namespace Impulse.Pages.Company
             try
             {
                 string condition = "WHERE 1=1";
+
+                if (IsPartsLicensed)
+                {
+                    condition += $" AND ISNULL(Item_Catalog_Type, 0) = {EffectiveCatalogType}";
+                }
 
                 if (!showInactive)
                 {
@@ -311,7 +334,8 @@ namespace Impulse.Pages.Company
 
         private void NavigateToNewItem()
         {
-            NavigationManager.NavigateTo($"/company/new-item?returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}");
+            string catParam = IsPartsMode ? "&catalogType=1" : string.Empty;
+            NavigationManager.NavigateTo($"/company/new-item?returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}{catParam}");
         }
 
         private void NewCategory(ItemClickEventArgs? e = null)
@@ -333,7 +357,8 @@ namespace Impulse.Pages.Company
         private void EditItemRow(CompanyItemModel item)
         {
             highlightedItem = item;
-            NavigationManager.NavigateTo($"/company/new-item?id={Uri.EscapeDataString(item.ItemID)}&returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}");
+            string catParam = IsPartsMode ? "&catalogType=1" : string.Empty;
+            NavigationManager.NavigateTo($"/company/new-item?id={Uri.EscapeDataString(item.ItemID)}&returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}{catParam}");
         }
 
         private void DeleteItem(ItemClickEventArgs? e = null)
@@ -355,7 +380,8 @@ namespace Impulse.Pages.Company
                 NotificationService.ShowWarning("No item selected", "Please select an item to copy.");
                 return;
             }
-            NavigationManager.NavigateTo($"/company/new-item?copyFrom={Uri.EscapeDataString(item.ItemID)}&returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}");
+            string catParam = IsPartsMode ? "&catalogType=1" : string.Empty;
+            NavigationManager.NavigateTo($"/company/new-item?copyFrom={Uri.EscapeDataString(item.ItemID)}&returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}{catParam}");
         }
 
         private async Task ToggleActive(ItemClickEventArgs? e = null)

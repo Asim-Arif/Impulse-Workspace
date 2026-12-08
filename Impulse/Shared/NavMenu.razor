@@ -560,6 +560,118 @@
                 }
             </div>
         }
+
+        @* PARTS & ASSEMBLY MODULE (Add-on: hidden if client unlicensed) *@
+        @if (PermissionService.IsModuleLicensed("Parts"))
+        {
+            <div class="nav-item @(!PermissionService.HasModuleAccess("Parts") ? "d-none" : "")">
+                <div class="nav-section-header @(!PermissionService.HasModuleAccess("Parts") ? "disabled-nav-header text-muted" : "")"
+                     style="@(!PermissionService.HasModuleAccess("Parts") ? "opacity: 0.45; cursor: not-allowed;" : "")"
+                     @onclick="NavigateParts"
+                     title="@(!PermissionService.HasModuleAccess("Parts") ? "Module Access Denied" : "")">
+                    <i class="fas fa-cogs me-2"></i>
+                    <span>Parts &amp; Assembly</span>
+                    @if (PermissionService.HasModuleAccess("Parts"))
+                    {
+                        <i class="fas fa-chevron-down ms-auto @(isPartsExpanded ? "rotated" : "")"></i>
+                    }
+                    else
+                    {
+                        <i class="fas fa-lock ms-auto text-secondary" style="font-size: 0.72rem;"></i>
+                    }
+                </div>
+                @if (isPartsExpanded)
+                {
+                    <div class="nav-sub-section">
+                        <div class="nav-sub-links">
+                            <SecureNavLink class="nav-link" href="/parts" OptionId="PartsHub" Module="Parts">
+                                <i class="fas fa-th-large me-2"></i> Parts Hub &amp; Reports
+                            </SecureNavLink>
+
+                            <div class="text-uppercase text-muted px-3 pt-2 pb-1" style="font-size: 0.68rem; font-weight: 700; letter-spacing: 0.05em;">Parts Setup</div>
+                            <SecureNavLink class="nav-link" href="/company/items?catalogType=1" OptionId="PartsCatalog" Module="Parts">
+                                <i class="fas fa-boxes-stacked me-2"></i> Parts Catalog
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/company/item-groups?catalogType=1" OptionId="PartsItemGroups" Module="Parts">
+                                <i class="fas fa-layer-group me-2"></i> Parts Group List
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/production/processes?catalogType=1" OptionId="PartsProcesses" Module="Parts">
+                                <i class="fas fa-cogs me-2"></i> Parts Processes
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/production/process-groups?catalogType=1" OptionId="PartsProcessGroups" Module="Parts">
+                                <i class="fas fa-sitemap me-2"></i> Parts Process Groups
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/parts/variable-groups" OptionId="PartsVariableGroups" Module="Parts">
+                                <i class="fas fa-object-group me-2"></i> Parts Variable Groups
+                            </SecureNavLink>
+
+                            <div class="text-uppercase text-muted px-3 pt-2 pb-1" style="font-size: 0.68rem; font-weight: 700; letter-spacing: 0.05em;">Parts Raw Materials</div>
+                            <SecureNavLink class="nav-link" href="/rmlist?catalogType=1" OptionId="PartsRMList" Module="Parts">
+                                <i class="fas fa-cubes me-2"></i> Parts RM List
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/stock/new-rm-po?catalogType=1" OptionId="PartsRMPO" Module="Parts">
+                                <i class="fas fa-file-invoice me-2"></i> Parts RM PO
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/stock/rmpolist?catalogType=1" OptionId="PartsRMPOList" Module="Parts">
+                                <i class="fas fa-list-alt me-2"></i> Parts RM PO List
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/stock/vend-gate-rcvd?catalogType=1" OptionId="PartsReceivePO" Module="Parts">
+                                <i class="fas fa-truck-loading me-2"></i> Parts Receive PO
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/stock/vend-rcv-list?catalogType=1" OptionId="PartsReceiveList" Module="Parts">
+                                <i class="fas fa-clipboard-list me-2"></i> Parts Receive List
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/stock/material-placement?catalogType=1" OptionId="PartsRMPlacement" Module="Parts">
+                                <i class="fas fa-dolly me-2"></i> Parts RM Placement
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/stock/vendor-billing?catalogType=1" OptionId="PartsVendorBilling" Module="Parts">
+                                <i class="fas fa-file-invoice-dollar me-2"></i> Parts Vendor Billing
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/stock/vendor-billing-list?catalogType=1" OptionId="PartsBillingList" Module="Parts">
+                                <i class="fas fa-receipt me-2"></i> Parts Billing List
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/stock/rm-issuance?catalogType=1" OptionId="PartsRMIssuance" Module="Parts">
+                                <i class="fas fa-share-square me-2"></i> Parts RM Issuance
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/stock/rm-issuance-list?catalogType=1" OptionId="PartsRMIssuanceList" Module="Parts">
+                                <i class="fas fa-history me-2"></i> Parts RM Issuance List
+                            </SecureNavLink>
+
+                            <div class="text-uppercase text-muted px-3 pt-2 pb-1" style="font-size: 0.68rem; font-weight: 700; letter-spacing: 0.05em;">Orders &amp; Work Orders</div>
+                            <SecureNavLink class="nav-link" href="/parts/work-orders/entry" OptionId="PartsWorkOrders" Module="Parts">
+                                <i class="fas fa-plus-circle me-2"></i> Generate Work Order
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/parts/orders" OptionId="PartsOrders" Module="Parts">
+                                <i class="fas fa-clipboard-check me-2"></i> Orders List
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/parts/work-orders" OptionId="PartsWorkOrders" Module="Parts">
+                                <i class="fas fa-clipboard-list me-2"></i> Work Order List
+                            </SecureNavLink>
+
+                            <div class="text-uppercase text-muted px-3 pt-2 pb-1" style="font-size: 0.68rem; font-weight: 700; letter-spacing: 0.05em;">Production, QC &amp; Assembly</div>
+                            <SecureNavLink class="nav-link" href="/parts/production" OptionId="PartsProduction" Module="Parts">
+                                <i class="fas fa-industry me-2"></i> Prod. Dashboard
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/parts/qc" OptionId="PartsQC" Module="Parts">
+                                <i class="fas fa-clipboard-check me-2"></i> QC Dashboard
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/parts/sf-stock" OptionId="PartsSemiFinishStock" Module="Parts">
+                                <i class="fas fa-warehouse me-2"></i> S/F Placement &amp; Opening
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/parts/sf-adjustment" OptionId="PartsSfAdjustment" Module="Parts">
+                                <i class="fas fa-exchange-alt me-2"></i> S/F Adjustment
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/parts/assembly" OptionId="PartsAssembly" Module="Parts">
+                                <i class="fas fa-tools me-2"></i> Ass. of Parts &amp; Main Items
+                            </SecureNavLink>
+                            <SecureNavLink class="nav-link" href="/parts/finish-adjustment" OptionId="PartsFinishAdjustment" Module="Parts">
+                                <i class="fas fa-balance-scale me-2"></i> Finish Stock Adjustment
+                            </SecureNavLink>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
 <div class="nav-item @(!PermissionService.HasModuleAccess("Export") ? "d-none" : "")">
             <div class="nav-section-header @(!PermissionService.HasModuleAccess("Export") ? "disabled-nav-header text-muted" : "")"
                  style="@(!PermissionService.HasModuleAccess("Export") ? "opacity: 0.45; cursor: not-allowed;" : "")"
@@ -1156,6 +1268,7 @@
     private bool isBudgetingExpanded = false;
     private bool isFixedAssetsExpanded = false;
     private bool isGateManagementExpanded = false;
+    private bool isPartsExpanded = false;
     private bool isExportExpanded = false;
     private bool isPayrollExpanded = false;
     private bool isHR_Reports_Expanded = false;
@@ -1319,6 +1432,13 @@
         if (!PermissionService.HasModuleAccess("GateManagement")) return;
         isGateManagementExpanded = !isGateManagementExpanded;
         NavigationManager.NavigateTo("/gate");
+    }
+
+    private void NavigateParts()
+    {
+        if (!PermissionService.HasModuleAccess("Parts")) return;
+        isPartsExpanded = !isPartsExpanded;
+        NavigationManager.NavigateTo("/parts");
     }
 
     private void ToggleHR_Reports()       => isHR_Reports_Expanded    = !isHR_Reports_Expanded;

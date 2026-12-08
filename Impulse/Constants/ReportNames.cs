@@ -314,5 +314,34 @@ namespace Impulse.Constants
             public const string Visitor = Folder + "Visitor.rpt";
             public const string VisitorGateInList = Folder + "VisitorGateInList.rpt";
         }
+
+        // Parts & Assembly Module (ARI Add-on)
+        public static class Parts
+        {
+            private const string Folder = "";
+            public const string Parts_Catalogue = Folder + "Parts_Catalogue.rpt";
+            public const string Items_Parts = Folder + "Items_Parts.rpt";
+            public const string Items_Parts_Detail = Folder + "Items_Parts_Detail.rpt";
+            public const string Items_Parts_Detail_List = Folder + "Items_Parts_Detail_List.rpt";
+            public const string PartsList_Itemwise = Folder + "PartsList_Itemwise.rpt";
+            public const string PartwiseMainItems = Folder + "PartwiseMainItems.rpt";
+            public const string CustomerPO_ItemParts = Folder + "CustomerPO_ItemParts.rpt";
+            public const string Production_Order_Report_Parts = Folder + "Production_Order_Report_Parts.rpt";
+            public const string Order_Parts_SemiFinishStock = Folder + "Order_Parts_SemiFinishStock.rpt";
+            public const string Order_Parts_FinishStock = Folder + "Order_Parts_FinishStock.rpt";
+            public const string Order_SemiFinishStock = Folder + "Order_SemiFinishStock.rpt";
+            public const string PartsProductionPlanningReport_Datewise = Folder + "PartsProductionPlanningReport_Datewise.rpt";
+            public const string PartsProductionPlanningReport_Partwise = Folder + "PartsProductionPlanningReport_Partwise.rpt";
+            public const string CustomerPO_ItemParts_WO = Folder + "CustomerPO_ItemParts_WO.rpt";
+            public const string CustomerPO_ItemParts_WO_MainItemWise = Folder + "CustomerPO_ItemParts_WO_MainItemWise.rpt";
+            public const string CustomerPO_ItemParts_WO_Status = Folder + "CustomerPO_ItemParts_WO_Status.rpt";
+            public const string WorkOrderCustomerPO_ItemParts = Folder + "WorkOrderCustomerPO_ItemParts.rpt";
+            public const string WorkOrderPartsProductionPlanningReport_Datewise = Folder + "WorkOrderPartsProductionPlanningReport_Datewise.rpt";
+            public const string WorkOrderPartsProductionPlanningReport_Partwise = Folder + "WorkOrderPartsProductionPlanningReport_Partwise.rpt";
+            public const string PTC_Parts = Folder + "PTC_Parts.rpt";
+            public const string PartsWithSemiFinishStock = Folder + "PartsWithSemiFinishStock.rpt";
+            public const string PartsWithFinishStock = Folder + "PartsWithFinishStock.rpt";
+            public const string ArticlewiseSales_Parts = Folder + "ArticlewiseSales_Parts.rpt";
+        }
     }
 }

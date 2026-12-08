@@ -31,6 +31,9 @@ namespace Impulse.Pages.Stock.NewRMPO
         [SupplyParameterFromQuery(Name = "returnUrl")]
         public string ReturnUrl { get; set; }
 
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
         protected override async Task OnInitializedAsync()
         {
             if (!string.IsNullOrEmpty(OrderNo))
@@ -49,7 +52,8 @@ namespace Impulse.Pages.Stock.NewRMPO
                 {
                     DT = DateTime.Now,
                     DeliveryDT = DateTime.Now,
-                    POType = 0 // Default to Raw Material
+                    POType = 0, // Default to Raw Material
+                    ItemCatalogType = CatalogType
                 };
             }
         }

@@ -15,5 +15,6 @@ namespace DataAccessLibrary.Models.ViewModels.Stock
         public bool ShowOpenPOsOnly { get; set; }
         public bool ShowLateOrdersOnly { get; set; }
         public bool ShowSamplePOs { get; set; }
+        public int ItemCatalogType { get; set; } = 0;
     }
 }

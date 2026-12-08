@@ -25,9 +25,9 @@ namespace Impulse.Services.Stock
             return await _dataAccess.GetRMGroupsAsync();
         }
 
-        public async Task<List<VendGateRcvdListViewModel>> GetReceivingListAsync(DateTime fromDate, DateTime toDate, string vendorId, string poNo, string groupId, bool sampleOrder)
+        public async Task<List<VendGateRcvdListViewModel>> GetReceivingListAsync(DateTime fromDate, DateTime toDate, string vendorId, string poNo, string groupId, bool sampleOrder, int catalogType = 0)
         {
-            return await _dataAccess.GetReceivingListAsync(fromDate, toDate, vendorId, poNo, groupId, sampleOrder);
+            return await _dataAccess.GetReceivingListAsync(fromDate, toDate, vendorId, poNo, groupId, sampleOrder, catalogType);
         }
 
         public async Task DeleteReceivingAsync(string rcvId)

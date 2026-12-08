@@ -132,12 +132,16 @@ namespace Impulse.Pages.Setups.Users
                 IsLoadingOptions = true;
 
                 // 1. Fetch available modules
-                AvailableModules = await PermissionService.GetDistinctModulesAsync();
+                AvailableModules = (await PermissionService.GetDistinctModulesAsync())
+                    .Where(m => PermissionService.IsModuleLicensed(m))
+                    .ToList();
                 if (!AvailableModules.Any())
                 {
                     // If table was empty, seed with standard catalog
                     await PermissionService.ResetAllOptionsAsync();
-                    AvailableModules = await PermissionService.GetDistinctModulesAsync();
+                    AvailableModules = (await PermissionService.GetDistinctModulesAsync())
+                        .Where(m => PermissionService.IsModuleLicensed(m))
+                        .ToList();
                 }
 
                 if (!string.IsNullOrEmpty(SelectedModule) && !AvailableModules.Contains(SelectedModule) && AvailableModules.Any())

@@ -4,7 +4,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using BlazorContextMenu;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Models.License;
 using Impulse.Services;
+using Impulse.Services.Licensing;
 using Impulse.Services.Production;
 using Microsoft.AspNetCore.Components;
 using Radzen;
@@ -14,8 +16,17 @@ namespace Impulse.Pages.Production.Processes
     public partial class Processes : ComponentBase
     {
         [Inject] public IProcessService ProcessService { get; set; } = default!;
+        [Inject] public ILicenseService LicenseService { get; set; } = default!;
         [Inject] public IReportNavigationService ReportNavigationService { get; set; } = default!;
         [Inject] public Radzen.NotificationService NotificationService { get; set; } = default!;
+
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
+        public bool IsPartsLicensed => LicenseService.IsModuleAllowed(AppModule.Parts);
+        public int EffectiveCatalogType => (CatalogType == 1 && IsPartsLicensed) ? 1 : 0;
+        public bool IsPartsMode => EffectiveCatalogType == 1;
+        private int _loadedCatalogType = -1;
 
         public List<ProcessListItem> ProcessesList { get; set; } = new();
         public ProcessLookups Lookups { get; set; } = new();
@@ -62,10 +73,14 @@ namespace Impulse.Pages.Production.Processes
             }
         }
 
-        protected override async Task OnInitializedAsync()
+        protected override async Task OnParametersSetAsync()
         {
-            await LoadLookupsAsync();
-            await LoadProcessesAsync();
+            if (_loadedCatalogType != EffectiveCatalogType)
+            {
+                _loadedCatalogType = EffectiveCatalogType;
+                await LoadLookupsAsync();
+                await LoadProcessesAsync();
+            }
         }
 
         public async Task LoadLookupsAsync()
@@ -91,7 +106,8 @@ namespace Impulse.Pages.Production.Processes
             IsLoading = true;
             try
             {
-                ProcessesList = await ProcessService.GetProcessesAsync(isInspectionProcess: false);
+                int? filterCatalogType = IsPartsLicensed ? EffectiveCatalogType : (int?)null;
+                ProcessesList = await ProcessService.GetProcessesAsync(isInspectionProcess: false, catalogType: filterCatalogType);
             }
             catch (Exception ex)
             {
@@ -216,6 +232,7 @@ namespace Impulse.Pages.Production.Processes
 
         public async Task SaveProcessAsync()
         {
+            CurrentProcess.Item_Catalog_Type = EffectiveCatalogType;
             if (string.IsNullOrWhiteSpace(CurrentProcess.Code))
             {
                 NotificationService.Notify(new NotificationMessage

@@ -6,7 +6,7 @@ namespace DataAccessLibrary.Interface.Production
 {
     public interface IProcessDataAccess
     {
-        Task<List<ProcessListItem>> GetProcessesAsync(bool isInspectionProcess = false);
+        Task<List<ProcessListItem>> GetProcessesAsync(bool isInspectionProcess = false, int? catalogType = null);
         Task<ProcessModel?> GetProcessByIdAsync(int processId);
         Task<ProcessLookups> GetLookupsAsync();
         Task<int> SaveProcessAsync(ProcessModel model);

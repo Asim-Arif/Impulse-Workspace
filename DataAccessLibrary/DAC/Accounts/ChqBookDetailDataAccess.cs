@@ -273,34 +273,48 @@ namespace DataAccessLibrary.DAC.Accounts
                     }
                     else if (iType == 2) // CHANGE PRINTING STATE
                     {
-
-                        sql = "INSERT INTO ChequePrintHistory(Sno,Payee,PrintDT,Designation,Company,UserName,MachineName) VALUES" +
-                            "(@sno,@payee,@chqprintdate,@chqdesignation,@chqcompany,@username,@machinename)";
+                        sql = @"
+                            IF OBJECT_ID('dbo.ChequePrintHistory', 'U') IS NOT NULL
+                            BEGIN
+                                INSERT INTO dbo.ChequePrintHistory(Sno, Payee, PrintDT, Designation, Company, UserName, MachineName)
+                                VALUES (@sno, @payee, @chqprintdate, @chqdesignation, @chqcompany, @username, @machinename);
+                            END";
                         var parameters = new
                         {
-                            sno = @sno,
+                            sno = sno,
                             payee = chqs.chqpayee,
                             chqdesignation = chqs.chqdesignation,
                             chqcompany = chqs.chqcompany,
                             chqprintdate = chqs.chqprintdate,
-                            Reason = chqs.CancelReason,
-                            username=chqs.UserName,
+                            username = chqs.UserName,
                             machinename = chqs.MachineName
                         };
-                        await db.ExecuteAsync(sql, parameters );
+                        await db.ExecuteAsync(sql, parameters);
 
-                        sql = "";
-                        sql = @"UPDATE Cheque SET ChqPrintingDone=1,ChqDesignation=@chqdesignation,
-                                ChqCompany=@chqcompany,ChqPrintDate=@chqprintdate
-                                WHERE SNo=@sno";
-                        var para = new
+                        // Update core guaranteed Cheque columns (Payee + ChqPrintingDone)
+                        sql = @"UPDATE dbo.Cheque SET ChqPrintingDone = 1, Payee = @payee WHERE SNo = @sno";
+                        int rows = await db.ExecuteAsync(sql, new { sno = sno, payee = chqs.chqpayee });
+
+                        // Update optional legacy columns only if present on this client's database
+                        const string optionalSql = @"
+                            IF COL_LENGTH('dbo.Cheque', 'ChqDesignation') IS NOT NULL
+                               AND COL_LENGTH('dbo.Cheque', 'ChqCompany') IS NOT NULL
+                               AND COL_LENGTH('dbo.Cheque', 'ChqPrintDate') IS NOT NULL
+                            BEGIN
+                                EXEC sp_executesql
+                                    N'UPDATE dbo.Cheque SET ChqDesignation = @chqdesignation, ChqCompany = @chqcompany, ChqPrintDate = @chqprintdate WHERE SNo = @sno',
+                                    N'@chqdesignation nvarchar(255), @chqcompany nvarchar(255), @chqprintdate datetime, @sno bigint',
+                                    @chqdesignation = @chqdesignation, @chqcompany = @chqcompany, @chqprintdate = @chqprintdate, @sno = @sno;
+                            END";
+                        await db.ExecuteAsync(optionalSql, new
                         {
-                            sno= @sno,
+                            sno = (long)sno,
                             chqdesignation = chqs.chqdesignation,
                             chqcompany = chqs.chqcompany,
-                            chqprintdate = chqs.chqprintdate,
-                        };
-                        return await db.ExecuteAsync(sql, para ) > 0;
+                            chqprintdate = chqs.chqprintdate
+                        });
+
+                        return rows > 0;
                     }
                     else
                     {

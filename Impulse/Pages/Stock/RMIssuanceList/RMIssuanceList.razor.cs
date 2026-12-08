@@ -117,6 +117,9 @@ namespace Impulse.Pages.Stock.RMIssuanceList
             }
         }
 
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
         private async Task RefreshData()
         {
             IsLoading = true;
@@ -129,7 +132,8 @@ namespace Impulse.Pages.Stock.RMIssuanceList
                     SelectedGroup?.ID, 
                     SelectedEmployee?.EmpID, 
                     SelectedVendor?.VendID, 
-                    SelectedDepartment?.DeptID);
+                    SelectedDepartment?.DeptID,
+                    CatalogType);
                     
                 Issuances = result.ToList();
             }
@@ -145,7 +149,7 @@ namespace Impulse.Pages.Stock.RMIssuanceList
 
         private void NavigateToNewIssuance()
         {
-            NavigationManager.NavigateTo("/stock/rm-issuance");
+            NavigationManager.NavigateTo(CatalogType == 1 ? "/stock/rm-issuance?catalogType=1" : "/stock/rm-issuance");
         }
 
         private async Task ShowOptionsMenu(Microsoft.AspNetCore.Components.Web.MouseEventArgs e)

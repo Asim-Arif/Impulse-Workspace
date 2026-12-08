@@ -16,7 +16,8 @@ namespace DataAccessLibrary.Interface.Stock
             int? groupId = null, 
             string? employeeId = null, 
             int? vendorId = null, 
-            string? deptId = null);
+            string? deptId = null,
+            int catalogType = 0);
         Task<bool> DeleteIssuanceAsync(string issNo);
     }
 }

@@ -16,6 +16,7 @@ namespace DataAccessLibrary.Models.ViewModels.Production
     {
         public int EntryID { get; set; }
         public string GroupName { get; set; } = string.Empty;
+        public int Item_Catalog_Type { get; set; } = 0;
         public List<ProcessGroupChildDto> Processes { get; set; } = new();
     }
 

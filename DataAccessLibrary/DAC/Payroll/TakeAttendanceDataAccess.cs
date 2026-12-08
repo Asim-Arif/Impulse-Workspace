@@ -46,6 +46,119 @@ namespace DataAccessLibrary.DAC.Payroll
             }
         }
 
+        /// <summary>
+        /// Atomically deduplicates against dbo.EmployeeTimings_All, logs the raw punch,
+        /// and executes ProcessPunchInternalAsync inside a single SQL transaction protected
+        /// by a transaction-scoped sp_getapplock.
+        /// Transient SQL exceptions are intentionally propagated so remote sync batches
+        /// are never acknowledged on database failure.
+        /// </summary>
+        public async Task<(bool Processed, bool DuplicateSkipped, bool EmployeeNotFound)> ProcessBiometricPunchIdempotentAsync(
+            string empId,
+            DateTime date,
+            string punchTimeStr,
+            string userName = "System",
+            string computerName = "Unknown")
+        {
+            if (string.IsNullOrWhiteSpace(empId))
+                return (false, false, true);
+
+            DateTime attDate = date.Date;
+            DateTime nextDay = attDate.AddDays(1);
+            string formattedTime = FormatTimeStringTo24Hr(punchTimeStr, "08:00");
+            string lockResource = $"ImpulseBioPunch:{empId.Trim().ToUpperInvariant()}:{attDate:yyyyMMdd}";
+
+            using var db = new SqlConnection(_connectionString);
+            await db.OpenAsync();
+
+            using var trans = db.BeginTransaction();
+            try
+            {
+                // Serialize concurrent processing/retries for the same employee & date
+                var lockParams = new DynamicParameters();
+                lockParams.Add("@Resource", lockResource, DbType.String, size: 255);
+                lockParams.Add("@LockMode", "Exclusive", DbType.String, size: 32);
+                lockParams.Add("@LockOwner", "Transaction", DbType.String, size: 32);
+                lockParams.Add("@LockTimeout", 15000, DbType.Int32);
+                lockParams.Add("@Result", dbType: DbType.Int32, direction: ParameterDirection.ReturnValue);
+
+                await db.ExecuteAsync("sp_getapplock", lockParams, transaction: trans, commandType: CommandType.StoredProcedure);
+                int lockResult = lockParams.Get<int>("@Result");
+                if (lockResult < 0)
+                {
+                    throw new InvalidOperationException($"Could not acquire database lock '{lockResource}' (sp_getapplock returned {lockResult}).");
+                }
+
+                // Verify employee exists first (prevents FK_EmployeeTimings_All_Employees errors on unregistered badges)
+                string? resolvedEmpId = await db.QueryFirstOrDefaultAsync<string>(
+                    "SELECT TOP 1 EmpID FROM dbo.Employees WHERE EmpID = @EmpID",
+                    new { EmpID = empId },
+                    trans);
+
+                if (string.IsNullOrWhiteSpace(resolvedEmpId))
+                {
+                    trans.Commit();
+                    return (false, false, true);
+                }
+
+                // Check & record raw punch in dbo.EmployeeTimings_All for strict idempotency
+                const string checkAndInsertSql = @"
+                    IF OBJECT_ID('dbo.EmployeeTimings_All', 'U') IS NOT NULL
+                    BEGIN
+                        IF EXISTS (
+                            SELECT 1
+                            FROM dbo.EmployeeTimings_All WITH (UPDLOCK, HOLDLOCK)
+                            WHERE EmpID = @EmpID
+                              AND DT >= @DayStart
+                              AND DT < @DayEnd
+                              AND RTRIM(Timing) = @Timing
+                        )
+                        BEGIN
+                            SELECT 1; -- Duplicate punch already processed
+                        END
+                        ELSE
+                        BEGIN
+                            INSERT INTO dbo.EmployeeTimings_All (EmpID, DT, Timing)
+                            VALUES (@EmpID, @DayStart, @Timing);
+                            SELECT 0; -- Newly recorded
+                        END
+                    END
+                    ELSE
+                    BEGIN
+                        SELECT 0;
+                    END";
+
+                int alreadyExists = await db.ExecuteScalarAsync<int>(
+                    checkAndInsertSql,
+                    new { EmpID = resolvedEmpId, DayStart = attDate, DayEnd = nextDay, Timing = formattedTime },
+                    trans);
+
+                if (alreadyExists == 1)
+                {
+                    trans.Commit();
+                    return (false, true, false);
+                }
+
+                bool processed = await ProcessPunchInternalAsync(
+                    resolvedEmpId,
+                    attDate,
+                    formattedTime,
+                    userName,
+                    computerName,
+                    db,
+                    trans,
+                    allowAutoBreakInjection: true);
+
+                trans.Commit();
+                return (processed, false, false);
+            }
+            catch
+            {
+                try { trans.Rollback(); } catch { }
+                throw;
+            }
+        }
+
         private async Task<bool> ProcessPunchInternalAsync(
             string empId,
             DateTime date,

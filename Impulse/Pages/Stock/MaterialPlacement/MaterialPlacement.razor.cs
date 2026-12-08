@@ -32,6 +32,9 @@ namespace Impulse.Pages.Stock.MaterialPlacement
         public bool ShowPicture { get; set; }
         public string SelectedMaterialId { get; set; }
 
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
         private void SelectRowMaterial(string materialId)
         {
             SelectedMaterialId = materialId;
@@ -106,7 +109,7 @@ namespace Impulse.Pages.Stock.MaterialPlacement
             {
                 string vId = SelectedVendor?.VendID;
                 string mId = SelectedMaterial?.MaterialID;
-                PendingPlacements = await MaterialPlacementService.GetPendingPlacementsAsync(vId, mId);
+                PendingPlacements = await MaterialPlacementService.GetPendingPlacementsAsync(vId, mId, CatalogType);
             }
             catch (Exception ex)
             {

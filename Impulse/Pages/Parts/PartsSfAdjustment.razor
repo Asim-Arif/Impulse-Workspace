@@ -1,0 +1,282 @@
+@page "/parts/sf-adjustment"
+@attribute [Authorize]
+@using DataAccessLibrary.Models.ViewModels.Parts
+@using Blazored.Typeahead
+
+<div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
+    @if (!IsPartsLicensed)
+    {
+        <div class="card border-0 shadow-sm p-4 text-center" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+            <i class="fas fa-lock fa-2x text-secondary mb-2"></i>
+            <h5 class="mb-1">Parts &amp; Assembly Module Not Licensed</h5>
+            <p class="text-muted small mb-0">Contact your administrator to activate the Parts add-on module.</p>
+        </div>
+    }
+    else
+    {
+        <div class="card border-0 shadow-sm" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-end pb-2 mb-3 border-bottom flex-wrap gap-2">
+                    <div>
+                        <h4 class="mb-0 fw-bold text-dark">
+                            <i class="fas fa-exchange-alt text-primary me-2"></i>Semi-Finish Stock → Production Adjustment
+                        </h4>
+                        <small class="text-muted">Pull available semi-finished parts from store shelves to fulfill open Parts Work Order lines</small>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a href="/parts/sf-stock" class="btn btn-outline-warning btn-sm">
+                            <i class="fas fa-warehouse me-1"></i>SF Stock
+                        </a>
+                        <a href="/parts" class="btn btn-outline-secondary btn-sm">
+                            <i class="fas fa-arrow-left me-1"></i>Parts Hub
+                        </a>
+                    </div>
+                </div>
+
+                <ul class="nav nav-tabs mb-3">
+                    <li class="nav-item">
+                        <button type="button" class="nav-link @(ActiveTab == "adjust" ? "active fw-semibold" : "")"
+                                @onclick='() => ActiveTab = "adjust"'>
+                            <i class="fas fa-sliders-h me-1"></i>Adjust Against Work Orders
+                            <span class="badge bg-primary ms-1">@WoParts.Count</span>
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button type="button" class="nav-link @(ActiveTab == "history" ? "active fw-semibold" : "")"
+                                @onclick='() => ActiveTab = "history"'>
+                            <i class="fas fa-history me-1"></i>Adjustment History
+                            <span class="badge bg-secondary ms-1">@History.Count</span>
+                        </button>
+                    </li>
+                </ul>
+
+                @if (ActiveTab == "adjust")
+                {
+                    <div class="row g-2 align-items-end mb-3 parts-filter-row">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1">Customer</label>
+                            <BlazoredTypeahead SearchMethod="SearchCustomersAsync"
+                                               @bind-Value="SelectedCustomer"
+                                               Placeholder="All customers..."
+                                               MaximumSuggestions="1000"
+                                               EnableDropDown="true">
+                                <SelectedTemplate Context="c">@c</SelectedTemplate>
+                                <ResultTemplate Context="c">@c</ResultTemplate>
+                            </BlazoredTypeahead>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1">Order No</label>
+                            <input type="text" class="form-control form-control-sm" @bind="OrderNoFilter" placeholder="Contains..." />
+                        </div>
+                        <div class="col-md-3 d-flex gap-1">
+                            <button type="button" class="btn btn-primary btn-sm" @onclick="LoadAllAsync" disabled="@IsLoading">
+                                <i class="fas fa-search me-1"></i>Search
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="ClearFiltersAsync">
+                                <i class="fas fa-undo"></i>
+                            </button>
+                        </div>
+                    </div>
+                }
+
+                @if (IsLoading)
+                {
+                    <div class="text-center py-5">
+                        <div class="spinner-border text-primary spinner-border-sm me-2"></div>
+                        <span class="text-muted">Loading semi-finish adjustment data...</span>
+                    </div>
+                }
+                else if (ActiveTab == "adjust")
+                {
+                    <div class="table-responsive parts-table-container" style="max-height: 62vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th>WO #</th>
+                                    <th>Customer / Order</th>
+                                    <th>Main Item</th>
+                                    <th>Part</th>
+                                    <th class="text-end">WO Qty</th>
+                                    <th class="text-end">Done</th>
+                                    <th class="text-end">Remaining</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (WoParts.Count == 0)
+                                {
+                                    <tr>
+                                        <td colspan="8" class="text-center text-muted py-4">No open Work Order part lines found.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var w in WoParts)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">#@w.PWO_RefID</td>
+                                            <td>
+                                                <div class="fw-semibold">@w.CustCode</div>
+                                                <small class="text-muted">@w.OrderNo</small>
+                                            </td>
+                                            <td>
+                                                <div class="fw-semibold">@w.ItemID_Main</div>
+                                                <small class="text-muted text-truncate d-inline-block" style="max-width: 140px;">@w.ItemName</small>
+                                            </td>
+                                            <td>
+                                                <div class="fw-semibold text-primary">@w.ItemID_Part</div>
+                                                <small class="text-muted text-truncate d-inline-block" style="max-width: 160px;">@w.ItemName_Part</small>
+                                            </td>
+                                            <td class="text-end">@w.Production_Qty</td>
+                                            <td class="text-end text-success">@w.TotalDone</td>
+                                            <td class="text-end fw-bold text-primary">@w.RemainingToStart</td>
+                                            <td class="text-end">
+                                                <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenAdjustModalAsync(w)">
+                                                    <i class="fas fa-exchange-alt me-1"></i>Pull from SF
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive parts-table-container" style="max-height: 62vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th>Adj #</th>
+                                    <th>Date</th>
+                                    <th>Customer / Order</th>
+                                    <th>Part</th>
+                                    <th class="text-end">Adjusted Qty</th>
+                                    <th>By</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (History.Count == 0)
+                                {
+                                    <tr>
+                                        <td colspan="6" class="text-center text-muted py-4">No semi-finish adjustments recorded yet.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var h in History)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">#@h.EntryID</td>
+                                            <td>@(h.DTEntry?.ToString("dd-MMM-yy HH:mm") ?? "-")</td>
+                                            <td>
+                                                <div class="fw-semibold">@h.CustCode</div>
+                                                <small class="text-muted">@h.OrderNo</small>
+                                            </td>
+                                            <td>
+                                                <div class="fw-semibold text-primary">@h.ItemID_Part</div>
+                                                <small class="text-muted">@h.PartName</small>
+                                            </td>
+                                            <td class="text-end fw-bold text-success">@h.Qty</td>
+                                            <td class="small text-muted">@h.UserName</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@if (ShowAdjustModal && TargetWoPart != null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45);">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+                <div class="modal-header border-bottom">
+                    <h6 class="modal-title fw-bold">
+                        <i class="fas fa-exchange-alt text-primary me-2"></i>Pull Semi-Finish Stock — @TargetWoPart.ItemID_Part
+                    </h6>
+                    <button type="button" class="btn-close" @onclick="() => ShowAdjustModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3 p-2 bg-light rounded small">
+                        <div><strong>Work Order:</strong> #@TargetWoPart.PWO_RefID &bull; <strong>Order:</strong> @TargetWoPart.OrderNo (@TargetWoPart.CustCode)</div>
+                        <div><strong>Part:</strong> [@TargetWoPart.ItemID_Part] @TargetWoPart.ItemName_Part &bull; <strong>Remaining Needed:</strong> @TargetWoPart.RemainingToStart pcs</div>
+                    </div>
+
+                    @if (IsLoadingLots)
+                    {
+                        <div class="text-center py-4">
+                            <div class="spinner-border spinner-border-sm text-primary me-2"></div>Loading shelf stock...
+                        </div>
+                    }
+                    else if (ShelfAllocations.Count == 0)
+                    {
+                        <div class="alert alert-warning small mb-0">
+                            <i class="fas fa-exclamation-triangle me-1"></i>No semi-finish shelf stock available for part <strong>@TargetWoPart.ItemID_Part</strong>.
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="table-responsive" style="max-height: 40vh; overflow-y: auto;">
+                            <table class="table table-sm align-middle mb-0" style="font-size: 0.85rem;">
+                                <thead class="table-light text-secondary">
+                                    <tr>
+                                        <th>Store / Rack / Shelf</th>
+                                        <th>Last Process</th>
+                                        <th>Placed Date</th>
+                                        <th class="text-end">Available</th>
+                                        <th class="text-end" style="width: 130px;">Pull Qty</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var lot in ShelfAllocations)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <strong>@lot.StoreName</strong> / Rack @lot.RackNo / Shelf <span class="badge bg-light text-dark border">@lot.ShelfNo</span>
+                                            </td>
+                                            <td><span class="badge bg-info text-dark">@lot.ProcessName</span></td>
+                                            <td>@(lot.DT?.ToString("dd-MMM-yy") ?? "-")</td>
+                                            <td class="text-end fw-semibold text-success">@lot.NetQty</td>
+                                            <td>
+                                                <input type="number" class="form-control form-control-sm text-end"
+                                                       min="0" max="@lot.NetQty" @bind="lot.PullQty" />
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="mt-2 text-end small fw-bold">
+                            Total Pulling: <span class="text-primary">@ShelfAllocations.Sum(x => x.PullQty)</span> pcs
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => ShowAdjustModal = false">
+                        <i class="fas fa-times me-1"></i>Cancel
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" @onclick="ConfirmAdjustmentAsync"
+                            disabled="@(IsSaving || ShelfAllocations.Count == 0)">
+                        <i class="fas fa-check me-1"></i>Save Adjustment
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .parts-filter-row { position: relative !important; z-index: 9999 !important; }
+    .parts-table-container { position: relative !important; z-index: 1 !important; }
+    .blazored-typeahead { border: 1px solid #d1d5db !important; border-radius: 10px !important; background: #fff; min-height: 38px !important; height: auto !important; padding: 0 !important; box-sizing: border-box !important; }
+    .blazored-typeahead__controls { min-height: 36px !important; align-items: center !important; border: none !important; }
+    .blazored-typeahead__input, .blazored-typeahead__input-mask { padding: 0.35rem 0.65rem !important; font-size: 0.875rem !important; line-height: 1.4 !important; }
+    .blazored-typeahead__down-arrow { padding: 0 0.6rem !important; height: 100%; display: flex; align-items: center; }
+</style>

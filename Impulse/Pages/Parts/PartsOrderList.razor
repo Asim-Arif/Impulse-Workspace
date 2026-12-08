@@ -1,0 +1,189 @@
+@page "/parts/orders"
+@attribute [Authorize]
+@using DataAccessLibrary.Models.ViewModels.Parts
+@using Blazored.Typeahead
+@using BlazorContextMenu
+
+<PageTitle>Orders — Parts Planning — Impulse ERP</PageTitle>
+
+<div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
+    <div class="card border-0 shadow-sm" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+        <div class="card-body">
+            <div class="d-flex align-items-end justify-content-between pb-2 mb-3 border-bottom">
+                <div>
+                    <h4 class="fw-bold text-dark mb-0">
+                        <i class="fas fa-clipboard-check text-primary me-2"></i>Customer Orders — Parts Planning
+                    </h4>
+                    <div class="text-secondary small">Track customer orders with parts requirements and generate Parts Work Orders</div>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="button" class="btn btn-outline-info btn-sm" @onclick="() => PrintPartsPlanningAsync(false)">
+                        <i class="fas fa-print me-1"></i>Planning (Datewise)
+                    </button>
+                    <button type="button" class="btn btn-outline-info btn-sm" @onclick="() => PrintPartsPlanningAsync(true)">
+                        <i class="fas fa-print me-1"></i>Planning (Partwise)
+                    </button>
+                    <a href="/parts/work-orders" class="btn btn-outline-primary btn-sm">
+                        <i class="fas fa-clipboard-list me-1"></i>View All Work Orders
+                    </a>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="LoadDataAsync">
+                        <i class="fas fa-sync-alt me-1"></i>Refresh
+                    </button>
+                </div>
+            </div>
+
+            @if (!IsPartsLicensed)
+            {
+                <div class="alert alert-warning mb-0"><i class="fas fa-lock me-2"></i>Parts &amp; Assembly license is required.</div>
+            }
+            else
+            {
+                <div class="row g-2 mb-3 align-items-end parts-filter-row" style="position: relative !important; z-index: 9999 !important;">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold text-secondary mb-1">Customer</label>
+                        <BlazoredTypeahead SearchMethod="SearchCustomers"
+                                           EnableDropDown="true"
+                                           Data="Customers"
+                                           TValue="string"
+                                           TItem="string"
+                                           Value="SelectedCustomer"
+                                           ValueChanged="OnCustomerChanged"
+                                           ValueExpression="@(() => SelectedCustomer)"
+                                           Placeholder="All Customers"
+                                           MaximumSuggestions="1000">
+                            <SelectedTemplate Context="c">@c</SelectedTemplate>
+                            <ResultTemplate Context="c">@c</ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-secondary mb-1">Status</label>
+                        <select class="form-select form-select-sm" style="height: 35px;" value="@StatusFilter" @onchange="OnStatusChanged">
+                            <option value="Open">Open Orders</option>
+                            <option value="All">All Orders</option>
+                            <option value="Closed">Closed Orders</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-secondary mb-1">From Date</label>
+                        <input type="date" class="form-control form-control-sm" style="height: 35px;" @bind="FromDate" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-secondary mb-1">To Date</label>
+                        <input type="date" class="form-control form-control-sm" style="height: 35px;" @bind="ToDate" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-secondary mb-1">Search</label>
+                        <input class="form-control form-control-sm" style="height: 35px;" placeholder="Order# / Ref#..." @bind="SearchText" @bind:event="oninput" />
+                    </div>
+                    <div class="col-md-1">
+                        <button type="button" class="btn btn-primary btn-sm w-100" style="height: 35px;" @onclick="LoadDataAsync">
+                            <i class="fas fa-search"></i>
+                        </button>
+                    </div>
+                </div>
+
+                @if (IsLoading)
+                {
+                    <div class="text-center py-5 text-secondary">
+                        <span class="spinner-border spinner-border-sm me-2"></span>Loading customer orders...
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive border rounded bg-white" style="position: relative !important; z-index: 1 !important; max-height: 66vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th>Order No</th>
+                                    <th>Date</th>
+                                    <th>Customer</th>
+                                    <th>Delivery DT</th>
+                                    <th class="text-end">Order Qty</th>
+                                    <th class="text-end">Balance</th>
+                                    <th class="text-end">Parts Req</th>
+                                    <th class="text-center">Work Orders</th>
+                                    <th class="text-center">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!FilteredOrders.Any())
+                                {
+                                    <tr><td colspan="9" class="text-center text-muted py-4">No matching customer orders found.</td></tr>
+                                }
+                                else
+                                {
+                                    @foreach (var ord in FilteredOrders)
+                                    {
+                                        <ContextMenuTrigger MenuId="orderContextMenu" Data="ord" WrapperTag="tr">
+                                            <td class="fw-bold text-primary">@ord.OrderNo</td>
+                                            <td>@(ord.DT?.ToString("dd-MMM-yyyy") ?? "—")</td>
+                                            <td>
+                                                <span class="fw-semibold">@ord.CustCode</span>
+                                                @if (!string.IsNullOrEmpty(ord.Country))
+                                                {
+                                                    <span class="text-muted small ms-1">(@ord.Country)</span>
+                                                }
+                                            </td>
+                                            <td>@(ord.DeliveryDT?.ToString("dd-MMM-yyyy") ?? "—")</td>
+                                            <td class="text-end">@ord.TotalOrderQty.ToString("N0")</td>
+                                            <td class="text-end fw-semibold @(ord.TotalBalanceQty > 0 ? "text-warning-emphasis" : "text-success")">@ord.TotalBalanceQty.ToString("N0")</td>
+                                            <td class="text-end">@ord.Parts_Total_Qty.ToString("N0")</td>
+                                            <td class="text-center">
+                                                @if (ord.WorkOrderCount > 0)
+                                                {
+                                                    <button type="button" class="badge bg-success-subtle text-success border border-success-subtle"
+                                                            @onclick="() => ViewOrderWorkOrders(ord)">
+                                                        @ord.WorkOrderCount WO(s)
+                                                    </button>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-light text-secondary border">None</span>
+                                                }
+                                            </td>
+                                            <td class="text-center">
+                                                <button type="button" class="btn btn-primary btn-sm py-0 px-2" @onclick="() => CreateWorkOrderForOrder(ord)">
+                                                    <i class="fas fa-plus me-1"></i>Work Order
+                                                </button>
+                                            </td>
+                                        </ContextMenuTrigger>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+</div>
+
+<ContextMenu Id="orderContextMenu" Template="Win11Style">
+    <Item OnClick="@(e => { if (e.Data is PartsOrderListRow o) CreateWorkOrderForOrder(o); })">
+        <i class="fas fa-plus-circle win11-icon text-primary"></i> Generate Parts Work Order
+    </Item>
+    <Item OnClick="@(e => { if (e.Data is PartsOrderListRow o) ViewOrderWorkOrders(o); })">
+        <i class="fas fa-clipboard-list win11-icon text-success"></i> View Work Orders for Order
+    </Item>
+    <Seperator />
+    <Item OnClick="@(async e => { if (e.Data is PartsOrderListRow o) await PrintProductionOrderPartsAsync(o); })">
+        <i class="fas fa-print win11-icon text-primary"></i> Print Production Order (Parts)
+    </Item>
+    <Item OnClick="@(async e => { if (e.Data is PartsOrderListRow o) await PrintCustomerPoItemPartsAsync(o); })">
+        <i class="fas fa-print win11-icon text-info"></i> Print Customer PO Item Parts
+    </Item>
+    <Item OnClick="@(async e => { if (e.Data is PartsOrderListRow o) await PrintOrderSfStockAsync(o); })">
+        <i class="fas fa-print win11-icon text-warning"></i> Print Order Parts Semi-Finish Stock
+    </Item>
+    <Item OnClick="@(async e => { if (e.Data is PartsOrderListRow o) await PrintOrderFinishStockAsync(o); })">
+        <i class="fas fa-print win11-icon text-success"></i> Print Order Parts Finish Stock
+    </Item>
+</ContextMenu>
+
+<style>
+    .parts-filter-row .blazored-typeahead { border: 1px solid #d1d5db !important; border-radius: 10px !important; background: #fff; min-height: 38px !important; height: auto !important; padding: 0 !important; box-sizing: border-box !important; }
+    .parts-filter-row .blazored-typeahead__controls { min-height: 36px !important; align-items: center !important; border: none !important; }
+    .parts-filter-row .blazored-typeahead__input, .parts-filter-row .blazored-typeahead__input-mask { padding: 0.35rem 0.65rem !important; font-size: 0.875rem !important; line-height: 1.4 !important; }
+    .parts-filter-row .blazored-typeahead__down-arrow { padding: 0 0.6rem !important; height: 100%; display: flex; align-items: center; }
+    .win11-context-menu-container { max-height: 40vh; overflow-y: auto; }
+</style>

@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
+using Impulse.Models.License;
 using Impulse.Services;
+using Impulse.Services.Licensing;
 using BlazorContextMenu;
 using DataAccessLibrary.Models.ViewModels.Stock;
 
@@ -12,6 +14,7 @@ namespace Impulse.Pages.Stock
     public partial class RMList : ComponentBase
     {
         [Inject] private IDBHelperService DbHelper { get; set; } = null!;
+        [Inject] private ILicenseService LicenseService { get; set; } = null!;
         [Inject] private INotificationService NotificationService { get; set; } = null!;
         [Inject] private IReportNavigationService ReportNavigation { get; set; } = null!;
         [Inject] private IReportManagerService ReportManager { get; set; } = null!;
@@ -25,6 +28,14 @@ namespace Impulse.Pages.Stock
         [Parameter]
         [SupplyParameterFromQuery(Name = "filter")]
         public string? Filter { get; set; }
+
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
+        private bool IsPartsLicensed => LicenseService.IsModuleAllowed(AppModule.Parts);
+        private int EffectiveCatalogType => (CatalogType == 1 && IsPartsLicensed) ? 1 : 0;
+        private bool IsPartsMode => EffectiveCatalogType == 1;
+        private int _loadedCatalogType = -1;
 
         private bool isLoading = true;
         private bool showInactive = false;   // legacy mnuShowAll (checked = show all incl. inactive)
@@ -74,10 +85,21 @@ namespace Impulse.Pages.Stock
 
         protected override async Task OnParametersSetAsync()
         {
+            bool reload = false;
             if (!string.IsNullOrWhiteSpace(Filter) && Filter.Trim().ToLowerInvariant() != thresholdFilter)
             {
                 thresholdFilter = Filter.Trim().ToLowerInvariant();
                 currentPage = 1;
+                reload = true;
+            }
+            if (_loadedCatalogType != EffectiveCatalogType)
+            {
+                _loadedCatalogType = EffectiveCatalogType;
+                currentPage = 1;
+                reload = true;
+            }
+            if (reload)
+            {
                 await LoadData();
             }
         }
@@ -115,6 +137,11 @@ namespace Impulse.Pages.Stock
             {
                 // Mirrors legacy FillItems() condition building
                 string condition = $"WHERE Sampling = {SamplingFlag}";
+
+                if (IsPartsLicensed)
+                {
+                    condition += $" AND VRM.RMID IN (SELECT RMID FROM dbo.RM WHERE ISNULL(Item_Catalog_Type, 0) = {EffectiveCatalogType})";
+                }
 
                 if (selectedGroup != null)
                 {

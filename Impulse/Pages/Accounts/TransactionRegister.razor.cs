@@ -43,6 +43,8 @@ namespace Impulse.Pages.Accounts
         private SecurityService SecurityService { get; set; } = default!;
         [Inject]
         private Impulse.Services.WorkflowTasks.IWorkflowTaskEngine WorkflowTaskEngine { get; set; } = default!;
+        [Inject]
+        private Impulse.Services.IChqBookDetail ChqBookService { get; set; } = default!;
         private List<GenericDropDownModel> Accounts = new List<GenericDropDownModel>();
         private List<AccountsReportingModel> AccountsList = new List<AccountsReportingModel>();
         private AccountsReportingModel CurrentAccount = new AccountsReportingModel();
@@ -387,6 +389,13 @@ namespace Impulse.Pages.Accounts
         {
             try
             {
+                if (SelectedCheque.CSNo > 0)
+                {
+                    SelectedCheque.UserName = userName ?? "System";
+                    SelectedCheque.MachineName = Environment.MachineName;
+                    await ChqBookService.ChangeChqStatus(SelectedCheque, SelectedCheque.ChqNo, SelectedCheque.CSNo, 2, 0);
+                }
+
                 string rptName = "";
                 if (SelectedCheque.CSNo > 0)
                 {
@@ -412,10 +421,22 @@ namespace Impulse.Pages.Accounts
                     selectionFormula = $"{{VLedger.VchrNo}}='{SelectedCheque.DeleteDescription}'";
                 }
 
+                static string EscCrystal(string? val) => (val ?? string.Empty).Replace("'", "''");
+                string designation = SelectedCheque.chqdesignation == "-" ? "" : (SelectedCheque.chqdesignation ?? "");
+                string company = SelectedCheque.chqcompany == "-" ? "" : (SelectedCheque.chqcompany ?? "");
+                DateTime printDt = SelectedCheque.chqprintdate != DateTime.MinValue ? SelectedCheque.chqprintdate : DateTime.Today;
+
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
                     ReportName = rptName,
-                    SelectionFormula = selectionFormula
+                    SelectionFormula = selectionFormula,
+                    FormulaValues = new Dictionary<string, object>
+                    {
+                        { "Pay", $"'{EscCrystal(SelectedCheque.chqpayee)}'" },
+                        { "Designation", $"'{EscCrystal(designation)}'" },
+                        { "Company", $"'{EscCrystal(company)}'" },
+                        { "PrintDT", $"#{printDt:yyyy-MM-dd}#" }
+                    }
                 });
 
                 bPrintCheque = false;

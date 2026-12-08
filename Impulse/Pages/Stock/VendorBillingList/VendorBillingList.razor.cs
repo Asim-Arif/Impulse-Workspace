@@ -16,6 +16,9 @@ namespace Impulse.Pages.Stock.VendorBillingList
         
         public bool IsSampleBilling { get; set; } = false;
 
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
         private IEnumerable<object> Vendors = new List<object>();
         private object SelectedVendor;
         private VendorBillingListViewModel contextMenuRowItem;
@@ -70,7 +73,8 @@ namespace Impulse.Pages.Stock.VendorBillingList
                     Filter.DateFrom, 
                     Filter.DateTo, 
                     vendorId, 
-                    IsSampleBilling);
+                    IsSampleBilling,
+                    CatalogType);
                     
                 BillingList = data.ToList();
             }

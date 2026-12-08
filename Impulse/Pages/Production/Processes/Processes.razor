@@ -4,7 +4,7 @@
 @using Blazored.Typeahead
 @using BlazorContextMenu
 
-<PageTitle>Production Processes | Impulse ERP</PageTitle>
+<PageTitle>@(IsPartsMode ? "Parts Processes | Impulse ERP" : "Production Processes | Impulse ERP")</PageTitle>
 <meta name="description" content="Setup manufacturing sequences, stages, and quality inspection points." />
 
 <div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
@@ -18,7 +18,13 @@
                         <i class="fas fa-cogs text-white" style="font-size:1.05rem;"></i>
                     </div>
                     <div>
-                        <h1 class="mb-0 fw-bold" style="font-size:1.25rem;color:#1565C0;">Production Processes</h1>
+                        <h1 class="mb-0 fw-bold" style="font-size:1.25rem;color:#1565C0;">
+                            @(IsPartsMode ? "Parts Processes" : "Production Processes")
+                            @if (IsPartsMode)
+                            {
+                                <span class="badge bg-primary-subtle text-primary ms-2" style="font-size: 0.7rem;">Parts</span>
+                            }
+                        </h1>
                         <small class="text-muted" style="font-size:0.75rem;">Configuration of manufacturing operations, contractors, authorization, and quality inspection criteria</small>
                     </div>
                 </div>

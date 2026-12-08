@@ -18,7 +18,7 @@ namespace Impulse.Services.Production
             _auditService = auditService;
         }
 
-        public Task<List<ProcessGroupListItem>> GetProcessGroupsAsync() => _dataAccess.GetProcessGroupsAsync();
+        public Task<List<ProcessGroupListItem>> GetProcessGroupsAsync(int? catalogType = null) => _dataAccess.GetProcessGroupsAsync(catalogType);
 
         public Task<ProcessGroupDto?> GetProcessGroupByIdAsync(int entryId) => _dataAccess.GetProcessGroupByIdAsync(entryId);
 
