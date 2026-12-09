@@ -41,9 +41,9 @@ namespace Impulse.Services.Accounts
             return _dataAccess.GetMakerMasterPOsAsync(vendId, accNo);
         }
 
-        public Task<MakerMasterPoModel> GetMasterPoDetailsAsync(string masterPoNo, bool isVendor)
+        public Task<MakerMasterPoModel> GetMasterPoDetailsAsync(string masterPoNo, bool isVendor, long vendId = 0, string? accNo = null)
         {
-            return _dataAccess.GetMasterPoDetailsAsync(masterPoNo, isVendor);
+            return _dataAccess.GetMasterPoDetailsAsync(masterPoNo, isVendor, vendId, accNo);
         }
 
         public async Task<string> SaveLoanAsync(MakerLongTermLoanDto dto)

@@ -22,12 +22,12 @@ namespace Impulse.Services.Stock
             _dataAccess.GetActiveAccountsAsync();
 
         public Task<IEnumerable<VendorBillingRowViewModel>> GetUnpostedReceivingsAsync(
-            string vendorAccNo, DateTime dateFrom, DateTime dateTo) =>
-            _dataAccess.GetUnpostedReceivingsAsync(vendorAccNo, dateFrom, dateTo);
+            string vendorAccNo, DateTime dateFrom, DateTime dateTo, int catalogType = 0) =>
+            _dataAccess.GetUnpostedReceivingsAsync(vendorAccNo, dateFrom, dateTo, catalogType);
 
         public Task<IEnumerable<MaterialDeductionRowViewModel>> GetMaterialIssuancesAsync(
-            string vendorAccNo) =>
-            _dataAccess.GetMaterialIssuancesAsync(vendorAccNo);
+            string vendorAccNo, int catalogType = 0) =>
+            _dataAccess.GetMaterialIssuancesAsync(vendorAccNo, catalogType);
 
         public Task<decimal> GetShortTermDeductionAsync(string vendorAccNo) =>
             _dataAccess.GetShortTermDeductionAsync(vendorAccNo);
@@ -44,8 +44,8 @@ namespace Impulse.Services.Stock
         public Task HideFromBillingAsync(int entryId, string userName, string machineName) =>
             _dataAccess.HideFromBillingAsync(entryId, userName, machineName);
 
-        public Task<List<int>> GetPendingBillingEntryIdsAsync(DateTime dateFrom, DateTime dateTo) =>
-            _dataAccess.GetPendingBillingEntryIdsAsync(dateFrom, dateTo);
+        public Task<List<int>> GetPendingBillingEntryIdsAsync(DateTime dateFrom, DateTime dateTo, int catalogType = 0) =>
+            _dataAccess.GetPendingBillingEntryIdsAsync(dateFrom, dateTo, catalogType);
 
         public Task<(int BillNo, string VchrNo)> SavePostedBillAsync(VendorBillingPostModel model) =>
             _dataAccess.SavePostedBillAsync(model);

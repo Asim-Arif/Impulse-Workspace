@@ -26,6 +26,24 @@ namespace DataAccessLibrary.DAC.Setup
 
         private IDbConnection CreateConnection() => new SqlConnection(_connectionString);
 
+        public async Task<bool> GetHideUnauthorizedMenuLinksAsync()
+        {
+            try
+            {
+                using var db = CreateConnection();
+                var val = await db.QueryFirstOrDefaultAsync<string>(
+                    "SELECT TOP 1 DataValue FROM dbo.GeneralData WHERE DataName = 'HideUnauthorizedMenuLinks'");
+                if (string.IsNullOrWhiteSpace(val)) return false;
+                val = val.Trim();
+                return val == "1" || val.Equals("true", StringComparison.OrdinalIgnoreCase) || val.Equals("yes", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not read GeneralData.HideUnauthorizedMenuLinks; defaulting to false (show disabled).");
+                return false;
+            }
+        }
+
         public async Task<List<MenuOptionModel>> GetAllMenuOptionsAsync()
         {
             try

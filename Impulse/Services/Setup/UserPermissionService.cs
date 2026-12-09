@@ -27,6 +27,7 @@ namespace Impulse.Services.Setup
         public bool ShowCustomerOrderNo => IsAdministrator || (_currentUserModel != null && _currentUserModel.Show_Customer_Order_No);
         public bool CanPostMakerBill => IsAdministrator || (_currentUserModel != null && _currentUserModel.PostMakerBill);
         public bool CanEditMakerBillRate => IsAdministrator || (_currentUserModel != null && _currentUserModel.MakerBill_EditRate);
+        public bool HideUnauthorizedMenuLinks { get; private set; } = false;
 
         public UserPermissionService(
             IUserPermissionDataAccess permissionData,
@@ -58,6 +59,7 @@ namespace Impulse.Services.Setup
 
                 _currentUserName = userName;
                 _allowedOptionIds.Clear();
+                HideUnauthorizedMenuLinks = await _permissionData.GetHideUnauthorizedMenuLinksAsync();
 
                 if (string.IsNullOrEmpty(userName))
                 {
@@ -1418,6 +1420,7 @@ namespace Impulse.Services.Setup
                 new() { OptionID = "PartsHub", OptionName = "Parts & Assembly Hub", ModuleName = "Parts" },
                 new() { OptionID = "PartsCatalog", OptionName = "Parts Catalog", ModuleName = "Parts" },
                 new() { OptionID = "PartsItemGroups", OptionName = "Parts Item Groups", ModuleName = "Parts" },
+                new() { OptionID = "PartsAdditionalGroups", OptionName = "Parts Additional Groups", ModuleName = "Parts" },
                 new() { OptionID = "PartsProcesses", OptionName = "Parts Processes", ModuleName = "Parts" },
                 new() { OptionID = "PartsProcessGroups", OptionName = "Parts Process Groups", ModuleName = "Parts" },
                 new() { OptionID = "PartsVariableGroups", OptionName = "Variable Part Groups", ModuleName = "Parts" },

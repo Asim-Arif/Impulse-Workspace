@@ -50,7 +50,7 @@ namespace Impulse.Services.Production
 
         public Task<bool> UpdateItemProcessesFromProcessGroupAsync(int entryId) => _dataAccess.UpdateItemProcessesFromProcessGroupAsync(entryId);
 
-        public Task<List<LookupItemInt>> GetAvailableProcessesLookupAsync() => _dataAccess.GetAvailableProcessesLookupAsync();
+        public Task<List<LookupItemInt>> GetAvailableProcessesLookupAsync(int? catalogType = null) => _dataAccess.GetAvailableProcessesLookupAsync(catalogType);
 
         public Task<List<string>> GetHubNamesAsync() => _dataAccess.GetHubNamesAsync();
 

@@ -109,7 +109,7 @@ namespace Impulse.Pages.Parts
             await ReportNavigationService.PrintReportAsync(new ReportRequest
             {
                 ReportName = ReportNames.Parts.CustomerPO_ItemParts,
-                SelectionFormula = $"{{FOrderItems.OrderNo}}='{ord.OrderNo}'"
+                SelectionFormula = $"{{FCustomerOrders.OrderNo}}='{ord.OrderNo}'"
             });
         }
 
@@ -131,19 +131,28 @@ namespace Impulse.Pages.Parts
             });
         }
 
+        protected async Task PrintOrderWoAsync(PartsOrderListRow ord, string reportName)
+        {
+            await ReportNavigationService.PrintReportAsync(new ReportRequest
+            {
+                ReportName = reportName,
+                SelectionFormula = $"{{FCustomerOrders.OrderNo}}='{ord.OrderNo}'"
+            });
+        }
+
         protected async Task PrintPartsPlanningAsync(bool partWise)
         {
             var from = (FromDate ?? DateTime.Today.AddMonths(-6)).ToString("yyyy,MM,dd");
             var to = (ToDate ?? DateTime.Today).ToString("yyyy,MM,dd");
-            string sel = $"{{FOrderItems.DT}} IN Date({from}) TO Date({to})";
+            string sel = $"{{Parts_Work_Order.DT_Promise}} IN Date({from}) TO Date({to})";
             if (!string.IsNullOrWhiteSpace(SelectedCustomer))
                 sel += $" AND {{FCustomerOrders.CustCode}}='{SelectedCustomer}'";
 
             await ReportNavigationService.PrintReportAsync(new ReportRequest
             {
                 ReportName = partWise
-                    ? ReportNames.Parts.PartsProductionPlanningReport_Partwise
-                    : ReportNames.Parts.PartsProductionPlanningReport_Datewise,
+                    ? ReportNames.Parts.WorkOrderPartsProductionPlanningReport_Partwise
+                    : ReportNames.Parts.WorkOrderPartsProductionPlanningReport_Datewise,
                 SelectionFormula = sel
             });
         }

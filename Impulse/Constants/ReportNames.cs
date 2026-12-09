@@ -342,6 +342,8 @@ namespace Impulse.Constants
             public const string PartsWithSemiFinishStock = Folder + "PartsWithSemiFinishStock.rpt";
             public const string PartsWithFinishStock = Folder + "PartsWithFinishStock.rpt";
             public const string ArticlewiseSales_Parts = Folder + "ArticlewiseSales_Parts.rpt";
+            public const string ItemParts_WO_Status_ProcessWise = Folder + "ItemParts_WO_Status_ProcessWise.rpt";
+            public const string WorkOrderStatus_QtyWise = Folder + "WorkOrderStatus_QtyWise.rpt";
         }
     }
 }

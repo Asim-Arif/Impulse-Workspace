@@ -103,17 +103,31 @@ namespace Impulse.Pages.Stock.RMPO
             }
         }
 
+        private int _loadedCatalogType = -1;
+
         protected override async Task OnInitializedAsync()
         {
             Filter.DateRangeIndex = 0; // Last 15 Days
             Filter.ShowSamplePOs = IsSampleList;
             Filter.ItemCatalogType = CatalogType;
+            _loadedCatalogType = CatalogType;
             UpdateDateRange();
 
             Vendors = (await VendorService.GetVendorsAsync()).ToList();
-            Materials = (await RMService.GetAvailableRawMaterialsAsync()).ToList();
+            Materials = (await RMService.GetAvailableRawMaterialsAsync(CatalogType)).ToList();
 
             await LoadData();
+        }
+
+        protected override async Task OnParametersSetAsync()
+        {
+            if (_loadedCatalogType != -1 && _loadedCatalogType != CatalogType)
+            {
+                _loadedCatalogType = CatalogType;
+                Filter.ItemCatalogType = CatalogType;
+                Materials = (await RMService.GetAvailableRawMaterialsAsync(CatalogType)).ToList();
+                await LoadData();
+            }
         }
 
         private void OnDateRangeChanged()
@@ -180,7 +194,9 @@ namespace Impulse.Pages.Stock.RMPO
 
             CheckPasswordThenExecute("RM_PO_Handling", () =>
             {
-                NavigationManager.NavigateTo($"/stock/new-rm-po?OrderNo={item.OrderNo}&returnUrl=/stock/rmpolist");
+                string catQs = CatalogType == 1 ? "&catalogType=1" : "";
+                string retUrl = Uri.EscapeDataString(CatalogType == 1 ? "/stock/rmpolist?catalogType=1" : "/stock/rmpolist");
+                NavigationManager.NavigateTo($"/stock/new-rm-po?OrderNo={Uri.EscapeDataString(item.OrderNo)}{catQs}&returnUrl={retUrl}");
                 return Task.CompletedTask;
             });
         }

@@ -25,14 +25,34 @@ namespace DataAccessLibrary.DAC.Company
             _logger = logger;
         }
 
-        public async Task<List<GenericLookupModel>> GetLookupDataAsync(MiscSetupConfig config)
+        public async Task<List<GenericLookupModel>> GetLookupDataAsync(MiscSetupConfig config, int? catalogType = null)
         {
             try
             {
                 using IDbConnection db = new SqlConnection(_connectionString);
-                
+
                 // Using string interpolation for table/column names is safe here because 
                 // the config values come from our hardcoded static dictionary, not from user input.
+                if (catalogType.HasValue)
+                {
+                    var hasCol = await db.ExecuteScalarAsync<int?>(
+                        "SELECT COL_LENGTH(@TableName, 'Item_Catalog_Type')",
+                        new { TableName = $"dbo.{config.TableName}" });
+
+                    if (hasCol.HasValue)
+                    {
+                        string filteredSql = $@"
+                            SELECT 
+                                {config.IdColumn} AS Id, 
+                                {config.DescColumn} AS Description 
+                            FROM {config.TableName} 
+                            WHERE ISNULL(Item_Catalog_Type, 0) = @CatalogType
+                            ORDER BY {config.DescColumn}";
+                        var filtered = await db.QueryAsync<GenericLookupModel>(filteredSql, new { CatalogType = catalogType.Value });
+                        return filtered.ToList();
+                    }
+                }
+
                 string sql = $@"
                     SELECT 
                         {config.IdColumn} AS Id, 
@@ -50,12 +70,32 @@ namespace DataAccessLibrary.DAC.Company
             }
         }
 
-        public async Task<bool> InsertLookupDataAsync(MiscSetupConfig config, GenericLookupModel model)
+        public async Task<bool> InsertLookupDataAsync(MiscSetupConfig config, GenericLookupModel model, int? catalogType = null)
         {
             try
             {
                 using IDbConnection db = new SqlConnection(_connectionString);
-                
+
+                if (catalogType.HasValue)
+                {
+                    var hasCol = await db.ExecuteScalarAsync<int?>(
+                        "SELECT COL_LENGTH(@TableName, 'Item_Catalog_Type')",
+                        new { TableName = $"dbo.{config.TableName}" });
+
+                    if (hasCol.HasValue)
+                    {
+                        string filteredSql = $@"
+                            INSERT INTO {config.TableName} ({config.DescColumn}, Item_Catalog_Type) 
+                            VALUES (@Description, @CatalogType)";
+                        var filteredRows = await db.ExecuteAsync(filteredSql, new
+                        {
+                            Description = model.Description ?? string.Empty,
+                            CatalogType = catalogType.Value
+                        });
+                        return filteredRows > 0;
+                    }
+                }
+
                 string sql = $@"
                     INSERT INTO {config.TableName} ({config.DescColumn}) 
                     VALUES (@Description)";

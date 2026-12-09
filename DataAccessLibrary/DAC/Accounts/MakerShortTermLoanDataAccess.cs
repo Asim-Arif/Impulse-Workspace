@@ -61,52 +61,70 @@ namespace DataAccessLibrary.DAC.Accounts
             if (string.IsNullOrWhiteSpace(accNo)) return new List<MakerMasterPoModel>();
 
             using IDbConnection db = new SqlConnection(ConnectionString);
-            string sql = @"SELECT DISTINCT MasterPONo FROM VendIssued WHERE (VendID = @VendId OR VendID = (SELECT VendID FROM Makers WHERE AccNo = @AccNo)) AND MasterPONo IS NOT NULL AND MasterPONo <> ''
+            string sql = @"SELECT DISTINCT MasterPONo, CAST(0 AS BIT) AS IsVendorPo
+                           FROM VendIssued
+                           WHERE (VendID = @VendId OR VendID = (SELECT TOP 1 VendID FROM Makers WHERE AccNo = @AccNo))
+                             AND MasterPONo IS NOT NULL AND MasterPONo <> ''
                            UNION
-                           SELECT DISTINCT OrderNo AS MasterPONo FROM VendOrders WHERE (VendID = @AccNo OR VendID = CAST(@VendId AS nvarchar)) AND OrderNo IS NOT NULL AND OrderNo <> ''";
+                           SELECT DISTINCT OrderNo AS MasterPONo, CAST(1 AS BIT) AS IsVendorPo
+                           FROM VendOrders
+                           WHERE (VendID = @AccNo OR VendID = CAST(@VendId AS nvarchar))
+                             AND OrderNo IS NOT NULL AND OrderNo <> ''
+                           ORDER BY MasterPONo";
 
-            var pos = (await db.QueryAsync<string>(sql, new { VendId = vendId, AccNo = accNo })).ToList();
-
-            var list = new List<MakerMasterPoModel>();
-            foreach (var po in pos)
-            {
-                list.Add(new MakerMasterPoModel
-                {
-                    MasterPONo = po,
-                    POValue = 0,
-                    LTTaken = 0,
-                    STTaken = 0
-                });
-            }
-            return list;
+            var pos = (await db.QueryAsync<MakerMasterPoModel>(sql, new { VendId = vendId, AccNo = accNo })).ToList();
+            return pos;
         }
 
 
-        public async Task<MakerMasterPoModel> GetMasterPoDetailsAsync(string masterPoNo, bool isVendor)
+        public async Task<MakerMasterPoModel> GetMasterPoDetailsAsync(string masterPoNo, bool isVendor, long vendId = 0, string? accNo = null)
         {
             if (string.IsNullOrWhiteSpace(masterPoNo)) return new MakerMasterPoModel();
 
             using IDbConnection db = new SqlConnection(ConnectionString);
 
-            decimal makerPoValue = await db.ExecuteScalarAsync<decimal>(
-                @"SELECT ISNULL(SUM(vd.IssQty * vd.Rate), 0) FROM VendIssdDetail vd INNER JOIN VendIssued vi ON vi.EntryID = vd.RefID WHERE vi.MasterPONo = @MasterPONo",
-                new { MasterPONo = masterPoNo });
-            decimal vendorPoValue = await db.ExecuteScalarAsync<decimal>(
-                @"SELECT ISNULL(SUM(Qty * Rate), 0) FROM VendOrderDetail WHERE OrderNo = @MasterPONo",
-                new { MasterPONo = masterPoNo });
-            decimal poValue = isVendor
-                ? (vendorPoValue > 0 ? vendorPoValue : makerPoValue)
-                : (makerPoValue > 0 ? makerPoValue : vendorPoValue);
+            decimal poValue;
+            if (isVendor)
+            {
+                poValue = await db.ExecuteScalarAsync<decimal>(
+                    @"SELECT ISNULL(SUM(vod.Qty * vod.Rate), 0)
+                      FROM VendOrderDetail vod
+                      INNER JOIN VendOrders vo ON vo.OrderNo = vod.OrderNo
+                      WHERE vo.OrderNo = @MasterPONo
+                        AND (@AccNo IS NULL OR vo.VendID = @AccNo OR vo.VendID = CAST(@VendId AS nvarchar))",
+                    new { MasterPONo = masterPoNo, VendId = vendId, AccNo = string.IsNullOrWhiteSpace(accNo) ? null : accNo });
+            }
+            else
+            {
+                poValue = await db.ExecuteScalarAsync<decimal>(
+                    @"SELECT ISNULL(SUM(vd.IssQty * vd.Rate), 0)
+                      FROM VendIssdDetail vd
+                      INNER JOIN VendIssued vi ON vi.EntryID = vd.RefID
+                      WHERE vi.MasterPONo = @MasterPONo
+                        AND (@AccNo IS NULL OR vi.VendID = @VendId OR vi.VendID = (SELECT TOP 1 VendID FROM Makers WHERE AccNo = @AccNo))",
+                    new { MasterPONo = masterPoNo, VendId = vendId, AccNo = string.IsNullOrWhiteSpace(accNo) ? null : accNo });
+            }
 
-            string ltSql = @"SELECT ISNULL(SUM(Amount), 0) FROM MakerAdvances WHERE MasterPONo = @MasterPONo";
-            decimal ltTaken = await db.ExecuteScalarAsync<decimal>(ltSql, new { MasterPONo = masterPoNo });
+            string ltSql = @"SELECT ISNULL(SUM(Amount), 0) FROM MakerAdvances
+                             WHERE MasterPONo = @MasterPONo AND (@AccNo IS NULL OR AccNo = @AccNo)";
+            decimal ltTaken = await db.ExecuteScalarAsync<decimal>(ltSql, new
+            {
+                MasterPONo = masterPoNo,
+                AccNo = string.IsNullOrWhiteSpace(accNo) ? null : accNo
+            });
 
-            string stSql = @"SELECT ISNULL(SUM(Amount), 0) FROM MakerAdvancesShort WHERE MasterPONo = @MasterPONo";
-            decimal stTaken = await db.ExecuteScalarAsync<decimal>(stSql, new { MasterPONo = masterPoNo });
+            string stSql = @"SELECT ISNULL(SUM(Amount), 0) FROM MakerAdvancesShort
+                             WHERE MasterPONo = @MasterPONo AND (@AccNo IS NULL OR AccNo = @AccNo)";
+            decimal stTaken = await db.ExecuteScalarAsync<decimal>(stSql, new
+            {
+                MasterPONo = masterPoNo,
+                AccNo = string.IsNullOrWhiteSpace(accNo) ? null : accNo
+            });
 
             return new MakerMasterPoModel
             {
                 MasterPONo = masterPoNo,
+                IsVendorPo = isVendor,
                 POValue = poValue,
                 LTTaken = ltTaken,
                 STTaken = stTaken

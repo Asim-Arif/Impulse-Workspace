@@ -5,8 +5,8 @@ namespace Impulse.Services.Company
     public interface IItemService
     {
         Task<List<ItemCategoryModel>> GetCategoriesAsync();
-        Task<List<ItemGroupModel>> GetItemGroupsAsync();
-        Task<List<ItemMainGroupModel>> GetMainGroupsAsync();
+        Task<List<ItemGroupModel>> GetItemGroupsAsync(int? catalogType = null);
+        Task<List<ItemMainGroupModel>> GetMainGroupsAsync(int? catalogType = null);
         Task<List<UnitModel>> GetUnitsAsync();
         Task<List<ItemTypeModel>> GetItemTypesAsync();
         Task<ItemDto?> GetItemByIdAsync(string itemId);
@@ -19,8 +19,8 @@ namespace Impulse.Services.Company
         Task<List<ItemPartBomModel>> GetItemPartsBomAsync(string itemId);
         Task<List<ItemSetLookupModel>> GetPartsCatalogLookupsAsync();
         Task<List<PartsVariableGroupLookupModel>> GetPartsVariableGroupsLookupAsync();
-        Task<List<ProcessGroupLookupModel>> GetProcessGroupsLookupAsync();
-        Task<List<ProcessItemLookupModel>> GetProcessesLookupAsync(int? groupId = null);
+        Task<List<ProcessGroupLookupModel>> GetProcessGroupsLookupAsync(int? catalogType = null);
+        Task<List<ProcessItemLookupModel>> GetProcessesLookupAsync(int? groupId = null, int? catalogType = null);
         Task<(int? GroupId, string? GroupName)> GetItemProcessFamilyAsync(string itemId);
         Task<List<ForeignCatalogLookupModel>> GetForeignCatalogsLookupAsync();
         Task<List<MaterialLookupModel>> GetMaterialLookupsAsync();

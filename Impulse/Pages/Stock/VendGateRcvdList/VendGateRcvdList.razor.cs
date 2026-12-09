@@ -75,13 +75,25 @@ namespace Impulse.Pages.Stock.VendGateRcvdList
         [SupplyParameterFromQuery(Name = "catalogType")]
         public int CatalogType { get; set; } = 0;
 
+        private int _loadedCatalogType = -1;
+
         protected override async Task OnInitializedAsync()
         {
             // Initial dates based on standard load (Today to Today, or -15 to Today based on legacy, let's use -15)
             Filter.DateFrom = DateTime.Today.AddDays(-15);
             Filter.DateRangeIndex = 1; // 1 = Last 15 Days
+            _loadedCatalogType = CatalogType;
             
             await LoadDataAsync();
+        }
+
+        protected override async Task OnParametersSetAsync()
+        {
+            if (_loadedCatalogType != -1 && _loadedCatalogType != CatalogType)
+            {
+                _loadedCatalogType = CatalogType;
+                await LoadDataAsync();
+            }
         }
 
         private async Task LoadDataAsync()

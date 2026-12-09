@@ -13,8 +13,8 @@ namespace Impulse.Services.Company
         }
 
         public Task<List<ItemCategoryModel>> GetCategoriesAsync()       => _dataAccess.GetCategoriesAsync();
-        public Task<List<ItemGroupModel>> GetItemGroupsAsync()           => _dataAccess.GetItemGroupsAsync();
-        public Task<List<ItemMainGroupModel>> GetMainGroupsAsync()       => _dataAccess.GetMainGroupsAsync();
+        public Task<List<ItemGroupModel>> GetItemGroupsAsync(int? catalogType = null) => _dataAccess.GetItemGroupsAsync(catalogType);
+        public Task<List<ItemMainGroupModel>> GetMainGroupsAsync(int? catalogType = null) => _dataAccess.GetMainGroupsAsync(catalogType);
         public Task<List<UnitModel>> GetUnitsAsync()                     => _dataAccess.GetUnitsAsync();
         public Task<List<ItemTypeModel>> GetItemTypesAsync()             => _dataAccess.GetItemTypesAsync();
         public Task<ItemDto?> GetItemByIdAsync(string itemId)            => _dataAccess.GetItemByIdAsync(itemId);
@@ -27,8 +27,8 @@ namespace Impulse.Services.Company
         public Task<List<ItemPartBomModel>> GetItemPartsBomAsync(string itemId)       => _dataAccess.GetItemPartsBomAsync(itemId);
         public Task<List<ItemSetLookupModel>> GetPartsCatalogLookupsAsync()           => _dataAccess.GetPartsCatalogLookupsAsync();
         public Task<List<PartsVariableGroupLookupModel>> GetPartsVariableGroupsLookupAsync() => _dataAccess.GetPartsVariableGroupsLookupAsync();
-        public Task<List<ProcessGroupLookupModel>> GetProcessGroupsLookupAsync()       => _dataAccess.GetProcessGroupsLookupAsync();
-        public Task<List<ProcessItemLookupModel>> GetProcessesLookupAsync(int? groupId = null) => _dataAccess.GetProcessesLookupAsync(groupId);
+        public Task<List<ProcessGroupLookupModel>> GetProcessGroupsLookupAsync(int? catalogType = null) => _dataAccess.GetProcessGroupsLookupAsync(catalogType);
+        public Task<List<ProcessItemLookupModel>> GetProcessesLookupAsync(int? groupId = null, int? catalogType = null) => _dataAccess.GetProcessesLookupAsync(groupId, catalogType);
         public Task<(int? GroupId, string? GroupName)> GetItemProcessFamilyAsync(string itemId) => _dataAccess.GetItemProcessFamilyAsync(itemId);
         public Task<List<ForeignCatalogLookupModel>> GetForeignCatalogsLookupAsync()  => _dataAccess.GetForeignCatalogsLookupAsync();
         public Task<List<MaterialLookupModel>> GetMaterialLookupsAsync()               => _dataAccess.GetMaterialLookupsAsync();

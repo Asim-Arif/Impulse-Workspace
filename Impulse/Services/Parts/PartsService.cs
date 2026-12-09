@@ -25,9 +25,11 @@ namespace Impulse.Services.Parts
             => _da.GetPartsOrderListAsync(custCode, statusFilter, fromDate, toDate);
         public Task<List<string>> GetCustomersLookupAsync() => _da.GetCustomersLookupAsync();
         public Task<List<string>> GetOrdersByCustomerAsync(string custCode) => _da.GetOrdersByCustomerAsync(custCode);
+        public Task<List<string>> GetAllOrdersLookupAsync() => _da.GetAllOrdersLookupAsync();
 
-        public Task<List<PartsWorkOrderListRow>> GetWorkOrdersAsync(string? custCode = null, string? orderNo = null, DateTime? fromDate = null, DateTime? toDate = null)
-            => _da.GetWorkOrdersAsync(custCode, orderNo, fromDate, toDate);
+        public Task<List<PartsWorkOrderListRow>> GetWorkOrdersAsync(string? custCode = null, string? orderNo = null, DateTime? fromDate = null, DateTime? toDate = null, string? statusFilter = null)
+            => _da.GetWorkOrdersAsync(custCode, orderNo, fromDate, toDate, statusFilter);
+        public Task<int> GetFirstWorkOrderItemIdAsync(int workOrderId) => _da.GetFirstWorkOrderItemIdAsync(workOrderId);
         public Task<PartsWorkOrderDto?> GetWorkOrderByIdAsync(int workOrderId) => _da.GetWorkOrderByIdAsync(workOrderId);
         public Task<List<PartsWorkOrderItemPartDto>> GetWorkOrderPartsStatusAsync(int workOrderId) => _da.GetWorkOrderPartsStatusAsync(workOrderId);
         public Task<List<PartsOrderItemForWoDto>> GetOrderItemsForWorkOrderAsync(string orderNo) => _da.GetOrderItemsForWorkOrderAsync(orderNo);
@@ -40,18 +42,26 @@ namespace Impulse.Services.Parts
             => _da.GetWorkOrderPartsReadyForProductionAsync(custCode, orderNo);
         public Task<(bool Success, string Message)> StartPartProductionBatchAsync(int pwoipRefId, int qty, DateTime prodDate, string userName, string machineName)
             => _da.StartPartProductionBatchAsync(pwoipRefId, qty, prodDate, userName, machineName);
-        public Task<List<PartsProcesswiseRow>> GetProcesswiseProductionAsync(string? custCode = null, string? orderNo = null, int? processId = null, bool onlyActive = true)
-            => _da.GetProcesswiseProductionAsync(custCode, orderNo, processId, onlyActive);
+        public Task<List<PartsProcesswiseRow>> GetProcesswiseProductionAsync(string? custCode = null, string? orderNo = null, int? processId = null, bool onlyActive = true, DateTime? fromDate = null, DateTime? toDate = null)
+            => _da.GetProcesswiseProductionAsync(custCode, orderNo, processId, onlyActive, fromDate, toDate);
         public Task<List<(int ProcessID, string ProcessName)>> GetPartsProcessesLookupAsync()
             => _da.GetPartsProcessesLookupAsync();
+        public Task<List<(int ProcessID, string ProcessName)>> GetPartSubsequentProcessesLookupAsync(string partId, int currentProcessId)
+            => _da.GetPartSubsequentProcessesLookupAsync(partId, currentProcessId);
         public Task<(bool Success, string Message)> AcceptProcesswiseRowAsync(int pppEntryId, string userName, string machineName)
             => _da.AcceptProcesswiseRowAsync(pppEntryId, userName, machineName);
+        public Task<(bool Success, string Message)> AcceptSelectedProcesswiseRowsAsync(List<int> entryIds, string userName, string machineName)
+            => _da.AcceptSelectedProcesswiseRowsAsync(entryIds, userName, machineName);
+        public Task<(bool Success, string Message)> RejectSelectedProcesswiseRowsAsync(List<int> entryIds)
+            => _da.RejectSelectedProcesswiseRowsAsync(entryIds);
         public Task<(bool Success, string Message)> UpdateProcesswiseProgressAsync(int pppEntryId, int qty, int rejection, int rework, DateTime prodDate, string userName, string machineName)
             => _da.UpdateProcesswiseProgressAsync(pppEntryId, qty, rejection, rework, prodDate, userName, machineName);
         public Task<(bool Success, string Message)> ForwardProcesswiseRowAsync(int pppEntryId, string userName, string machineName)
             => _da.ForwardProcesswiseRowAsync(pppEntryId, userName, machineName);
         public Task<(bool Success, string Message)> MoveProcesswiseToSemiFinishAsync(int pppEntryId, int qty, string? remarks, string userName, string machineName)
             => _da.MoveProcesswiseToSemiFinishAsync(pppEntryId, qty, remarks, userName, machineName);
+        public Task<(bool Success, string Message)> MoveMultipleProcesswiseToSemiFinishAsync(List<(int PppEntryId, int Qty)> items, string? remarks, string userName, string machineName)
+            => _da.MoveMultipleProcesswiseToSemiFinishAsync(items, remarks, userName, machineName);
 
         public Task<List<PartsProcesswiseRow>> GetPartsQcQueueAsync(string? custCode = null, string? orderNo = null, bool includeApproved = false)
             => _da.GetPartsQcQueueAsync(custCode, orderNo, includeApproved);
@@ -61,6 +71,10 @@ namespace Impulse.Services.Parts
         public Task<List<PartsLookupItem>> GetMainItemsCatalogLookupAsync() => _da.GetMainItemsCatalogLookupAsync();
         public Task<(bool Success, string Message)> AcceptPartsQcRowAsync(int pppEntryId, string userName, string machineName)
             => _da.AcceptPartsQcRowAsync(pppEntryId, userName, machineName);
+        public Task<(bool Success, string Message)> AcceptSelectedQcRowsAsync(List<int> entryIds, string userName, string machineName)
+            => _da.AcceptSelectedQcRowsAsync(entryIds, userName, machineName);
+        public Task<(bool Success, string Message)> RejectSelectedQcRowsAsync(List<int> entryIds)
+            => _da.RejectSelectedQcRowsAsync(entryIds);
         public Task<(bool Success, string Message)> ApprovePartsQcAsync(int pppEntryId, int rejectionQc, int reworkQc, DateTime qcDate, string userName, string machineName)
             => _da.ApprovePartsQcAsync(pppEntryId, rejectionQc, reworkQc, qcDate, userName, machineName);
         public Task<(bool Success, string Message)> ForwardSelectedQcRowsAsync(List<int> entryIds, string userName, string machineName)
@@ -90,6 +104,7 @@ namespace Impulse.Services.Parts
         public Task<List<PartsMachineLookup>> GetMachinesLookupAsync() => _da.GetMachinesLookupAsync();
         public Task<List<PartsEmployeeLookup>> GetEmployeesLookupAsync() => _da.GetEmployeesLookupAsync();
         public Task<List<PartsRmLookup>> GetPartsRmLookupAsync() => _da.GetPartsRmLookupAsync();
+        public Task<List<PartsRmLookup>> GetPartRmComponentsAsync(string partId) => _da.GetPartRmComponentsAsync(partId);
         public Task<(bool Success, string Message)> StartPartProductionBatchDetailedAsync(
             int pwoipRefId, int qty, DateTime prodDate, int? faRefId, string? empId, int? rmId, int qtyRm, string userName, string machineName)
             => _da.StartPartProductionBatchDetailedAsync(pwoipRefId, qty, prodDate, faRefId, empId, rmId, qtyRm, userName, machineName);
@@ -97,9 +112,15 @@ namespace Impulse.Services.Parts
             => _da.SkipProcesswiseStepAsync(pppEntryId, newProcessId, userName, machineName);
         public Task<List<PartsSfPlacementAvailableRow>> GetAvailableSfPlacementsForPartAsync(string? partId = null)
             => _da.GetAvailableSfPlacementsForPartAsync(partId);
+        public Task<List<(int ProcessID, string ProcessName)>> GetPartProcessesLookupAsync(string partId)
+            => _da.GetPartProcessesLookupAsync(partId);
+        public Task<List<PartsLookupItem>> GetMainItemsForPartLookupAsync(string partId)
+            => _da.GetMainItemsForPartLookupAsync(partId);
+        public Task<Dictionary<string, int>> GetMainItemPartBomRatiosAsync(string mainItemId)
+            => _da.GetMainItemPartBomRatiosAsync(mainItemId);
         public Task<(bool Success, string Message)> SaveSfToProductionAdjustmentAsync(
-            int pwoipRefId, List<(int MtsfpRefId, int Qty)> shelfAllocations, string userName, string machineName)
-            => _da.SaveSfToProductionAdjustmentAsync(pwoipRefId, shelfAllocations, userName, machineName);
+            int pwoipRefId, List<(int MtsfpRefId, int Qty)> shelfAllocations, string userName, string machineName, int targetProcessId = 0)
+            => _da.SaveSfToProductionAdjustmentAsync(pwoipRefId, shelfAllocations, userName, machineName, targetProcessId);
         public Task<List<PartsSfAdjustmentHistoryRow>> GetSfAdjustmentHistoryAsync()
             => _da.GetSfAdjustmentHistoryAsync();
         public Task<List<PartsMainItemForAdjustmentRow>> GetMainItemsForAdjustmentAsync(string? search = null)
@@ -110,10 +131,29 @@ namespace Impulse.Services.Parts
         public Task<List<PartsMainItemAdjustmentHistoryRow>> GetMainItemAdjustmentHistoryAsync()
             => _da.GetMainItemAdjustmentHistoryAsync();
         public Task<(bool Success, string Message)> SaveSemiFinishOpeningStockAsync(
-            string partId, int processId, int shelfRefId, int qty, DateTime openDate, string? remarks, string userName, string machineName)
-            => _da.SaveSemiFinishOpeningStockAsync(partId, processId, shelfRefId, qty, openDate, remarks, userName, machineName);
+            string partId, int processId, int shelfRefId, int qty, DateTime openDate, string? remarks, string userName, string machineName, string? mainItemId = null)
+            => _da.SaveSemiFinishOpeningStockAsync(partId, processId, shelfRefId, qty, openDate, remarks, userName, machineName, mainItemId);
+        public Task<List<PartsSfOpeningRow>> GetSemiFinishOpeningStockListAsync()
+            => _da.GetSemiFinishOpeningStockListAsync();
+        public Task<(bool Success, string Message)> UpdateSemiFinishOpeningStockQtyAsync(int placementId, int newQty)
+            => _da.UpdateSemiFinishOpeningStockQtyAsync(placementId, newQty);
+        public Task<(bool Success, string Message)> DeleteSemiFinishOpeningStockAsync(int placementId)
+            => _da.DeleteSemiFinishOpeningStockAsync(placementId);
         public Task<(bool Success, string Message)> SaveFinishOpeningStockAsync(
-            string mainItemId, int qty, DateTime openDate, string? remarks, string userName, string machineName)
-            => _da.SaveFinishOpeningStockAsync(mainItemId, qty, openDate, remarks, userName, machineName);
+            string mainItemId, int qty, DateTime openDate, string? remarks, string userName, string machineName, int shelfRefId = 0)
+            => _da.SaveFinishOpeningStockAsync(mainItemId, qty, openDate, remarks, userName, machineName, shelfRefId);
+        public Task<List<PartsFinishPendingPlacementRow>> GetPendingFinishPlacementsAsync()
+            => _da.GetPendingFinishPlacementsAsync();
+        public Task<(bool Success, string Message)> PlaceFinishStockOnShelfAsync(int pmiaRefId, int shelfRefId, int qty, DateTime placeDate, string userName, string machineName)
+            => _da.PlaceFinishStockOnShelfAsync(pmiaRefId, shelfRefId, qty, placeDate, userName, machineName);
+        public Task<List<PartsFinishShelfStockRow>> GetFinishStockShelfwiseAsync(string? mainItemId = null)
+            => _da.GetFinishStockShelfwiseAsync(mainItemId);
+        public Task<List<PartsWorkOrderItemForFinishAdjRow>> GetWorkOrderItemsForFinishAdjustmentAsync(string? search = null)
+            => _da.GetWorkOrderItemsForFinishAdjustmentAsync(search);
+        public Task<(bool Success, string Message)> SaveFinishToWorkOrderAdjustmentAsync(
+            int pwoiRefId, List<(int PmiaspRefId, int Qty)> shelfAllocations, string userName, string machineName)
+            => _da.SaveFinishToWorkOrderAdjustmentAsync(pwoiRefId, shelfAllocations, userName, machineName);
+        public Task<List<PartsWoFinishAdjHistoryRow>> GetWoFinishAdjustmentHistoryAsync()
+            => _da.GetWoFinishAdjustmentHistoryAsync();
     }
 }

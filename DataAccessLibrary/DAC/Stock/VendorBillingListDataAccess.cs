@@ -47,9 +47,12 @@ namespace DataAccessLibrary.DAC.Stock
                     parameters.Add("VendorId", vendorId);
                 }
 
-                if (catalogType == 1)
+                var hasCatalogCol = await db.ExecuteScalarAsync<int?>(
+                    "SELECT COL_LENGTH('dbo.VenderPostedBills', 'Item_Catalog_Type')");
+                if (hasCatalogCol.HasValue)
                 {
-                    sql += " AND EntryID IN (SELECT EntryID FROM dbo.VenderPostedBills WHERE ISNULL(Item_Catalog_Type, 0) = 1)";
+                    sql += " AND EntryID IN (SELECT EntryID FROM dbo.VenderPostedBills WHERE ISNULL(Item_Catalog_Type, 0) = @CatalogType)";
+                    parameters.Add("CatalogType", catalogType);
                 }
 
                 sql += " ORDER BY EntryID";

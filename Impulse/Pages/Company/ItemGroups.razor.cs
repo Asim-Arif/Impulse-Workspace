@@ -176,7 +176,7 @@ namespace Impulse.Pages.Company
 
         private void NavigateToDashboard()
         {
-            NavManager.NavigateTo("/company");
+            NavManager.NavigateTo(IsPartsMode ? "/parts" : "/company");
         }
 
         private Task<IEnumerable<PurchaserLookupModel>> SearchPurchasers(string searchText)

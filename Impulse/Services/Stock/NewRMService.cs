@@ -25,9 +25,9 @@ namespace Impulse.Services.Stock
             return await _newRMDataAccess.GetAvailableItemsAsync();
         }
 
-        public async Task<List<RawMaterialLookupModel>> GetAvailableRawMaterialsAsync()
+        public async Task<List<RawMaterialLookupModel>> GetAvailableRawMaterialsAsync(int? catalogType = null)
         {
-            return await _newRMDataAccess.GetAvailableRawMaterialsAsync();
+            return await _newRMDataAccess.GetAvailableRawMaterialsAsync(catalogType);
         }
 
         public Task<NewRMViewModel> GetRMAsync(int rmId)

@@ -51,5 +51,7 @@ namespace DataAccessLibrary.Models.ViewModels.Stock
         
         // Used In
         public List<ItemRMCompViewModel> UsedInItems { get; set; } = new();
+
+        public int Item_Catalog_Type { get; set; } = 0;
     }
 }

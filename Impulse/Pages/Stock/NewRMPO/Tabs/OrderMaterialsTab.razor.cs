@@ -200,12 +200,26 @@ namespace Impulse.Pages.Stock.NewRMPO.Tabs
             await InvokeAsync(StateHasChanged);
         }
 
+        private int _loadedCatalogType = -1;
+
+        protected override async Task OnParametersSetAsync()
+        {
+            int currentCat = Order?.ItemCatalogType ?? 0;
+            if (_loadedCatalogType != -1 && _loadedCatalogType != currentCat)
+            {
+                _loadedCatalogType = currentCat;
+                var materialsResult = await RMService.GetAvailableRawMaterialsAsync(currentCat);
+                AllMaterials = materialsResult != null ? materialsResult : new List<RawMaterialLookupModel>();
+            }
+        }
+
         protected override async Task OnInitializedAsync()
         {
             var vendorsResult = await VendorService.GetVendorsAsync();
             Vendors = vendorsResult != null ? vendorsResult : new List<NewVendorViewModel>();
             
-            var materialsResult = await RMService.GetAvailableRawMaterialsAsync();
+            _loadedCatalogType = Order?.ItemCatalogType ?? 0;
+            var materialsResult = await RMService.GetAvailableRawMaterialsAsync(_loadedCatalogType);
             AllMaterials = materialsResult != null ? materialsResult : new List<RawMaterialLookupModel>();
 
             try

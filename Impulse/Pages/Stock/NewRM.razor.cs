@@ -39,6 +39,12 @@ namespace Impulse.Pages.Stock
         [Parameter]
         public int CopyFromId { get; set; }
 
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
+        [SupplyParameterFromQuery(Name = "returnUrl")]
+        public string? ReturnUrl { get; set; }
+
         public NewRMViewModel Model { get; set; } = new();
 
         public List<RMGroupViewModel> Categories { get; set; } = new();
@@ -79,6 +85,7 @@ namespace Impulse.Pages.Stock
                     else
                     {
                         Model.RMID = 0;
+                        Model.Item_Catalog_Type = CatalogType;
                         Model.TechnicalDrawing = null; // legacy does not copy the technical drawing
                         foreach (var u in Model.UsedInItems)
                         {
@@ -89,7 +96,7 @@ namespace Impulse.Pages.Stock
                 }
                 else
                 {
-                    Model = new NewRMViewModel();
+                    Model = new NewRMViewModel { Item_Catalog_Type = CatalogType };
                 }
             }
             catch (Exception ex)
@@ -147,7 +154,7 @@ namespace Impulse.Pages.Stock
 
                 NotificationService.ShowSuccess("Saved", "Raw material saved successfully.");
 
-                NavigationManager.NavigateTo("/stock");
+                NavigateBack();
             }
             catch (Exception ex)
             {
@@ -161,7 +168,17 @@ namespace Impulse.Pages.Stock
 
         private void GoBack()
         {
-            NavigationManager.NavigateTo("/stock");
+            NavigateBack();
+        }
+
+        private void NavigateBack()
+        {
+            if (!string.IsNullOrWhiteSpace(ReturnUrl))
+            {
+                NavigationManager.NavigateTo(ReturnUrl);
+                return;
+            }
+            NavigationManager.NavigateTo(CatalogType == 1 ? "/rmlist?catalogType=1" : "/stock");
         }
     }
 }

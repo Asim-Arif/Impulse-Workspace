@@ -30,6 +30,8 @@ namespace Impulse.Pages.Parts
         protected List<PartsMachineLookup> MachinesLookup { get; set; } = new();
         protected List<PartsEmployeeLookup> EmployeesLookup { get; set; } = new();
         protected List<PartsRmLookup> RmLookup { get; set; } = new();
+        protected List<PartsRmLookup> PartRmLookup { get; set; } = new();
+        protected List<(int ProcessID, string ProcessName)> SkipProcessesLookup { get; set; } = new();
         protected List<PartsProcesswiseRow> ProcessRows { get; set; } = new();
         protected List<PartsProductionWorkOrderPartRow> ReadyWoParts { get; set; } = new();
 
@@ -40,11 +42,7 @@ namespace Impulse.Pages.Parts
         protected DateTime? FromDate { get; set; }
         protected DateTime? ToDate { get; set; }
 
-        protected List<PartsProcesswiseRow> FilteredProcessRows => ProcessRows
-            .Where(r =>
-                (!FromDate.HasValue || (r.DT.HasValue && r.DT.Value.Date >= FromDate.Value.Date)) &&
-                (!ToDate.HasValue || (r.DT.HasValue && r.DT.Value.Date <= ToDate.Value.Date)))
-            .ToList();
+        protected List<PartsProcesswiseRow> FilteredProcessRows => ProcessRows;
 
         // Start Batch Modal
         protected bool ShowStartModal { get; set; }
@@ -97,7 +95,7 @@ namespace Impulse.Pages.Parts
             try
             {
                 ProcessRows = await PartsService.GetProcesswiseProductionAsync(
-                    SelectedCustomer, OrderNoFilter, SelectedProcessId > 0 ? SelectedProcessId : null, OnlyActive);
+                    SelectedCustomer, OrderNoFilter, SelectedProcessId > 0 ? SelectedProcessId : null, OnlyActive, FromDate, ToDate);
                 ReadyWoParts = await PartsService.GetWorkOrderPartsReadyForProductionAsync(SelectedCustomer, OrderNoFilter);
             }
             catch (Exception ex)
@@ -139,12 +137,84 @@ namespace Impulse.Pages.Parts
                 r.IsSelected = check && !r.Forward;
         }
 
+        protected async Task AcceptSelectedProcessRowsAsync()
+        {
+            var ids = FilteredProcessRows.Where(x => x.IsSelected && !x.Accepted && !x.Forward).Select(x => x.EntryID).ToList();
+            if (ids.Count == 0)
+            {
+                NotificationService.ShowWarning("Select Rows", "Please check at least one pending batch to accept.");
+                return;
+            }
+            IsSaving = true;
+            try
+            {
+                var (ok, msg) = await PartsService.AcceptSelectedProcesswiseRowsAsync(ids, _currentUser, Environment.MachineName);
+                if (ok)
+                {
+                    NotificationService.ShowSuccess("Accepted", msg);
+                    await LoadBothTabsAsync();
+                }
+                else NotificationService.ShowWarning("Notice", msg);
+            }
+            catch (Exception ex)
+            {
+                NotificationService.ShowError("Error", "Bulk accept failed: " + ex.Message);
+            }
+            finally { IsSaving = false; }
+        }
+
+        protected async Task RejectSelectedProcessRowsAsync()
+        {
+            var ids = FilteredProcessRows.Where(x => x.IsSelected && !x.Accepted && !x.Forward).Select(x => x.EntryID).ToList();
+            if (ids.Count == 0)
+            {
+                NotificationService.ShowWarning("Select Rows", "Please check at least one unaccepted batch to reject.");
+                return;
+            }
+            IsSaving = true;
+            try
+            {
+                var (ok, msg) = await PartsService.RejectSelectedProcesswiseRowsAsync(ids);
+                if (ok)
+                {
+                    NotificationService.ShowSuccess("Rejected", msg);
+                    await LoadBothTabsAsync();
+                }
+                else NotificationService.ShowWarning("Notice", msg);
+            }
+            catch (Exception ex)
+            {
+                NotificationService.ShowError("Error", "Reject failed: " + ex.Message);
+            }
+            finally { IsSaving = false; }
+        }
+
+        protected async Task RejectRowAsync(PartsProcesswiseRow row)
+        {
+            IsSaving = true;
+            try
+            {
+                var (ok, msg) = await PartsService.RejectSelectedProcesswiseRowsAsync(new List<int> { row.EntryID });
+                if (ok)
+                {
+                    NotificationService.ShowSuccess("Rejected", msg);
+                    await LoadBothTabsAsync();
+                }
+                else NotificationService.ShowWarning("Notice", msg);
+            }
+            catch (Exception ex)
+            {
+                NotificationService.ShowError("Error", "Reject failed: " + ex.Message);
+            }
+            finally { IsSaving = false; }
+        }
+
         protected async Task ForwardSelectedProcessRowsAsync()
         {
-            var selected = FilteredProcessRows.Where(x => x.IsSelected && !x.Forward).ToList();
+            var selected = FilteredProcessRows.Where(x => x.IsSelected && x.Accepted && !x.Forward && !x.DTEntry.HasValue).ToList();
             if (selected.Count == 0)
             {
-                NotificationService.ShowWarning("Select Rows", "Please check at least one active batch to forward.");
+                NotificationService.ShowWarning("Select Rows", "Please check at least one accepted in-progress batch to submit to QC.");
                 return;
             }
             IsSaving = true;
@@ -156,20 +226,20 @@ namespace Impulse.Pages.Parts
                     var (ok, msg) = await PartsService.ForwardProcesswiseRowAsync(r.EntryID, _currentUser, Environment.MachineName);
                     if (!ok)
                     {
-                        NotificationService.ShowWarning("Forward Stopped", $"Batch #{r.EntryID}: {msg}");
+                        NotificationService.ShowWarning("Submit Stopped", $"Batch #{r.EntryID}: {msg}");
                         break;
                     }
                     okCount++;
                 }
                 if (okCount > 0)
                 {
-                    NotificationService.ShowSuccess("Forwarded", $"Forwarded {okCount} batch(es).");
+                    NotificationService.ShowSuccess("Submitted to QC", $"Submitted {okCount} batch(es) to Parts QC.");
                     await LoadBothTabsAsync();
                 }
             }
             catch (Exception ex)
             {
-                NotificationService.ShowError("Error", "Bulk forward failed: " + ex.Message);
+                NotificationService.ShowError("Error", "Bulk submit to QC failed: " + ex.Message);
             }
             finally
             {
@@ -201,19 +271,40 @@ namespace Impulse.Pages.Parts
 
         protected Task<IEnumerable<PartsRmLookup>> SearchRmAsync(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return Task.FromResult<IEnumerable<PartsRmLookup>>(RmLookup);
-            return Task.FromResult(RmLookup.Where(r => r.DisplayText.Contains(text, StringComparison.OrdinalIgnoreCase)));
+            var source = PartRmLookup.Count > 0 ? PartRmLookup : RmLookup;
+            if (string.IsNullOrWhiteSpace(text)) return Task.FromResult<IEnumerable<PartsRmLookup>>(source);
+            return Task.FromResult(source.Where(r => r.DisplayText.Contains(text, StringComparison.OrdinalIgnoreCase)));
         }
 
-        protected void OpenStartBatchModal(PartsProductionWorkOrderPartRow row)
+        protected void OnStartBatchQtyChanged(ChangeEventArgs e)
+        {
+            if (int.TryParse(e.Value?.ToString(), out int q) && q > 0)
+            {
+                StartBatchQty = q;
+                if (SelectedRm != null && SelectedRm.CompQty > 0)
+                    StartRmQty = (int)Math.Ceiling(SelectedRm.CompQty * StartBatchQty);
+            }
+        }
+
+        protected void OnSelectedRmChanged(PartsRmLookup? rm)
+        {
+            SelectedRm = rm;
+            if (rm != null && rm.CompQty > 0 && StartBatchQty > 0)
+                StartRmQty = (int)Math.Ceiling(rm.CompQty * StartBatchQty);
+        }
+
+        protected async Task OpenStartBatchModalAsync(PartsProductionWorkOrderPartRow row)
         {
             StartTargetRow = row;
             StartBatchQty = row.RemainingToStart > 0 ? row.RemainingToStart : Math.Max(1, row.Production_Qty - row.TotalDone);
             StartBatchDate = DateTime.Today;
             SelectedMachine = null;
             SelectedEmployee = null;
-            SelectedRm = null;
-            StartRmQty = 0;
+            PartRmLookup = await PartsService.GetPartRmComponentsAsync(row.ItemID_Part);
+            SelectedRm = PartRmLookup.FirstOrDefault();
+            StartRmQty = SelectedRm != null && SelectedRm.CompQty > 0
+                ? (int)Math.Ceiling(SelectedRm.CompQty * StartBatchQty)
+                : 0;
             ShowStartModal = true;
         }
 
@@ -356,39 +447,64 @@ namespace Impulse.Pages.Parts
         // Context Menu Handlers
         protected async Task OnContextAcceptAsync(ItemClickEventArgs e)
         {
-            if (e.Data is PartsProcesswiseRow row && !row.Forward && !row.Accepted)
+            var checkedIds = FilteredProcessRows.Where(x => x.IsSelected && !x.Accepted && !x.Forward).Select(x => x.EntryID).ToList();
+            if (checkedIds.Count > 0)
+            {
+                await AcceptSelectedProcessRowsAsync();
+            }
+            else if (e.Data is PartsProcesswiseRow row && !row.Forward && !row.Accepted)
+            {
                 await AcceptRowAsync(row);
+            }
+        }
+
+        protected async Task OnContextRejectAsync(ItemClickEventArgs e)
+        {
+            var checkedIds = FilteredProcessRows.Where(x => x.IsSelected && !x.Accepted && !x.Forward).Select(x => x.EntryID).ToList();
+            if (checkedIds.Count > 0)
+            {
+                await RejectSelectedProcessRowsAsync();
+            }
+            else if (e.Data is PartsProcesswiseRow row && !row.Forward && !row.Accepted)
+            {
+                await RejectRowAsync(row);
+            }
         }
 
         protected void OnContextEditProgress(ItemClickEventArgs e)
         {
-            if (e.Data is PartsProcesswiseRow row && !row.Forward)
+            if (e.Data is PartsProcesswiseRow row && !row.Forward && row.Accepted && !row.DTEntry.HasValue)
                 OpenProgressModal(row);
         }
 
         protected async Task OnContextForwardAsync(ItemClickEventArgs e)
         {
-            if (e.Data is PartsProcesswiseRow row && !row.Forward)
+            if (e.Data is PartsProcesswiseRow row && !row.Forward && row.Accepted && !row.DTEntry.HasValue)
                 await ForwardRowAsync(row);
         }
 
         protected void OnContextMoveToSf(ItemClickEventArgs e)
         {
-            if (e.Data is PartsProcesswiseRow row && !row.Forward)
+            if (e.Data is PartsProcesswiseRow row && !row.Forward && row.Accepted && !row.DTEntry.HasValue)
                 OpenMoveToSfModal(row);
         }
 
-        protected void OpenSkipProcessModal(PartsProcesswiseRow row)
+        protected async Task OpenSkipProcessModalAsync(PartsProcesswiseRow row)
         {
             SkipTargetRow = row;
+            SkipProcessesLookup = await PartsService.GetPartSubsequentProcessesLookupAsync(row.ItemID_Part, row.ProcessID);
+            if (SkipProcessesLookup.Count == 0)
+            {
+                SkipProcessesLookup = ProcessesLookup.Where(x => x.ProcessID != row.ProcessID).ToList();
+            }
             SkipNewProcessId = row.NextProcessID ?? 0;
             ShowSkipModal = true;
         }
 
-        protected void OnContextSkipProcess(ItemClickEventArgs e)
+        protected async Task OnContextSkipProcessAsync(ItemClickEventArgs e)
         {
-            if (e.Data is PartsProcesswiseRow row && !row.Forward)
-                OpenSkipProcessModal(row);
+            if (e.Data is PartsProcesswiseRow row && !row.Forward && row.Accepted && !row.DTEntry.HasValue)
+                await OpenSkipProcessModalAsync(row);
         }
 
         protected async Task ConfirmSkipProcessAsync()

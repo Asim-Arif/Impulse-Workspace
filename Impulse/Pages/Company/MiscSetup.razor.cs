@@ -1,7 +1,9 @@
 using BlazorContextMenu;
 using DataAccessLibrary.Models.Company;
 using DataAccessLibrary.Models.ViewModels.Company;
+using Impulse.Models.License;
 using Impulse.Services.Company;
+using Impulse.Services.Licensing;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Radzen;
@@ -17,10 +19,14 @@ namespace Impulse.Pages.Company
         [Parameter]
         public string ConfigKey { get; set; } = string.Empty;
 
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
         [Inject] private IMiscSetupService MiscService { get; set; } = default!;
         [Inject] private IBlazorContextMenuService ContextMenuService { get; set; } = default!;
         [Inject] private NotificationService NotificationService { get; set; } = default!;
         [Inject] private NavigationManager NavManager { get; set; } = default!;
+        [Inject] private ILicenseService LicenseService { get; set; } = default!;
 
         private MiscSetupConfig? currentConfig;
         private List<GenericLookupModel> allData = new();
@@ -32,7 +38,13 @@ namespace Impulse.Pages.Company
         private GenericLookupModel editingModel = new();
 
         private bool IsValidConfig => currentConfig != null;
-        private string PageTitle => currentConfig?.PageTitle ?? "Invalid Setup";
+        private int? EffectiveCatalogType =>
+            string.Equals(ConfigKey, "AdditionalGroups", StringComparison.OrdinalIgnoreCase)
+                ? (CatalogType == 1 && LicenseService.IsModuleAllowed(AppModule.Parts) ? 1 : 0)
+                : null;
+        private string PageTitle => EffectiveCatalogType == 1
+            ? "Parts Additional Groups"
+            : (currentConfig?.PageTitle ?? "Invalid Setup");
 
         private IEnumerable<GenericLookupModel> FilteredData => 
             string.IsNullOrWhiteSpace(searchText) 
@@ -60,7 +72,7 @@ namespace Impulse.Pages.Company
             isLoading = true;
             try
             {
-                allData = await MiscService.GetLookupDataAsync(currentConfig!);
+                allData = await MiscService.GetLookupDataAsync(currentConfig!, EffectiveCatalogType);
             }
             catch (Exception ex)
             {
@@ -109,7 +121,7 @@ namespace Impulse.Pages.Company
                 bool success;
                 if (editingModel.Id == 0)
                 {
-                    success = await MiscService.InsertLookupDataAsync(currentConfig!, editingModel);
+                    success = await MiscService.InsertLookupDataAsync(currentConfig!, editingModel, EffectiveCatalogType);
                     if (success) NotificationService.Notify(NotificationSeverity.Success, "Saved", "Record added successfully.");
                 }
                 else
@@ -161,7 +173,7 @@ namespace Impulse.Pages.Company
 
         private void NavigateToDashboard()
         {
-            NavManager.NavigateTo("/company");
+            NavManager.NavigateTo(EffectiveCatalogType == 1 ? "/parts" : "/company");
         }
     }
 }

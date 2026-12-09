@@ -16,5 +16,6 @@ namespace DataAccessLibrary.Interface.Setup
         Task<bool> SaveAllUserMenuOptionsAsync(int userId, IEnumerable<string> allOptionIds);
         Task<bool> CopyUserMenuOptionsAsync(int fromUserId, int toUserId);
         Task<bool> SyncMenuOptionsAsync(IEnumerable<MenuOptionModel> options);
+        Task<bool> GetHideUnauthorizedMenuLinksAsync();
     }
 }

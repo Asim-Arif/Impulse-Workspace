@@ -76,9 +76,11 @@ namespace DataAccessLibrary.DAC.Stock
                 sql += " AND l.deptid = @DeptId";
             }
 
-            if (catalogType == 1)
+            var hasCatalogCol = await db.ExecuteScalarAsync<int?>(
+                "SELECT COL_LENGTH('dbo.RawMaterialIssuance', 'Item_Catalog_Type')");
+            if (hasCatalogCol.HasValue)
             {
-                sql += " AND ISNULL(rmi.Item_Catalog_Type, 0) = 1";
+                sql += " AND ISNULL(rmi.Item_Catalog_Type, 0) = @CatalogType";
             }
 
             sql += " ORDER BY l.DT, l.IssNo";
@@ -91,7 +93,8 @@ namespace DataAccessLibrary.DAC.Stock
                 GroupId = groupId, 
                 EmployeeId = employeeId, 
                 VendorId = vendorId, 
-                DeptId = deptId 
+                DeptId = deptId,
+                CatalogType = catalogType
             });
         }
 

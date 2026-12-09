@@ -11,6 +11,6 @@ namespace Impulse.Services.Stock
         Task<int> SaveRMAsync(NewRMViewModel model);
         Task<bool> UpdateRMAsync(NewRMViewModel model);
         Task<List<ItemLookupModel>> GetAvailableItemsAsync();
-        Task<List<RawMaterialLookupModel>> GetAvailableRawMaterialsAsync();
+        Task<List<RawMaterialLookupModel>> GetAvailableRawMaterialsAsync(int? catalogType = null);
     }
 }

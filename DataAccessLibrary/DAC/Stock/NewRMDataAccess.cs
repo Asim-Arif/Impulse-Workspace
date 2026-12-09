@@ -84,22 +84,42 @@ namespace DataAccessLibrary.DAC.Stock
             try
             {
                 // RMID is an IDENTITY column — let SQL Server generate it, retrieve via SCOPE_IDENTITY()
-                string sqlRM = @"
-                    INSERT INTO RM (
-                        GroupID, RMID1, RMName, Unit, RMSize, SizeUnit, Rate, RMUsage, 
-                        AssetAccNo, SaleAccNo, SRTAccNo, InActive, ReorderPoint, 
-                        MinLevel, MaxLevel, OpeningStock, Description, TechnicalDrawing, Pic, 
-                        MakerRate, UrduName, RequiresMaleGrinding, 
-                        Returnable, Weight_Length, RM_Maker_Description
-                    ) VALUES (
-                        @GroupID, @RMID1, @RMName, @Unit, @RMSize, @SizeUnit, @Rate, @RMUsage, 
-                        @AssetAccNo, @SaleAccNo, @SRTAccNo, @InActive, @ReorderPoint, 
-                        @MinLevel, @MaxLevel, @OpeningStock, @Description, @TechnicalDrawing, @Pic, 
-                        @MakerRate, @UrduName, @RequiresMaleGrinding, 
-                        @Returnable, @Weight_Length, @RM_Maker_Description
-                    );
-                    SELECT CAST(SCOPE_IDENTITY() AS INT);
-                ";
+                var hasCatalogCol = await connection.ExecuteScalarAsync<int?>(
+                    "SELECT COL_LENGTH('dbo.RM', 'Item_Catalog_Type')", transaction: transaction);
+
+                string sqlRM = hasCatalogCol.HasValue
+                    ? @"
+                        INSERT INTO RM (
+                            GroupID, RMID1, RMName, Unit, RMSize, SizeUnit, Rate, RMUsage, 
+                            AssetAccNo, SaleAccNo, SRTAccNo, InActive, ReorderPoint, 
+                            MinLevel, MaxLevel, OpeningStock, Description, TechnicalDrawing, Pic, 
+                            MakerRate, UrduName, RequiresMaleGrinding, 
+                            Returnable, Weight_Length, RM_Maker_Description, Item_Catalog_Type
+                        ) VALUES (
+                            @GroupID, @RMID1, @RMName, @Unit, @RMSize, @SizeUnit, @Rate, @RMUsage, 
+                            @AssetAccNo, @SaleAccNo, @SRTAccNo, @InActive, @ReorderPoint, 
+                            @MinLevel, @MaxLevel, @OpeningStock, @Description, @TechnicalDrawing, @Pic, 
+                            @MakerRate, @UrduName, @RequiresMaleGrinding, 
+                            @Returnable, @Weight_Length, @RM_Maker_Description, @Item_Catalog_Type
+                        );
+                        SELECT CAST(SCOPE_IDENTITY() AS INT);
+                    "
+                    : @"
+                        INSERT INTO RM (
+                            GroupID, RMID1, RMName, Unit, RMSize, SizeUnit, Rate, RMUsage, 
+                            AssetAccNo, SaleAccNo, SRTAccNo, InActive, ReorderPoint, 
+                            MinLevel, MaxLevel, OpeningStock, Description, TechnicalDrawing, Pic, 
+                            MakerRate, UrduName, RequiresMaleGrinding, 
+                            Returnable, Weight_Length, RM_Maker_Description
+                        ) VALUES (
+                            @GroupID, @RMID1, @RMName, @Unit, @RMSize, @SizeUnit, @Rate, @RMUsage, 
+                            @AssetAccNo, @SaleAccNo, @SRTAccNo, @InActive, @ReorderPoint, 
+                            @MinLevel, @MaxLevel, @OpeningStock, @Description, @TechnicalDrawing, @Pic, 
+                            @MakerRate, @UrduName, @RequiresMaleGrinding, 
+                            @Returnable, @Weight_Length, @RM_Maker_Description
+                        );
+                        SELECT CAST(SCOPE_IDENTITY() AS INT);
+                    ";
 
                 int newId = await connection.ExecuteScalarAsync<int>(sqlRM, model, transaction);
                 model.RMID = newId;
@@ -217,9 +237,20 @@ namespace DataAccessLibrary.DAC.Stock
             return result.ToList();
         }
 
-        public async Task<List<RawMaterialLookupModel>> GetAvailableRawMaterialsAsync()
+        public async Task<List<RawMaterialLookupModel>> GetAvailableRawMaterialsAsync(int? catalogType = null)
         {
             using IDbConnection connection = new SqlConnection(_connectionString);
+            if (catalogType.HasValue)
+            {
+                var hasCol = await connection.ExecuteScalarAsync<int?>(
+                    "SELECT COL_LENGTH('dbo.RM', 'Item_Catalog_Type')");
+                if (hasCol.HasValue)
+                {
+                    string filteredSql = "SELECT RMID1, RMName, Unit FROM RM WHERE ISNULL(Item_Catalog_Type, 0) = @CatalogType ORDER BY RMName";
+                    var filtered = await connection.QueryAsync<RawMaterialLookupModel>(filteredSql, new { CatalogType = catalogType.Value });
+                    return filtered.ToList();
+                }
+            }
             string sql = "SELECT RMID1, RMName, Unit FROM RM ORDER BY RMName";
             var result = await connection.QueryAsync<RawMaterialLookupModel>(sql);
             return result.ToList();

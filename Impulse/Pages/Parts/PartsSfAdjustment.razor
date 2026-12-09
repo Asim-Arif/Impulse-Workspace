@@ -24,6 +24,9 @@
                         <small class="text-muted">Pull available semi-finished parts from store shelves to fulfill open Parts Work Order lines</small>
                     </div>
                     <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-info btn-sm" @onclick="PrintSemiFinishStockAsync">
+                            <i class="fas fa-print me-1"></i>Print SF Stock
+                        </button>
                         <a href="/parts/sf-stock" class="btn btn-outline-warning btn-sm">
                             <i class="fas fa-warehouse me-1"></i>SF Stock
                         </a>
@@ -98,6 +101,7 @@
                                     <th>Part</th>
                                     <th class="text-end">WO Qty</th>
                                     <th class="text-end">Done</th>
+                                    <th class="text-end">SF In Hand</th>
                                     <th class="text-end">Remaining</th>
                                     <th class="text-end">Action</th>
                                 </tr>
@@ -106,7 +110,7 @@
                                 @if (WoParts.Count == 0)
                                 {
                                     <tr>
-                                        <td colspan="8" class="text-center text-muted py-4">No open Work Order part lines found.</td>
+                                        <td colspan="9" class="text-center text-muted py-4">No open Work Order part lines found.</td>
                                     </tr>
                                 }
                                 else
@@ -129,6 +133,7 @@
                                             </td>
                                             <td class="text-end">@w.Production_Qty</td>
                                             <td class="text-end text-success">@w.TotalDone</td>
+                                            <td class="text-end fw-semibold @(w.InHand > 0 ? "text-info" : "text-muted")">@((int)w.InHand)</td>
                                             <td class="text-end fw-bold text-primary">@w.RemainingToStart</td>
                                             <td class="text-end">
                                                 <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenAdjustModalAsync(w)">
@@ -209,6 +214,17 @@
                         <div><strong>Part:</strong> [@TargetWoPart.ItemID_Part] @TargetWoPart.ItemName_Part &bull; <strong>Remaining Needed:</strong> @TargetWoPart.RemainingToStart pcs</div>
                     </div>
 
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold mb-1">Issue Pulled Parts To Process <span class="text-danger">*</span></label>
+                        <select class="form-select form-select-sm" @bind="TargetProcessId">
+                            <option value="0">-- Select Target Process --</option>
+                            @foreach (var pr in TargetPartProcesses)
+                            {
+                                <option value="@pr.ProcessID">@pr.ProcessName</option>
+                            }
+                        </select>
+                    </div>
+
                     @if (IsLoadingLots)
                     {
                         <div class="text-center py-4">
@@ -275,8 +291,4 @@
 <style>
     .parts-filter-row { position: relative !important; z-index: 9999 !important; }
     .parts-table-container { position: relative !important; z-index: 1 !important; }
-    .blazored-typeahead { border: 1px solid #d1d5db !important; border-radius: 10px !important; background: #fff; min-height: 38px !important; height: auto !important; padding: 0 !important; box-sizing: border-box !important; }
-    .blazored-typeahead__controls { min-height: 36px !important; align-items: center !important; border: none !important; }
-    .blazored-typeahead__input, .blazored-typeahead__input-mask { padding: 0.35rem 0.65rem !important; font-size: 0.875rem !important; line-height: 1.4 !important; }
-    .blazored-typeahead__down-arrow { padding: 0 0.6rem !important; height: 100%; display: flex; align-items: center; }
 </style>

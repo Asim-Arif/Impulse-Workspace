@@ -56,10 +56,24 @@
                         </button>
                     </li>
                     <li class="nav-item">
+                        <button type="button" class="nav-link @(ActiveTab == "placement" ? "active fw-semibold" : "")"
+                                @onclick='() => ActiveTab = "placement"'>
+                            <i class="fas fa-dolly me-1"></i>Finish Shelf Placement
+                            <span class="badge bg-warning text-dark ms-1">@PendingFinishPlacements.Count</span>
+                        </button>
+                    </li>
+                    <li class="nav-item">
                         <button type="button" class="nav-link @(ActiveTab == "finish" ? "active fw-semibold" : "")"
                                 @onclick='() => ActiveTab = "finish"'>
                             <i class="fas fa-box-open me-1"></i>Finish Stock Balance
                             <span class="badge bg-secondary ms-1">@FinishStock.Count</span>
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button type="button" class="nav-link @(ActiveTab == "shelfwise" ? "active fw-semibold" : "")"
+                                @onclick='() => ActiveTab = "shelfwise"'>
+                            <i class="fas fa-th-large me-1"></i>Shelf-wise Finish Stock
+                            <span class="badge bg-info text-dark ms-1">@FinishShelfwiseStock.Count</span>
                         </button>
                     </li>
                 </ul>
@@ -146,7 +160,7 @@
                                                     <i class="fas fa-user me-1"></i>@grp.CustCode &bull; Order <strong>@grp.OrderNo</strong>
                                                 </span>
                                             </div>
-                                            <button type="button" class="btn btn-success btn-sm" @onclick="() => OpenAssembleModal(grp)">
+                                            <button type="button" class="btn btn-success btn-sm" @onclick="() => OpenAssembleModalAsync(grp)">
                                                 <i class="fas fa-tools me-1"></i>Assemble Main Item
                                             </button>
                                         </div>
@@ -233,7 +247,60 @@
                         </table>
                     </div>
                 }
-                else
+                else if (ActiveTab == "placement")
+                {
+                    <div class="table-responsive parts-table-container" style="max-height: 62vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th>Adj #</th>
+                                    <th>Date</th>
+                                    <th>Customer / Order</th>
+                                    <th>Main Item</th>
+                                    <th class="text-end">Qty Stock</th>
+                                    <th class="text-end">Placed</th>
+                                    <th class="text-end">Pending</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!FilteredPendingFinishPlacements.Any())
+                                {
+                                    <tr>
+                                        <td colspan="8" class="text-center text-muted py-4">All finished main items have been placed on shelves.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var pl in FilteredPendingFinishPlacements)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">#@pl.EntryID</td>
+                                            <td>@(pl.DT?.ToString("dd-MMM-yy") ?? "-")</td>
+                                            <td>
+                                                <div class="fw-semibold">@(string.IsNullOrEmpty(pl.CustCode) ? "-" : pl.CustCode)</div>
+                                                <small class="text-muted">@pl.OrderNo</small>
+                                            </td>
+                                            <td>
+                                                <div class="fw-semibold text-primary">@pl.ItemID</div>
+                                                <small class="text-muted">@pl.ItemName</small>
+                                            </td>
+                                            <td class="text-end">@pl.Qty_Stock</td>
+                                            <td class="text-end text-success">@pl.Qty_Placed</td>
+                                            <td class="text-end fw-bold text-warning">@pl.PendingQty</td>
+                                            <td class="text-end">
+                                                <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenPlaceFinishModal(pl)">
+                                                    <i class="fas fa-dolly me-1"></i>Place on Shelf
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else if (ActiveTab == "finish")
                 {
                     <div class="table-responsive parts-table-container" style="max-height: 62vh; overflow-y: auto;">
                         <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
@@ -266,6 +333,50 @@
                         </table>
                     </div>
                 }
+                else
+                {
+                    <div class="table-responsive parts-table-container" style="max-height: 62vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th>Store</th>
+                                    <th>Rack</th>
+                                    <th>Shelf</th>
+                                    <th>Main Item</th>
+                                    <th class="text-end">Placed Qty</th>
+                                    <th class="text-end">Adjusted</th>
+                                    <th class="text-end">Net Qty</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!FilteredFinishShelfwise.Any())
+                                {
+                                    <tr>
+                                        <td colspan="7" class="text-center text-muted py-4">No shelf-wise finished stock found.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var s in FilteredFinishShelfwise)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">@s.StoreName</td>
+                                            <td>@s.RackNo</td>
+                                            <td><span class="badge bg-light text-dark border">@s.ShelfNo</span></td>
+                                            <td>
+                                                <div class="fw-semibold text-primary">@s.ItemID</div>
+                                                <small class="text-muted">@s.ItemName</small>
+                                            </td>
+                                            <td class="text-end">@s.Qty</td>
+                                            <td class="text-end text-muted">@s.Qty_Adjusted</td>
+                                            <td class="text-end fw-bold text-success">@s.NetQty</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
             </div>
         </div>
     }
@@ -289,8 +400,8 @@
                     </div>
                     <div class="row g-2 mb-3">
                         <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Assembled Main Qty</label>
-                            <input type="number" class="form-control form-control-sm" min="1" @bind="AssembleMainQty" />
+                            <label class="form-label small fw-semibold">Assembled Main Qty <span class="text-muted">(Max: @MaxAssemblableQty)</span></label>
+                            <input type="number" class="form-control form-control-sm" min="1" value="@AssembleMainQty" @onchange="OnAssembleMainQtyChanged" />
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold">Assembly Date</label>
@@ -308,6 +419,7 @@
                                 <tr>
                                     <th>Batch #</th>
                                     <th>Part</th>
+                                    <th class="text-end">BOM / Pc</th>
                                     <th class="text-end">Available</th>
                                     <th class="text-end" style="width: 130px;">Consume Qty</th>
                                 </tr>
@@ -321,6 +433,7 @@
                                             <strong>@line.ItemID_Part</strong>
                                             <small class="text-muted ms-1">@line.ItemName_Part</small>
                                         </td>
+                                        <td class="text-end text-muted">@line.BomQtyPerMain</td>
                                         <td class="text-end fw-semibold text-success">@line.AvailableQty</td>
                                         <td>
                                             <input type="number" class="form-control form-control-sm text-end"
@@ -368,6 +481,17 @@
                             <ResultTemplate Context="mi">@mi.DisplayText</ResultTemplate>
                         </BlazoredTypeahead>
                     </div>
+                    <div class="mb-2 parts-filter-row">
+                        <label class="form-label small fw-semibold mb-1">Store / Rack / Shelf <span class="text-danger">*</span></label>
+                        <BlazoredTypeahead SearchMethod="SearchShelfsAsync"
+                                           @bind-Value="OpeningShelf"
+                                           Placeholder="Select shelf..."
+                                           MaximumSuggestions="1000"
+                                           EnableDropDown="true">
+                            <SelectedTemplate Context="sh">@sh.DisplayText</SelectedTemplate>
+                            <ResultTemplate Context="sh">@sh.DisplayText</ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
                     <div class="row g-2 mb-2">
                         <div class="col-6">
                             <label class="form-label small fw-semibold mb-1">Opening Qty</label>
@@ -396,11 +520,58 @@
     </div>
 }
 
+@if (ShowPlaceFinishModal && PlaceFinishTarget != null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+                <div class="modal-header border-bottom">
+                    <h6 class="modal-title fw-bold">
+                        <i class="fas fa-dolly text-primary me-2"></i>Place Finished Main Item on Shelf
+                    </h6>
+                    <button type="button" class="btn-close" @onclick="() => ShowPlaceFinishModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3 p-2 bg-light rounded small">
+                        <div><strong>Main Item:</strong> [@PlaceFinishTarget.ItemID] @PlaceFinishTarget.ItemName</div>
+                        <div><strong>Pending Unplaced Qty:</strong> @PlaceFinishTarget.PendingQty pcs</div>
+                    </div>
+                    <div class="mb-3 parts-filter-row">
+                        <label class="form-label small fw-semibold">Store / Rack / Shelf</label>
+                        <BlazoredTypeahead SearchMethod="SearchShelfsAsync"
+                                           @bind-Value="PlaceFinishShelf"
+                                           Placeholder="Select shelf..."
+                                           MaximumSuggestions="1000"
+                                           EnableDropDown="true">
+                            <SelectedTemplate Context="sh">@sh.DisplayText</SelectedTemplate>
+                            <ResultTemplate Context="sh">@sh.DisplayText</ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Qty to Place</label>
+                            <input type="number" class="form-control form-control-sm" min="1" max="@PlaceFinishTarget.PendingQty" @bind="PlaceFinishQty" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Placement Date</label>
+                            <input type="date" class="form-control form-control-sm" @bind="PlaceFinishDate" />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => ShowPlaceFinishModal = false">
+                        <i class="fas fa-times me-1"></i>Cancel
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" @onclick="ConfirmPlaceFinishAsync" disabled="@IsSaving">
+                        <i class="fas fa-check me-1"></i>Save Placement
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 <style>
     .parts-filter-row { position: relative !important; z-index: 9999 !important; }
     .parts-table-container { position: relative !important; z-index: 1 !important; }
-    .blazored-typeahead { border: 1px solid #d1d5db !important; border-radius: 10px !important; background: #fff; min-height: 38px !important; height: auto !important; padding: 0 !important; box-sizing: border-box !important; }
-    .blazored-typeahead__controls { min-height: 36px !important; align-items: center !important; border: none !important; }
-    .blazored-typeahead__input, .blazored-typeahead__input-mask { padding: 0.35rem 0.65rem !important; font-size: 0.875rem !important; line-height: 1.4 !important; }
-    .blazored-typeahead__down-arrow { padding: 0 0.6rem !important; height: 100%; display: flex; align-items: center; }
 </style>

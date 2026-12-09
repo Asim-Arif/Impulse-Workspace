@@ -12,6 +12,6 @@ namespace DataAccessLibrary.Interface.Stock
         Task<bool> UpdateRMAsync(NewRMViewModel model);
         Task<bool> DeleteRMAsync(int id);
         Task<List<ItemLookupModel>> GetAvailableItemsAsync();
-        Task<List<RawMaterialLookupModel>> GetAvailableRawMaterialsAsync();
+        Task<List<RawMaterialLookupModel>> GetAvailableRawMaterialsAsync(int? catalogType = null);
     }
 }

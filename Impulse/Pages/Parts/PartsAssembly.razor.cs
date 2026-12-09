@@ -28,11 +28,13 @@ namespace Impulse.Pages.Parts
 
         protected List<string> Customers { get; set; } = new();
         protected List<PartsLookupItem> MainItemsLookup { get; set; } = new();
+        protected List<PartsShelfLookup> ShelfsLookup { get; set; } = new();
         protected string? SelectedCustomer { get; set; }
 
         // Opening Stock Modal
         protected bool ShowOpeningModal { get; set; }
         protected PartsLookupItem? OpeningMainItem { get; set; }
+        protected PartsShelfLookup? OpeningShelf { get; set; }
         protected int OpeningQty { get; set; } = 1;
         protected DateTime OpeningDate { get; set; } = DateTime.Today;
         protected string? OpeningRemarks { get; set; }
@@ -43,14 +45,24 @@ namespace Impulse.Pages.Parts
 
         protected List<AssemblyMainItemGroup> ReadyGroups { get; set; } = new();
         protected List<PartsMainItemLedgerRow> AssembledLedger { get; set; } = new();
+        protected List<PartsFinishPendingPlacementRow> PendingFinishPlacements { get; set; } = new();
         protected List<PartsFinishStockRow> FinishStock { get; set; } = new();
+        protected List<PartsFinishShelfStockRow> FinishShelfwiseStock { get; set; } = new();
 
         protected bool ShowAssembleModal { get; set; }
         protected AssemblyMainItemGroup? AssembleTarget { get; set; }
         protected int AssembleMainQty { get; set; } = 1;
+        protected int MaxAssemblableQty { get; set; } = 1;
         protected DateTime AssembleDate { get; set; } = DateTime.Today;
         protected string? AssembleRemarks { get; set; }
         protected List<AssemblyConsumeLine> ConsumeLines { get; set; } = new();
+
+        // Finish Shelf Placement Modal
+        protected bool ShowPlaceFinishModal { get; set; }
+        protected PartsFinishPendingPlacementRow? PlaceFinishTarget { get; set; }
+        protected PartsShelfLookup? PlaceFinishShelf { get; set; }
+        protected int PlaceFinishQty { get; set; } = 1;
+        protected DateTime PlaceFinishDate { get; set; } = DateTime.Today;
 
         private string _currentUser = "System";
 
@@ -60,6 +72,21 @@ namespace Impulse.Pages.Parts
                 f.ItemID.Contains(FinishSearch, StringComparison.OrdinalIgnoreCase) ||
                 f.ItemName.Contains(FinishSearch, StringComparison.OrdinalIgnoreCase));
 
+        protected IEnumerable<PartsFinishPendingPlacementRow> FilteredPendingFinishPlacements => string.IsNullOrWhiteSpace(FinishSearch)
+            ? PendingFinishPlacements
+            : PendingFinishPlacements.Where(p =>
+                p.ItemID.Contains(FinishSearch, StringComparison.OrdinalIgnoreCase) ||
+                p.ItemName.Contains(FinishSearch, StringComparison.OrdinalIgnoreCase) ||
+                p.OrderNo.Contains(FinishSearch, StringComparison.OrdinalIgnoreCase));
+
+        protected IEnumerable<PartsFinishShelfStockRow> FilteredFinishShelfwise => string.IsNullOrWhiteSpace(FinishSearch)
+            ? FinishShelfwiseStock
+            : FinishShelfwiseStock.Where(s =>
+                s.ItemID.Contains(FinishSearch, StringComparison.OrdinalIgnoreCase) ||
+                s.ItemName.Contains(FinishSearch, StringComparison.OrdinalIgnoreCase) ||
+                s.StoreName.Contains(FinishSearch, StringComparison.OrdinalIgnoreCase) ||
+                s.ShelfNo.Contains(FinishSearch, StringComparison.OrdinalIgnoreCase));
+
         protected override async Task OnInitializedAsync()
         {
             if (!IsPartsLicensed) return;
@@ -68,6 +95,7 @@ namespace Impulse.Pages.Parts
 
             Customers = await PartsService.GetCustomersLookupAsync();
             MainItemsLookup = await PartsService.GetMainItemsWithBomLookupAsync();
+            ShelfsLookup = await PartsService.GetStoreShelfsLookupAsync();
             await LoadAllAsync();
         }
 
@@ -91,7 +119,9 @@ namespace Impulse.Pages.Parts
                     .ToList();
 
                 AssembledLedger = await PartsService.GetAssembledMainItemsLedgerAsync(FromDate, ToDate);
+                PendingFinishPlacements = await PartsService.GetPendingFinishPlacementsAsync();
                 FinishStock = await PartsService.GetPartsFinishStockAsync();
+                FinishShelfwiseStock = await PartsService.GetFinishStockShelfwiseAsync();
             }
             catch (Exception ex)
             {
@@ -122,9 +152,16 @@ namespace Impulse.Pages.Parts
             return Task.FromResult(MainItemsLookup.Where(m => m.DisplayText.Contains(text, StringComparison.OrdinalIgnoreCase)));
         }
 
+        protected Task<IEnumerable<PartsShelfLookup>> SearchShelfsAsync(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return Task.FromResult<IEnumerable<PartsShelfLookup>>(ShelfsLookup);
+            return Task.FromResult(ShelfsLookup.Where(s => s.DisplayText.Contains(text, StringComparison.OrdinalIgnoreCase)));
+        }
+
         protected void OpenFinishOpeningModal()
         {
             OpeningMainItem = null;
+            OpeningShelf = ShelfsLookup.FirstOrDefault();
             OpeningQty = 1;
             OpeningDate = DateTime.Today;
             OpeningRemarks = "Opening Stock";
@@ -133,16 +170,16 @@ namespace Impulse.Pages.Parts
 
         protected async Task ConfirmFinishOpeningAsync()
         {
-            if (OpeningMainItem == null)
+            if (OpeningMainItem == null || OpeningShelf == null)
             {
-                NotificationService.ShowWarning("Validation", "Please select a Main Item.");
+                NotificationService.ShowWarning("Validation", "Please select both a Main Item and a Store Shelf.");
                 return;
             }
             IsSaving = true;
             try
             {
                 var (ok, msg) = await PartsService.SaveFinishOpeningStockAsync(
-                    OpeningMainItem.Code, OpeningQty, OpeningDate, OpeningRemarks, _currentUser, Environment.MachineName);
+                    OpeningMainItem.Code, OpeningQty, OpeningDate, OpeningRemarks, _currentUser, Environment.MachineName, OpeningShelf.EntryID);
                 if (ok)
                 {
                     NotificationService.ShowSuccess("Opening Stock Saved", msg);
@@ -161,22 +198,98 @@ namespace Impulse.Pages.Parts
             }
         }
 
-        protected void OpenAssembleModal(AssemblyMainItemGroup grp)
+        protected void OpenPlaceFinishModal(PartsFinishPendingPlacementRow row)
+        {
+            PlaceFinishTarget = row;
+            PlaceFinishQty = row.PendingQty;
+            PlaceFinishDate = DateTime.Today;
+            PlaceFinishShelf = ShelfsLookup.FirstOrDefault();
+            ShowPlaceFinishModal = true;
+        }
+
+        protected async Task ConfirmPlaceFinishAsync()
+        {
+            if (PlaceFinishTarget == null || PlaceFinishShelf == null)
+            {
+                NotificationService.ShowWarning("Validation", "Please select a Store Shelf.");
+                return;
+            }
+            IsSaving = true;
+            try
+            {
+                var (ok, msg) = await PartsService.PlaceFinishStockOnShelfAsync(
+                    PlaceFinishTarget.EntryID, PlaceFinishShelf.EntryID, PlaceFinishQty, PlaceFinishDate, _currentUser, Environment.MachineName);
+                if (ok)
+                {
+                    NotificationService.ShowSuccess("Placed on Shelf", msg);
+                    ShowPlaceFinishModal = false;
+                    await LoadAllAsync();
+                }
+                else NotificationService.ShowWarning("Validation", msg);
+            }
+            catch (Exception ex)
+            {
+                NotificationService.ShowError("Error", "Finish placement failed: " + ex.Message);
+            }
+            finally { IsSaving = false; }
+        }
+
+        protected async Task OpenAssembleModalAsync(AssemblyMainItemGroup grp)
         {
             AssembleTarget = grp;
-            int minAvail = grp.Parts.Count > 0 ? grp.Parts.Min(p => p.BalanceQty) : 1;
-            AssembleMainQty = Math.Max(1, minAvail);
             AssembleDate = DateTime.Today;
             AssembleRemarks = null;
+
+            var bomRatios = await PartsService.GetMainItemPartBomRatiosAsync(grp.MainItemId);
+
+            // Calculate max assemblable qty using BOM multipliers across grouped parts
+            var partTotals = grp.Parts
+                .GroupBy(p => p.ItemID_Part, StringComparer.OrdinalIgnoreCase)
+                .Select(g =>
+                {
+                    int req = bomRatios.TryGetValue(g.Key, out var r) && r > 0 ? r : 1;
+                    int avail = g.Sum(x => x.BalanceQty);
+                    return avail / req;
+                })
+                .ToList();
+
+            MaxAssemblableQty = partTotals.Count > 0 ? Math.Max(0, partTotals.Min()) : 0;
+            AssembleMainQty = Math.Max(1, MaxAssemblableQty);
+
             ConsumeLines = grp.Parts.Select(p => new AssemblyConsumeLine
             {
                 PpaRefId = p.EntryID,
                 ItemID_Part = p.ItemID_Part,
                 ItemName_Part = p.ItemName_Part,
-                AvailableQty = p.BalanceQty,
-                ConsumeQty = Math.Min(p.BalanceQty, AssembleMainQty)
+                BomQtyPerMain = bomRatios.TryGetValue(p.ItemID_Part, out var r) && r > 0 ? r : 1,
+                AvailableQty = p.BalanceQty
             }).ToList();
+
+            RecalculateFifoConsumeQtys();
             ShowAssembleModal = true;
+        }
+
+        protected void OnAssembleMainQtyChanged(ChangeEventArgs e)
+        {
+            if (int.TryParse(e.Value?.ToString(), out int q) && q > 0)
+            {
+                AssembleMainQty = q;
+                RecalculateFifoConsumeQtys();
+            }
+        }
+
+        private void RecalculateFifoConsumeQtys()
+        {
+            foreach (var partGroup in ConsumeLines.GroupBy(c => c.ItemID_Part, StringComparer.OrdinalIgnoreCase))
+            {
+                int need = AssembleMainQty * partGroup.First().BomQtyPerMain;
+                foreach (var line in partGroup)
+                {
+                    int take = Math.Min(line.AvailableQty, need);
+                    line.ConsumeQty = take;
+                    need = Math.Max(0, need - take);
+                }
+            }
         }
 
         protected async Task ConfirmAssembleAsync()
@@ -229,7 +342,8 @@ namespace Impulse.Pages.Parts
         {
             await ReportNavigationService.PrintReportAsync(new ReportRequest
             {
-                ReportName = ReportNames.Parts.PartsWithFinishStock
+                ReportName = ReportNames.Parts.PartsWithFinishStock,
+                SelectionFormula = "{VItemSFStock.NetQty}>0"
             });
         }
 
@@ -248,6 +362,7 @@ namespace Impulse.Pages.Parts
             public int PpaRefId { get; set; }
             public string ItemID_Part { get; set; } = string.Empty;
             public string ItemName_Part { get; set; } = string.Empty;
+            public int BomQtyPerMain { get; set; } = 1;
             public int AvailableQty { get; set; }
             public int ConsumeQty { get; set; }
         }

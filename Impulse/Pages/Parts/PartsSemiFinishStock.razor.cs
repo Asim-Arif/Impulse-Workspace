@@ -30,9 +30,12 @@ namespace Impulse.Pages.Parts
         protected List<PartsSemiFinishPendingRow> PendingMoves { get; set; } = new();
         protected List<PartsSemiFinishStockRow> StockSummary { get; set; } = new();
         protected List<PartsSemiFinishShelfStockRow> ShelfwiseStock { get; set; } = new();
+        protected List<PartsSfOpeningRow> OpeningStockRows { get; set; } = new();
         protected List<PartsShelfLookup> ShelfsLookup { get; set; } = new();
         protected List<PartsLookupItem> PartsLookup { get; set; } = new();
         protected List<(int ProcessID, string ProcessName)> ProcessesLookup { get; set; } = new();
+        protected List<(int ProcessID, string ProcessName)> OpeningProcessesLookup { get; set; } = new();
+        protected List<PartsLookupItem> OpeningMainItemsLookup { get; set; } = new();
 
         protected bool ShowPlaceModal { get; set; }
         protected PartsSemiFinishPendingRow? PlaceTarget { get; set; }
@@ -43,11 +46,17 @@ namespace Impulse.Pages.Parts
         // Opening Stock Modal
         protected bool ShowOpeningModal { get; set; }
         protected PartsLookupItem? OpeningPart { get; set; }
+        protected PartsLookupItem? OpeningMainItem { get; set; }
         protected int OpeningProcessId { get; set; }
         protected PartsShelfLookup? OpeningShelf { get; set; }
         protected int OpeningQty { get; set; } = 1;
         protected DateTime OpeningDate { get; set; } = DateTime.Today;
         protected string? OpeningRemarks { get; set; }
+
+        // Edit Opening Qty Modal
+        protected bool ShowEditOpeningModal { get; set; }
+        protected PartsSfOpeningRow? EditOpeningTarget { get; set; }
+        protected int EditOpeningQty { get; set; } = 1;
 
         private string _currentUser = "System";
 
@@ -74,6 +83,14 @@ namespace Impulse.Pages.Parts
                 s.RackNo.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
                 s.ShelfNo.Contains(SearchText, StringComparison.OrdinalIgnoreCase));
 
+        protected IEnumerable<PartsSfOpeningRow> FilteredOpening => string.IsNullOrWhiteSpace(SearchText)
+            ? OpeningStockRows
+            : OpeningStockRows.Where(o =>
+                o.ItemID_Part.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
+                o.PartName.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
+                o.ItemID_Main.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
+                o.StoreName.Contains(SearchText, StringComparison.OrdinalIgnoreCase));
+
         protected override async Task OnInitializedAsync()
         {
             if (!IsPartsLicensed) return;
@@ -94,6 +111,7 @@ namespace Impulse.Pages.Parts
                 PendingMoves = await PartsService.GetPendingSemiFinishMovesAsync();
                 StockSummary = await PartsService.GetSemiFinishStockSummaryAsync();
                 ShelfwiseStock = await PartsService.GetSemiFinishStockShelfwiseAsync();
+                OpeningStockRows = await PartsService.GetSemiFinishOpeningStockListAsync();
             }
             catch (Exception ex)
             {
@@ -117,9 +135,36 @@ namespace Impulse.Pages.Parts
             return Task.FromResult(PartsLookup.Where(p => p.DisplayText.Contains(text, StringComparison.OrdinalIgnoreCase)));
         }
 
+        protected Task<IEnumerable<PartsLookupItem>> SearchOpeningMainItemsAsync(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return Task.FromResult<IEnumerable<PartsLookupItem>>(OpeningMainItemsLookup);
+            return Task.FromResult(OpeningMainItemsLookup.Where(m => m.DisplayText.Contains(text, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        protected async Task OnOpeningPartChangedAsync(PartsLookupItem? part)
+        {
+            OpeningPart = part;
+            OpeningMainItem = null;
+            if (part == null)
+            {
+                OpeningProcessesLookup = ProcessesLookup;
+                OpeningMainItemsLookup = new();
+                OpeningProcessId = ProcessesLookup.FirstOrDefault().ProcessID;
+                return;
+            }
+            var partProcs = await PartsService.GetPartProcessesLookupAsync(part.Code);
+            OpeningProcessesLookup = partProcs.Count > 0 ? partProcs : ProcessesLookup;
+            OpeningProcessId = OpeningProcessesLookup.FirstOrDefault().ProcessID;
+            OpeningMainItemsLookup = await PartsService.GetMainItemsForPartLookupAsync(part.Code);
+            OpeningMainItem = OpeningMainItemsLookup.FirstOrDefault();
+        }
+
         protected void OpenSfOpeningModal()
         {
             OpeningPart = null;
+            OpeningMainItem = null;
+            OpeningMainItemsLookup = new();
+            OpeningProcessesLookup = ProcessesLookup;
             OpeningProcessId = ProcessesLookup.FirstOrDefault().ProcessID;
             OpeningShelf = ShelfsLookup.FirstOrDefault();
             OpeningQty = 1;
@@ -140,7 +185,7 @@ namespace Impulse.Pages.Parts
             {
                 var (ok, msg) = await PartsService.SaveSemiFinishOpeningStockAsync(
                     OpeningPart.Code, OpeningProcessId, OpeningShelf.EntryID, OpeningQty, OpeningDate, OpeningRemarks,
-                    _currentUser, Environment.MachineName);
+                    _currentUser, Environment.MachineName, OpeningMainItem?.Code);
                 if (ok)
                 {
                     NotificationService.ShowSuccess("Opening Stock Saved", msg);
@@ -157,6 +202,55 @@ namespace Impulse.Pages.Parts
             {
                 IsSaving = false;
             }
+        }
+
+        protected void OpenEditOpeningModal(PartsSfOpeningRow row)
+        {
+            EditOpeningTarget = row;
+            EditOpeningQty = row.Qty;
+            ShowEditOpeningModal = true;
+        }
+
+        protected async Task ConfirmEditOpeningAsync()
+        {
+            if (EditOpeningTarget == null) return;
+            IsSaving = true;
+            try
+            {
+                var (ok, msg) = await PartsService.UpdateSemiFinishOpeningStockQtyAsync(EditOpeningTarget.PlacementId, EditOpeningQty);
+                if (ok)
+                {
+                    NotificationService.ShowSuccess("Updated", msg);
+                    ShowEditOpeningModal = false;
+                    await LoadAllAsync();
+                }
+                else NotificationService.ShowWarning("Validation", msg);
+            }
+            catch (Exception ex)
+            {
+                NotificationService.ShowError("Error", "Update failed: " + ex.Message);
+            }
+            finally { IsSaving = false; }
+        }
+
+        protected async Task DeleteOpeningAsync(PartsSfOpeningRow row)
+        {
+            IsSaving = true;
+            try
+            {
+                var (ok, msg) = await PartsService.DeleteSemiFinishOpeningStockAsync(row.PlacementId);
+                if (ok)
+                {
+                    NotificationService.ShowSuccess("Deleted", msg);
+                    await LoadAllAsync();
+                }
+                else NotificationService.ShowWarning("Cannot Delete", msg);
+            }
+            catch (Exception ex)
+            {
+                NotificationService.ShowError("Error", "Delete failed: " + ex.Message);
+            }
+            finally { IsSaving = false; }
         }
 
         protected void OpenPlaceModal(PartsSemiFinishPendingRow row)
@@ -203,7 +297,8 @@ namespace Impulse.Pages.Parts
         {
             await ReportNavigationService.PrintReportAsync(new ReportRequest
             {
-                ReportName = ReportNames.Parts.PartsWithSemiFinishStock
+                ReportName = ReportNames.Parts.PartsWithSemiFinishStock,
+                SelectionFormula = "{VItemSFStock.NetQty}>0"
             });
         }
     }

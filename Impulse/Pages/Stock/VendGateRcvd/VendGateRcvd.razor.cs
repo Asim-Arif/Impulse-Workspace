@@ -59,6 +59,8 @@ namespace Impulse.Pages.Stock.VendGateRcvd
         [SupplyParameterFromQuery(Name = "catalogType")]
         public int CatalogType { get; set; } = 0;
 
+        private int _loadedCatalogType = -1;
+
         protected override async Task OnInitializedAsync()
         {
             var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
@@ -67,8 +69,21 @@ namespace Impulse.Pages.Stock.VendGateRcvd
                 ReturnUrl = returnUrlStr;
             }
             request.ItemCatalogType = CatalogType;
+            _loadedCatalogType = CatalogType;
             
             Stores = await _vendGateRcvdService.GetStoresAsync();
+        }
+
+        protected override void OnParametersSet()
+        {
+            if (_loadedCatalogType != -1 && _loadedCatalogType != CatalogType)
+            {
+                _loadedCatalogType = CatalogType;
+                request.ItemCatalogType = CatalogType;
+                SelectedVendor = null;
+                SelectedOrder = null;
+                request.ReceivedItems.Clear();
+            }
         }
 
         private async Task<IEnumerable<object>> SearchVendors(string searchText)

@@ -251,12 +251,6 @@
 </div>
 
 <style>
-    .wo-header-row .blazored-typeahead,
-    .wo-add-row .blazored-typeahead { border: 1px solid #d1d5db !important; border-radius: 10px !important; background: #fff; min-height: 38px !important; height: auto !important; padding: 0 !important; box-sizing: border-box !important; }
-    .wo-header-row .blazored-typeahead__controls,
-    .wo-add-row .blazored-typeahead__controls { min-height: 36px !important; align-items: center !important; border: none !important; }
-    .wo-header-row .blazored-typeahead__input, .wo-header-row .blazored-typeahead__input-mask,
-    .wo-add-row .blazored-typeahead__input, .wo-add-row .blazored-typeahead__input-mask { padding: 0.35rem 0.65rem !important; font-size: 0.875rem !important; line-height: 1.4 !important; }
-    .wo-header-row .blazored-typeahead__down-arrow,
-    .wo-add-row .blazored-typeahead__down-arrow { padding: 0 0.6rem !important; height: 100%; display: flex; align-items: center; }
+    .wo-header-row { position: relative !important; z-index: 9999 !important; }
+    .wo-add-row { position: relative !important; z-index: 9998 !important; }
 </style>

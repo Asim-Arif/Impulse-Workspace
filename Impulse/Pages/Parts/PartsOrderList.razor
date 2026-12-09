@@ -178,12 +178,21 @@
     <Item OnClick="@(async e => { if (e.Data is PartsOrderListRow o) await PrintOrderFinishStockAsync(o); })">
         <i class="fas fa-print win11-icon text-success"></i> Print Order Parts Finish Stock
     </Item>
+    <Seperator />
+    <Item OnClick="@(async e => { if (e.Data is PartsOrderListRow o) await PrintOrderWoAsync(o, Impulse.Constants.ReportNames.Parts.CustomerPO_ItemParts_WO); })">
+        <i class="fas fa-print win11-icon text-primary"></i> Print Work Order (Parts)
+    </Item>
+    <Item OnClick="@(async e => { if (e.Data is PartsOrderListRow o) await PrintOrderWoAsync(o, Impulse.Constants.ReportNames.Parts.CustomerPO_ItemParts_WO_MainItemWise); })">
+        <i class="fas fa-print win11-icon text-info"></i> Print Work Order (Main Item-wise)
+    </Item>
+    <Item OnClick="@(async e => { if (e.Data is PartsOrderListRow o) await PrintOrderWoAsync(o, Impulse.Constants.ReportNames.Parts.CustomerPO_ItemParts_WO_Status); })">
+        <i class="fas fa-print win11-icon text-secondary"></i> Print Work Order Status
+    </Item>
+    <Item OnClick="@(async e => { if (e.Data is PartsOrderListRow o) await PrintOrderWoAsync(o, Impulse.Constants.ReportNames.Parts.WorkOrderStatus_QtyWise); })">
+        <i class="fas fa-print win11-icon text-success"></i> Print Work Order Status (Qty-wise)
+    </Item>
 </ContextMenu>
 
 <style>
-    .parts-filter-row .blazored-typeahead { border: 1px solid #d1d5db !important; border-radius: 10px !important; background: #fff; min-height: 38px !important; height: auto !important; padding: 0 !important; box-sizing: border-box !important; }
-    .parts-filter-row .blazored-typeahead__controls { min-height: 36px !important; align-items: center !important; border: none !important; }
-    .parts-filter-row .blazored-typeahead__input, .parts-filter-row .blazored-typeahead__input-mask { padding: 0.35rem 0.65rem !important; font-size: 0.875rem !important; line-height: 1.4 !important; }
-    .parts-filter-row .blazored-typeahead__down-arrow { padding: 0 0.6rem !important; height: 100%; display: flex; align-items: center; }
     .win11-context-menu-container { max-height: 40vh; overflow-y: auto; }
 </style>

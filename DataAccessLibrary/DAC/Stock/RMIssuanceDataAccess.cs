@@ -43,10 +43,12 @@ namespace DataAccessLibrary.DAC.Stock
         public async Task<IEnumerable<RMLookupModel>> GetMaterialsAsync(int catalogType = 0)
         {
             using IDbConnection db = new SqlConnection(_connectionString);
-            string sql = catalogType == 1
-                ? "SELECT RMID, RMID1, RMName, RMSize, SizeUnit, GroupID FROM RM WHERE InActive = 0 AND ISNULL(Item_Catalog_Type, 0) = 1 ORDER BY RMID"
+            var hasCatalogCol = await db.ExecuteScalarAsync<int?>(
+                "SELECT COL_LENGTH('dbo.RM', 'Item_Catalog_Type')");
+            string sql = hasCatalogCol.HasValue
+                ? "SELECT RMID, RMID1, RMName, RMSize, SizeUnit, GroupID FROM RM WHERE InActive = 0 AND ISNULL(Item_Catalog_Type, 0) = @CatalogType ORDER BY RMID"
                 : "SELECT RMID, RMID1, RMName, RMSize, SizeUnit, GroupID FROM RM WHERE InActive = 0 ORDER BY RMID";
-            return await db.QueryAsync<RMLookupModel>(sql);
+            return await db.QueryAsync<RMLookupModel>(sql, new { CatalogType = catalogType });
         }
 
         public async Task<IEnumerable<RMLocationModel>> GetMaterialLocationsAsync(int rmid)
@@ -130,15 +132,28 @@ namespace DataAccessLibrary.DAC.Stock
                 string newIssNo = $"ISS-{request.DT:yyMMdd}-{(maxNo + 1):000}";
 
                 // 2. Insert Header
-                string headerSql = @"
-                    INSERT INTO RawMaterialIssuance (
-                        IssNo, DT, UserName, ComputerName, VI_RefID, IssdToEmpID, AuthorizedByEmpID, VO_OrderNo, Remarks,
-                        Entry_Type, Vendor_AccNo, Vendor_PO_No, FCO_OrderNo
-                    )
-                    VALUES (
-                        @IssNo, @DT, @UserName, @ComputerName, @VI_RefID, @IssdToEmpID, @AuthorizedByEmpID, @VO_OrderNo, @Remarks,
-                        @Entry_Type, @Vendor_AccNo, @Vendor_PO_No, @FCO_OrderNo
-                    )";
+                var hasCatalogCol = await db.ExecuteScalarAsync<int?>(
+                    "SELECT COL_LENGTH('dbo.RawMaterialIssuance', 'Item_Catalog_Type')", transaction: transaction);
+
+                string headerSql = hasCatalogCol.HasValue
+                    ? @"
+                        INSERT INTO RawMaterialIssuance (
+                            IssNo, DT, UserName, ComputerName, VI_RefID, IssdToEmpID, AuthorizedByEmpID, VO_OrderNo, Remarks,
+                            Entry_Type, Vendor_AccNo, Vendor_PO_No, FCO_OrderNo, Item_Catalog_Type
+                        )
+                        VALUES (
+                            @IssNo, @DT, @UserName, @ComputerName, @VI_RefID, @IssdToEmpID, @AuthorizedByEmpID, @VO_OrderNo, @Remarks,
+                            @Entry_Type, @Vendor_AccNo, @Vendor_PO_No, @FCO_OrderNo, @ItemCatalogType
+                        )"
+                    : @"
+                        INSERT INTO RawMaterialIssuance (
+                            IssNo, DT, UserName, ComputerName, VI_RefID, IssdToEmpID, AuthorizedByEmpID, VO_OrderNo, Remarks,
+                            Entry_Type, Vendor_AccNo, Vendor_PO_No, FCO_OrderNo
+                        )
+                        VALUES (
+                            @IssNo, @DT, @UserName, @ComputerName, @VI_RefID, @IssdToEmpID, @AuthorizedByEmpID, @VO_OrderNo, @Remarks,
+                            @Entry_Type, @Vendor_AccNo, @Vendor_PO_No, @FCO_OrderNo
+                        )";
                 
                 await db.ExecuteAsync(headerSql, new
                 {
@@ -154,7 +169,8 @@ namespace DataAccessLibrary.DAC.Stock
                     request.Entry_Type,
                     Vendor_AccNo = request.Vendor_AccNo ?? "",
                     Vendor_PO_No = request.Vendor_PO_No ?? "",
-                    FCO_OrderNo = request.FCO_OrderNo ?? ""
+                    FCO_OrderNo = request.FCO_OrderNo ?? "",
+                    request.ItemCatalogType
                 }, transaction);
 
                 // 3. Insert Details & Update stock

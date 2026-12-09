@@ -68,9 +68,12 @@ namespace DataAccessLibrary.DAC.Stock
                 parameters.Add("@GroupID", groupId);
             }
 
-            if (catalogType == 1)
+            var hasCatalogCol = await connection.ExecuteScalarAsync<int?>(
+                "SELECT COL_LENGTH('dbo.VendRcvd', 'Item_Catalog_Type')");
+            if (hasCatalogCol.HasValue)
             {
-                sql += " AND RcvID IN (SELECT RcvID FROM dbo.VendRcvd WHERE ISNULL(Item_Catalog_Type, 0) = 1)";
+                sql += " AND RcvID IN (SELECT RcvID FROM dbo.VendRcvd WHERE ISNULL(Item_Catalog_Type, 0) = @CatalogType)";
+                parameters.Add("@CatalogType", catalogType);
             }
 
             sql += " ORDER BY RcvDate ASC";

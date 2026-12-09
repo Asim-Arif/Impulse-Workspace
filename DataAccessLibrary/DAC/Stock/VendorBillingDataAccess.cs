@@ -46,10 +46,15 @@ namespace DataAccessLibrary.DAC.Stock
         }
 
         public async Task<IEnumerable<VendorBillingRowViewModel>> GetUnpostedReceivingsAsync(
-            string vendorAccNo, DateTime dateFrom, DateTime dateTo)
+            string vendorAccNo, DateTime dateFrom, DateTime dateTo, int catalogType = 0)
         {
             using IDbConnection db = new SqlConnection(_connectionString);
-            var sql = @"
+            var hasCatalogCol = await db.ExecuteScalarAsync<int?>(
+                "SELECT COL_LENGTH('dbo.VendRcvd', 'Item_Catalog_Type')");
+            string catFilter = hasCatalogCol.HasValue
+                ? " AND RcvID IN (SELECT RcvID FROM dbo.VendRcvd WHERE ISNULL(Item_Catalog_Type, 0) = @CatalogType)"
+                : string.Empty;
+            var sql = $@"
                 SELECT EntryID, PORefNo, RcvDate, MaterialID, RMName,
                        QtyRcvd, ExtraQtyRcvd, QtyRejected, Rate, IssuanceType
                 FROM VVendRcvdDetailPO
@@ -58,25 +63,33 @@ namespace DataAccessLibrary.DAC.Stock
                   AND SampleOrder = 0
                   AND EntryID NOT IN (SELECT VRDPO_RefID FROM VenderPostedBillsDetail)
                   AND EntryID NOT IN (SELECT VRDPO_RefID FROM VendRcvdDetailPO_Hidden_Billing)
+                  {catFilter}
                 ORDER BY RcvDate, EntryID";
             return await db.QueryAsync<VendorBillingRowViewModel>(sql,
                 new
                 {
                     DateFrom = dateFrom.Date,
                     DateTo = dateTo.Date.AddDays(1).AddSeconds(-1),
-                    VendorAccNo = vendorAccNo
+                    VendorAccNo = vendorAccNo,
+                    CatalogType = catalogType
                 });
         }
 
-        public async Task<IEnumerable<MaterialDeductionRowViewModel>> GetMaterialIssuancesAsync(string vendorAccNo)
+        public async Task<IEnumerable<MaterialDeductionRowViewModel>> GetMaterialIssuancesAsync(string vendorAccNo, int catalogType = 0)
         {
             using IDbConnection db = new SqlConnection(_connectionString);
-            var sql = @"
+            var hasCatalogCol = await db.ExecuteScalarAsync<int?>(
+                "SELECT COL_LENGTH('dbo.RawMaterialIssuance', 'Item_Catalog_Type')");
+            string catFilter = hasCatalogCol.HasValue
+                ? " AND IssNo IN (SELECT IssNo FROM dbo.RawMaterialIssuance WHERE ISNULL(Item_Catalog_Type, 0) = @CatalogType)"
+                : string.Empty;
+            var sql = $@"
                 SELECT EntryID, IssNo, DT, RMID1, RMName, Price, Qty
                 FROM VRawMaterialIssuance
                 WHERE AccNo = @AccNo AND VchrNo IS NULL
+                  {catFilter}
                 ORDER BY DT";
-            return await db.QueryAsync<MaterialDeductionRowViewModel>(sql, new { AccNo = vendorAccNo });
+            return await db.QueryAsync<MaterialDeductionRowViewModel>(sql, new { AccNo = vendorAccNo, CatalogType = catalogType });
         }
 
         public async Task<decimal> GetShortTermDeductionAsync(string vendorAccNo)
@@ -131,20 +144,27 @@ namespace DataAccessLibrary.DAC.Stock
                 new { EntryID = entryId, UserName = userName, MachineName = machineName });
         }
 
-        public async Task<List<int>> GetPendingBillingEntryIdsAsync(DateTime dateFrom, DateTime dateTo)
+        public async Task<List<int>> GetPendingBillingEntryIdsAsync(DateTime dateFrom, DateTime dateTo, int catalogType = 0)
         {
             using IDbConnection db = new SqlConnection(_connectionString);
-            const string sql = @"
+            var hasCatalogCol = await db.ExecuteScalarAsync<int?>(
+                "SELECT COL_LENGTH('dbo.VendRcvd', 'Item_Catalog_Type')");
+            string catFilter = hasCatalogCol.HasValue
+                ? " AND RcvID IN (SELECT RcvID FROM dbo.VendRcvd WHERE ISNULL(Item_Catalog_Type, 0) = @CatalogType)"
+                : string.Empty;
+            string sql = $@"
                 SELECT EntryID
                 FROM VVendRcvdDetailPO
                 WHERE RcvDate BETWEEN @DateFrom AND @DateTo
                   AND EntryID NOT IN (SELECT VRDPO_RefID FROM VenderPostedBillsDetail)
+                  {catFilter}
                 ORDER BY AccTitle, RcvDate";
 
             var ids = await db.QueryAsync<int>(sql, new
             {
                 DateFrom = dateFrom.Date,
-                DateTo = dateTo.Date.AddDays(1).AddSeconds(-1)
+                DateTo = dateTo.Date.AddDays(1).AddSeconds(-1),
+                CatalogType = catalogType
             });
             return ids.ToList();
         }
@@ -233,14 +253,26 @@ namespace DataAccessLibrary.DAC.Stock
                 string vchrNo = await _vouchersDataAccess.ExecuteVoucherSave(voucher, db, transaction);
 
                 // 1. Insert header into VenderPostedBills
-                var insertBillSql = @"
-                    INSERT INTO VenderPostedBills
-                        (AccNo, DT, UserName, MachineName, BillNo, ManualDedAmt, STDeduction, LTDeduction,
-                         MaterialDedAmt, VchrNo, DTFrom, DTTo, SampleBilling)
-                    VALUES
-                        (@AccNo, @DT, @UserName, @MachineName, @BillNo, @ManualDedAmt, @STDeduction, @LTDeduction,
-                         @MaterialDedAmt, @VchrNo, @DTFrom, @DTTo, 0);
-                    SELECT CAST(SCOPE_IDENTITY() AS INT);";
+                var hasBillCatalogCol = await db.ExecuteScalarAsync<int?>(
+                    "SELECT COL_LENGTH('dbo.VenderPostedBills', 'Item_Catalog_Type')", transaction: transaction);
+
+                var insertBillSql = hasBillCatalogCol.HasValue
+                    ? @"
+                        INSERT INTO VenderPostedBills
+                            (AccNo, DT, UserName, MachineName, BillNo, ManualDedAmt, STDeduction, LTDeduction,
+                             MaterialDedAmt, VchrNo, DTFrom, DTTo, SampleBilling, Item_Catalog_Type)
+                        VALUES
+                            (@AccNo, @DT, @UserName, @MachineName, @BillNo, @ManualDedAmt, @STDeduction, @LTDeduction,
+                             @MaterialDedAmt, @VchrNo, @DTFrom, @DTTo, 0, @ItemCatalogType);
+                        SELECT CAST(SCOPE_IDENTITY() AS INT);"
+                    : @"
+                        INSERT INTO VenderPostedBills
+                            (AccNo, DT, UserName, MachineName, BillNo, ManualDedAmt, STDeduction, LTDeduction,
+                             MaterialDedAmt, VchrNo, DTFrom, DTTo, SampleBilling)
+                        VALUES
+                            (@AccNo, @DT, @UserName, @MachineName, @BillNo, @ManualDedAmt, @STDeduction, @LTDeduction,
+                             @MaterialDedAmt, @VchrNo, @DTFrom, @DTTo, 0);
+                        SELECT CAST(SCOPE_IDENTITY() AS INT);";
 
                 var billEntryId = await db.ExecuteScalarAsync<int>(insertBillSql, new
                 {
@@ -253,6 +285,7 @@ namespace DataAccessLibrary.DAC.Stock
                     STDeduction = stDedInt,
                     LTDeduction = ltDedInt,
                     MaterialDedAmt = materialDedInt,
+                    model.ItemCatalogType,
                     VchrNo = vchrNo,
                     DTFrom = model.DateFrom,
                     DTTo = model.DateTo

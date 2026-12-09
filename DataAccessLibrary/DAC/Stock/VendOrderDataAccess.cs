@@ -90,9 +90,12 @@ namespace DataAccessLibrary.DAC.Stock
                     conditions.Add("DeliveryDT <= GETDATE()");
                 }
 
-                if (filter.ItemCatalogType == 1)
+                var hasCatalogCol = await connection.ExecuteScalarAsync<int?>(
+                    "SELECT COL_LENGTH('dbo.VendOrders', 'Item_Catalog_Type')");
+                if (hasCatalogCol.HasValue)
                 {
-                    conditions.Add("OrderNo IN (SELECT OrderNo FROM dbo.VendOrders WHERE ISNULL(Item_Catalog_Type, 0) = 1)");
+                    conditions.Add("OrderNo IN (SELECT OrderNo FROM dbo.VendOrders WHERE ISNULL(Item_Catalog_Type, 0) = @ItemCatalogType)");
+                    parameters.Add("ItemCatalogType", filter.ItemCatalogType);
                 }
 
                 string whereClause = conditions.Count > 0 ? "WHERE " + string.Join(" AND ", conditions) : "";

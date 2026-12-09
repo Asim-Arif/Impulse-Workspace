@@ -151,7 +151,7 @@
                                     @foreach (var r in FilteredProcessRows)
                                     {
                                         <ContextMenuTrigger MenuId="rowContextMenu" Data="@r" WrapperTag="tr"
-                                                            CssClass="@(r.Forward ? "table-light text-muted" : "")">
+                                                            CssClass="@(r.Forward ? "table-light text-muted" : (!r.Accepted ? "table-danger" : (r.DTEntry.HasValue ? "table-info" : "")))">
                                             <td class="text-center">
                                                 @if (!r.Forward)
                                                 {
@@ -204,7 +204,11 @@
                                                 }
                                                 else if (!r.Accepted)
                                                 {
-                                                    <span class="badge bg-warning text-dark">Pending Accept</span>
+                                                    <span class="badge bg-danger">Pending Accept</span>
+                                                }
+                                                else if (r.DTEntry.HasValue)
+                                                {
+                                                    <span class="badge bg-info text-dark">Sent to QC</span>
                                                 }
                                                 else
                                                 {
@@ -223,19 +227,25 @@
                                                         <button type="button" class="btn btn-outline-success btn-sm me-1" @onclick="() => AcceptRowAsync(r)" title="Accept Batch">
                                                             <i class="fas fa-check"></i>
                                                         </button>
+                                                        <button type="button" class="btn btn-outline-danger btn-sm me-1" @onclick="() => RejectRowAsync(r)" title="Reject Batch to Previous Step">
+                                                            <i class="fas fa-undo"></i>
+                                                        </button>
                                                     }
-                                                    <button type="button" class="btn btn-outline-primary btn-sm me-1" @onclick="() => OpenProgressModal(r)" title="Record Qty / Rej / Rework">
-                                                        <i class="fas fa-pencil-alt"></i>
-                                                    </button>
-                                                    <button type="button" class="btn btn-outline-warning btn-sm me-1" @onclick="() => OpenMoveToSfModal(r)" title="Move to Semi-Finish Store">
-                                                        <i class="fas fa-warehouse"></i>
-                                                    </button>
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm me-1" @onclick="() => OpenSkipProcessModal(r)" title="Skip Process">
-                                                        <i class="fas fa-forward"></i>
-                                                    </button>
-                                                    <button type="button" class="btn btn-success btn-sm" @onclick="() => ForwardRowAsync(r)" title="Forward to Next Process / Assembly">
-                                                        <i class="fas fa-share"></i>
-                                                    </button>
+                                                    @if (r.Accepted && !r.DTEntry.HasValue)
+                                                    {
+                                                        <button type="button" class="btn btn-outline-primary btn-sm me-1" @onclick="() => OpenProgressModal(r)" title="Record Qty / Rej / Rework">
+                                                            <i class="fas fa-pencil-alt"></i>
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-warning btn-sm me-1" @onclick="() => OpenMoveToSfModal(r)" title="Move to Semi-Finish Store">
+                                                            <i class="fas fa-warehouse"></i>
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm me-1" @onclick="() => OpenSkipProcessModalAsync(r)" title="Skip Next Process">
+                                                            <i class="fas fa-forward"></i>
+                                                        </button>
+                                                        <button type="button" class="btn btn-success btn-sm" @onclick="() => ForwardRowAsync(r)" title="Submit to Parts QC">
+                                                            <i class="fas fa-share"></i>
+                                                        </button>
+                                                    }
                                                 }
                                             </td>
                                         </ContextMenuTrigger>
@@ -244,14 +254,24 @@
                             </tbody>
                         </table>
                     </div>
-                    <div class="d-flex justify-content-between align-items-center pt-2 mt-2 border-top">
+                    <div class="d-flex justify-content-between align-items-center pt-2 mt-2 border-top flex-wrap gap-2">
                         <div class="small text-muted">
                             Showing <strong>@FilteredProcessRows.Count</strong> batch(es) &bull; Selected: <strong>@FilteredProcessRows.Count(x => x.IsSelected)</strong>
                         </div>
-                        <button type="button" class="btn btn-success btn-sm" @onclick="ForwardSelectedProcessRowsAsync"
-                                disabled="@(!FilteredProcessRows.Any(x => x.IsSelected) || IsSaving)">
-                            <i class="fas fa-share me-1"></i>Forward Selected
-                        </button>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-outline-success btn-sm" @onclick="AcceptSelectedProcessRowsAsync"
+                                    disabled="@(!FilteredProcessRows.Any(x => x.IsSelected && !x.Accepted && !x.Forward) || IsSaving)">
+                                <i class="fas fa-check me-1"></i>Accept Selected
+                            </button>
+                            <button type="button" class="btn btn-outline-danger btn-sm" @onclick="RejectSelectedProcessRowsAsync"
+                                    disabled="@(!FilteredProcessRows.Any(x => x.IsSelected && !x.Accepted && !x.Forward) || IsSaving)">
+                                <i class="fas fa-undo me-1"></i>Reject Selected
+                            </button>
+                            <button type="button" class="btn btn-success btn-sm" @onclick="ForwardSelectedProcessRowsAsync"
+                                    disabled="@(!FilteredProcessRows.Any(x => x.IsSelected && x.Accepted && !x.Forward && !x.DTEntry.HasValue) || IsSaving)">
+                                <i class="fas fa-share me-1"></i>Submit Selected to QC
+                            </button>
+                        </div>
                     </div>
                 }
                 else
@@ -308,7 +328,7 @@
                                             <td class="text-end text-info">@((int)w.InHand)</td>
                                             <td class="text-end fw-bold text-primary">@w.RemainingToStart</td>
                                             <td class="text-end">
-                                                <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenStartBatchModal(w)">
+                                                <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenStartBatchModalAsync(w)">
                                                     <i class="fas fa-play me-1"></i>Start Batch
                                                 </button>
                                             </td>
@@ -320,12 +340,8 @@
                     </div>
                     <div class="d-flex justify-content-between align-items-center pt-2 mt-2 border-top">
                         <div class="small text-muted">
-                            Showing <strong>@FilteredProcessRows.Count</strong> batch(es) &bull; Selected: <strong>@FilteredProcessRows.Count(x => x.IsSelected)</strong>
+                            Showing <strong>@ReadyWoParts.Count</strong> open Work Order part line(s)
                         </div>
-                        <button type="button" class="btn btn-success btn-sm" @onclick="ForwardSelectedProcessRowsAsync"
-                                disabled="@(!FilteredProcessRows.Any(x => x.IsSelected) || IsSaving)">
-                            <i class="fas fa-share me-1"></i>Forward Selected
-                        </button>
                     </div>
                 }
             </div>
@@ -336,19 +352,22 @@
 <!-- Right-Click Row Context Menu -->
 <ContextMenu Id="rowContextMenu" Template="Win11Style">
     <Item OnClick="OnContextAcceptAsync" CssClass="win11-menu-item">
-        <i class="fas fa-check text-success win11-icon"></i> Accept Batch
+        <i class="fas fa-check text-success win11-icon"></i> Accept Selected
+    </Item>
+    <Item OnClick="OnContextRejectAsync" CssClass="win11-menu-item">
+        <i class="fas fa-undo text-danger win11-icon"></i> Reject Selected (Return to Prev)
     </Item>
     <Item OnClick="OnContextEditProgress" CssClass="win11-menu-item">
         <i class="fas fa-pencil-alt text-primary win11-icon"></i> Update Qty / Rejection / Rework
     </Item>
     <Item OnClick="OnContextForwardAsync" CssClass="win11-menu-item">
-        <i class="fas fa-share text-success win11-icon"></i> Forward to Next Process / Assembly
+        <i class="fas fa-share text-success win11-icon"></i> Submit to Parts QC
     </Item>
     <Item OnClick="OnContextMoveToSf" CssClass="win11-menu-item">
         <i class="fas fa-warehouse text-warning win11-icon"></i> Move to Semi-Finish Store
     </Item>
-    <Item OnClick="OnContextSkipProcess" CssClass="win11-menu-item">
-        <i class="fas fa-forward text-secondary win11-icon"></i> Skip Process Step
+    <Item OnClick="OnContextSkipProcessAsync" CssClass="win11-menu-item">
+        <i class="fas fa-forward text-secondary win11-icon"></i> Skip Next Process
     </Item>
 </ContextMenu>
 
@@ -375,7 +394,7 @@
                     <div class="row g-2 mb-2">
                         <div class="col-6">
                             <label class="form-label small fw-semibold">Batch Qty</label>
-                            <input type="number" class="form-control form-control-sm" min="1" @bind="StartBatchQty" />
+                            <input type="number" class="form-control form-control-sm" min="1" value="@StartBatchQty" @onchange="OnStartBatchQtyChanged" />
                         </div>
                         <div class="col-6">
                             <label class="form-label small fw-semibold">Production Date</label>
@@ -410,12 +429,16 @@
                         <div class="col-8 parts-filter-row">
                             <label class="form-label small fw-semibold mb-1">Raw Material</label>
                             <BlazoredTypeahead SearchMethod="SearchRmAsync"
-                                               @bind-Value="SelectedRm"
+                                               TValue="PartsRmLookup"
+                                               TItem="PartsRmLookup"
+                                               Value="SelectedRm"
+                                               ValueChanged="OnSelectedRmChanged"
+                                               ValueExpression="@(() => SelectedRm)"
                                                Placeholder="Optional raw material..."
                                                MaximumSuggestions="1000"
                                                EnableDropDown="true">
                                 <SelectedTemplate Context="rm">@rm.DisplayText</SelectedTemplate>
-                                <ResultTemplate Context="rm">@rm.DisplayText</ResultTemplate>
+                                <ResultTemplate Context="rm">@rm.DisplayText @(rm.CompQty > 0 ? $" (BOM: {rm.CompQty}/pc)" : "")</ResultTemplate>
                             </BlazoredTypeahead>
                         </div>
                         <div class="col-4">
@@ -546,7 +569,7 @@
                         <label class="form-label small fw-semibold">Skip To Target Process</label>
                         <select class="form-select form-select-sm" @bind="SkipNewProcessId">
                             <option value="0">-- Select Target Process --</option>
-                            @foreach (var p in ProcessesLookup.Where(x => x.ProcessID != SkipTargetRow.ProcessID))
+                            @foreach (var p in SkipProcessesLookup)
                             {
                                 <option value="@p.ProcessID">@p.ProcessName</option>
                             }
@@ -569,9 +592,5 @@
 <style>
     .parts-filter-row { position: relative !important; z-index: 9999 !important; }
     .parts-table-container { position: relative !important; z-index: 1 !important; }
-    .blazored-typeahead { border: 1px solid #d1d5db !important; border-radius: 10px !important; background: #fff; min-height: 38px !important; height: auto !important; padding: 0 !important; box-sizing: border-box !important; }
-    .blazored-typeahead__controls { min-height: 36px !important; align-items: center !important; border: none !important; }
-    .blazored-typeahead__input, .blazored-typeahead__input-mask { padding: 0.35rem 0.65rem !important; font-size: 0.875rem !important; line-height: 1.4 !important; }
-    .blazored-typeahead__down-arrow { padding: 0 0.6rem !important; height: 100%; display: flex; align-items: center; }
     .blazor-context-menu { max-height: 40vh; overflow-y: auto; }
 </style>

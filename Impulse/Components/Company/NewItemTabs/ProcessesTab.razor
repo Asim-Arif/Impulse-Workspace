@@ -154,6 +154,7 @@
 
 @code {
     [Parameter, EditorRequired] public ItemDto Item { get; set; } = default!;
+    [Parameter] public int CatalogType { get; set; } = 0;
 
     private List<ProcessGroupLookupModel> ProcessGroups { get; set; } = new();
     private List<ProcessItemLookupModel> ProcessesLookup { get; set; } = new();
@@ -164,17 +165,25 @@
 
     private bool IsFamilyAttached => !string.IsNullOrEmpty(Item.ProcessFamily);
 
-    protected override async Task OnInitializedAsync()
+    private int _loadedCatalogType = -1;
+
+    protected override async Task OnParametersSetAsync()
     {
-        await LoadLookups();
-        UpdateNextSeqNo();
+        if (_loadedCatalogType != CatalogType)
+        {
+            _loadedCatalogType = CatalogType;
+            SelectedGroupId = 0;
+            SelectedProcessId = 0;
+            await LoadLookups();
+            UpdateNextSeqNo();
+        }
     }
 
     private async Task LoadLookups()
     {
         try
         {
-            ProcessGroups = await ItemService.GetProcessGroupsLookupAsync();
+            ProcessGroups = await ItemService.GetProcessGroupsLookupAsync(CatalogType);
             await LoadProcessesForGroup(SelectedGroupId);
         }
         catch (Exception ex)
@@ -201,7 +210,7 @@
 
     private async Task LoadProcessesForGroup(int groupId)
     {
-        ProcessesLookup = await ItemService.GetProcessesLookupAsync(groupId > 0 ? groupId : null);
+        ProcessesLookup = await ItemService.GetProcessesLookupAsync(groupId > 0 ? groupId : null, CatalogType);
     }
 
     private async Task OnSeqNoKeyDown(KeyboardEventArgs e)

@@ -78,10 +78,13 @@ namespace Impulse.Pages.Stock.RMIssuance
         [SupplyParameterFromQuery(Name = "catalogType")]
         public int CatalogType { get; set; } = 0;
 
+        private int _loadedCatalogType = -1;
+
         protected override async Task OnInitializedAsync()
         {
             try
             {
+                _loadedCatalogType = CatalogType;
                 var empTask = RMIssuanceService.GetEmployeesAsync();
                 var makerTask = RMIssuanceService.GetMakersAsync();
                 var matTask = RMIssuanceService.GetMaterialsAsync(CatalogType);
@@ -94,10 +97,22 @@ namespace Impulse.Pages.Stock.RMIssuance
 
                 Request.UserName = AuditService.GetCurrentUserName();
                 Request.MachineName = AuditService.GetClientIpAddress();
+                Request.ItemCatalogType = CatalogType;
             }
             catch (Exception ex)
             {
                 NotificationService.ShowError("Load Error", ex.Message);
+            }
+        }
+
+        protected override async Task OnParametersSetAsync()
+        {
+            if (_loadedCatalogType != -1 && _loadedCatalogType != CatalogType)
+            {
+                _loadedCatalogType = CatalogType;
+                Request.ItemCatalogType = CatalogType;
+                SelectedMaterial = null;
+                AllMaterials = (await RMIssuanceService.GetMaterialsAsync(CatalogType)).ToList();
             }
         }
 
@@ -291,7 +306,7 @@ namespace Impulse.Pages.Stock.RMIssuance
 
         private void Close()
         {
-            NavigationManager.NavigateTo("/stock");
+            NavigationManager.NavigateTo(CatalogType == 1 ? "/parts" : "/stock");
         }
 
         private async Task SaveAsync(bool saveAndNew)
@@ -339,6 +354,7 @@ namespace Impulse.Pages.Stock.RMIssuance
                 return;
             }
             Request.AuthorizedByEmpID = AuthorizedBy.Display;
+            Request.ItemCatalogType = CatalogType;
 
             IsSaving = true;
             StateHasChanged();

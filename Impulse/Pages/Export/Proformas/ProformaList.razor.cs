@@ -206,7 +206,8 @@ namespace Impulse.Pages.Export.Proformas
         private void EditProforma(ItemClickEventArgs e)
         {
             if (contextMenuRowItem == null) return;
-            NavManager.NavigateTo($"/export/proformas/new-proforma/{contextMenuRowItem.PInvoice}");
+            var returnUrl = Uri.EscapeDataString(NavManager.Uri);
+            NavManager.NavigateTo($"/export/proformas/new-proforma?pInvoice={Uri.EscapeDataString(contextMenuRowItem.PInvoice)}&returnUrl={returnUrl}");
         }
 
         private async Task DeleteProforma(ItemClickEventArgs e)

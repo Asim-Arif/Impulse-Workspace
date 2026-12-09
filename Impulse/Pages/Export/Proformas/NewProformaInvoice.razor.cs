@@ -15,6 +15,8 @@ namespace Impulse.Pages.Export.Proformas
     public partial class NewProformaInvoice
     {
         [Parameter] public string? PInvoice { get; set; }
+        [SupplyParameterFromQuery(Name = "pInvoice")] public string? QueryPInvoice { get; set; }
+        [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
 
         [Inject] private IProformaInvoiceService ProformaService { get; set; } = default!;
         [Inject] private NotificationService NotificationService { get; set; } = default!;
@@ -51,6 +53,15 @@ namespace Impulse.Pages.Export.Proformas
 
         protected override async Task OnInitializedAsync()
         {
+            if (string.IsNullOrWhiteSpace(PInvoice) && !string.IsNullOrWhiteSpace(QueryPInvoice))
+            {
+                PInvoice = QueryPInvoice;
+            }
+            if (!string.IsNullOrWhiteSpace(PInvoice))
+            {
+                PInvoice = Uri.UnescapeDataString(PInvoice);
+            }
+
             IsLoading = true;
             try
             {
@@ -328,7 +339,7 @@ namespace Impulse.Pages.Export.Proformas
                     if (!navigateAway && !IsEditMode)
                     {
                         // Switch to edit mode to stay
-                        NavManager.NavigateTo($"/export/proformas/new-proforma/{Proforma.PInvoice}");
+                        NavManager.NavigateTo($"/export/proformas/new-proforma?pInvoice={Uri.EscapeDataString(Proforma.PInvoice)}");
                     }
                     return true;
                 }
@@ -382,7 +393,7 @@ namespace Impulse.Pages.Export.Proformas
 
         private void GoBack()
         {
-            NavManager.NavigateTo("/export/proformas/proforma-list");
+            NavManager.NavigateTo(!string.IsNullOrWhiteSpace(ReturnUrl) ? ReturnUrl : "/export/proformas/proforma-list");
         }
 
         private void ShowSuccess(string msg)

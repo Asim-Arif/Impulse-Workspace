@@ -117,6 +117,7 @@ namespace DataAccessLibrary.Models.ViewModels.Stock
         public List<int> CheckedEntryIDs { get; set; } = new();
         public List<int> MaterialIssuanceEntryIDs { get; set; } = new();
         public List<ManualDeductionRowViewModel> ManualDeductions { get; set; } = new();
+        public int ItemCatalogType { get; set; } = 0;
     }
 
     // ---------------------------------------------------------------------------

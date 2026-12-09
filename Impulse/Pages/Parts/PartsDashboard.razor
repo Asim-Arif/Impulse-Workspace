@@ -1,5 +1,7 @@
 @page "/parts"
 @attribute [Authorize]
+@using DataAccessLibrary.Models.ViewModels.Parts
+@using Blazored.Typeahead
 
 <PageTitle>Parts &amp; Assembly — Impulse ERP</PageTitle>
 
@@ -39,6 +41,9 @@
                                     </a>
                                     <a href="/company/item-groups?catalogType=1" class="btn btn-sm btn-outline-primary">
                                         <i class="fas fa-layer-group me-1"></i>Parts Groups
+                                    </a>
+                                    <a href="/company/misc-setup/AdditionalGroups?catalogType=1" class="btn btn-sm btn-outline-primary">
+                                        <i class="fas fa-folder-tree me-1"></i>Additional Groups
                                     </a>
                                     <a href="/parts/variable-groups" class="btn btn-sm btn-outline-primary">
                                         <i class="fas fa-object-group me-1"></i>Variable Groups
@@ -111,26 +116,29 @@
                         <h6 class="fw-bold text-dark mb-1"><i class="fas fa-print text-primary me-2"></i>Parts &amp; Assembly Reports</h6>
                         <p class="text-secondary small mb-3">Launch Parts catalog, BOM, reverse-usage, and stock balance Crystal Reports directly.</p>
                         <div class="d-flex flex-wrap gap-2">
-                            <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.Parts_Catalogue)">
+                            <button type="button" class="btn btn-sm btn-outline-primary" @onclick='() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.Parts_Catalogue, "{Items_CC.InActive}=False")'>
                                 <i class="fas fa-print me-1"></i>Parts Catalogue
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.Items_Parts)">
-                                <i class="fas fa-print me-1"></i>Items Parts BOM
+                            <button type="button" class="btn btn-sm btn-outline-primary" @onclick="OpenItemPartsDetailModalAsync">
+                                <i class="fas fa-print me-1"></i>Item Parts Detail
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.Items_Parts_Detail_List)">
+                            <button type="button" class="btn btn-sm btn-outline-primary" @onclick='() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.Items_Parts_Detail_List, "{Items_CC.InActive}=False")'>
                                 <i class="fas fa-print me-1"></i>Items Parts Detail List
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.PartsList_Itemwise)">
-                                <i class="fas fa-print me-1"></i>Parts List (Item-wise)
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="OpenPartwiseItemsModalAsync">
+                                <i class="fas fa-print me-1"></i>Part-wise Items List
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.PartwiseMainItems)">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="PrintPartwiseMainItemsAsync">
                                 <i class="fas fa-print me-1"></i>Part-wise Main Items
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-warning" @onclick="() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.PartsWithSemiFinishStock)">
+                            <button type="button" class="btn btn-sm btn-outline-warning" @onclick='() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.PartsWithSemiFinishStock, "{VItemSFStock.NetQty}>0")'>
                                 <i class="fas fa-print me-1"></i>Parts Semi-Finish Stock
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-success" @onclick="() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.PartsWithFinishStock)">
+                            <button type="button" class="btn btn-sm btn-outline-success" @onclick='() => PrintSimpleReportAsync(Impulse.Constants.ReportNames.Parts.PartsWithFinishStock, "{VItemSFStock.NetQty}>0")'>
                                 <i class="fas fa-print me-1"></i>Parts Finish Stock
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-info" @onclick="OpenCncStatusModalAsync">
+                                <i class="fas fa-print me-1"></i>CNC Production Status
                             </button>
                         </div>
                     </div>
@@ -139,3 +147,70 @@
         </div>
     </div>
 </div>
+
+@if (ShowReportPromptModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+                <div class="modal-header border-bottom">
+                    <h6 class="modal-title fw-bold">
+                        <i class="fas fa-print text-primary me-2"></i>@ReportPromptTitle
+                    </h6>
+                    <button type="button" class="btn-close" @onclick="() => ShowReportPromptModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    @if (ReportPromptMode == "item-parts" || ReportPromptMode == "cnc-status")
+                    {
+                        <div class="mb-2" style="position: relative; z-index: 9999;">
+                            <label class="form-label small fw-semibold mb-1">Main Item @(ReportPromptMode == "cnc-status" ? "(Optional)" : "")</label>
+                            <BlazoredTypeahead SearchMethod="SearchMainItemsAsync"
+                                               @bind-Value="SelectedPromptMainItem"
+                                               Placeholder="Select main item..."
+                                               MaximumSuggestions="1000"
+                                               EnableDropDown="true">
+                                <SelectedTemplate Context="m">@m.DisplayText</SelectedTemplate>
+                                <ResultTemplate Context="m">@m.DisplayText</ResultTemplate>
+                            </BlazoredTypeahead>
+                        </div>
+                    }
+                    @if (ReportPromptMode == "partwise-items" || ReportPromptMode == "cnc-status")
+                    {
+                        <div class="mb-2" style="position: relative; z-index: 9998;">
+                            <label class="form-label small fw-semibold mb-1">Part @(ReportPromptMode == "cnc-status" ? "(Optional)" : "")</label>
+                            <BlazoredTypeahead SearchMethod="SearchPartsAsync"
+                                               @bind-Value="SelectedPromptPart"
+                                               Placeholder="Select part..."
+                                               MaximumSuggestions="1000"
+                                               EnableDropDown="true">
+                                <SelectedTemplate Context="p">@p.DisplayText</SelectedTemplate>
+                                <ResultTemplate Context="p">@p.DisplayText</ResultTemplate>
+                            </BlazoredTypeahead>
+                        </div>
+                    }
+                    @if (ReportPromptMode == "cnc-status")
+                    {
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Process (Optional)</label>
+                            <select class="form-select form-select-sm" @bind="SelectedPromptProcessId">
+                                <option value="0">&lt;All Processes&gt;</option>
+                                @foreach (var pr in ProcessesLookup)
+                                {
+                                    <option value="@pr.ProcessID">@pr.ProcessName</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => ShowReportPromptModal = false">
+                        <i class="fas fa-times me-1"></i>Cancel
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" @onclick="ConfirmPromptReportAsync">
+                        <i class="fas fa-print me-1"></i>Print Report
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}

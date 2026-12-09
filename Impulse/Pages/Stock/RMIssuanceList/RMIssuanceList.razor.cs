@@ -86,16 +86,19 @@ namespace Impulse.Pages.Stock.RMIssuanceList
         private EmployeeLookupModel? SelectedEmployee;
         private MakerLookupModel? SelectedVendor;
 
+        private int _loadedCatalogType = -1;
+
         protected override async Task OnInitializedAsync()
         {
             IsLoading = true;
             try
             {
+                _loadedCatalogType = CatalogType;
                 var groupsTask = RMIssuanceListService.GetRMGroupsAsync();
                 var deptsTask = RMIssuanceListService.GetDepartmentsAsync();
                 var empTask = RMIssuanceService.GetEmployeesAsync();
                 var makerTask = RMIssuanceService.GetMakersAsync();
-                var matTask = RMIssuanceService.GetMaterialsAsync();
+                var matTask = RMIssuanceService.GetMaterialsAsync(CatalogType);
 
                 await Task.WhenAll(groupsTask, deptsTask, empTask, makerTask, matTask);
 
@@ -114,6 +117,17 @@ namespace Impulse.Pages.Stock.RMIssuanceList
             finally
             {
                 IsLoading = false;
+            }
+        }
+
+        protected override async Task OnParametersSetAsync()
+        {
+            if (_loadedCatalogType != -1 && _loadedCatalogType != CatalogType)
+            {
+                _loadedCatalogType = CatalogType;
+                SelectedMaterial = null;
+                AllMaterials = (await RMIssuanceService.GetMaterialsAsync(CatalogType)).ToList();
+                await RefreshData();
             }
         }
 

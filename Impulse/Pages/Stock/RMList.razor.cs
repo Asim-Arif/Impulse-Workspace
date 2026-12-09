@@ -96,6 +96,7 @@ namespace Impulse.Pages.Stock
             {
                 _loadedCatalogType = EffectiveCatalogType;
                 currentPage = 1;
+                await LoadFilters();
                 reload = true;
             }
             if (reload)
@@ -110,10 +111,11 @@ namespace Impulse.Pages.Stock
             {
                 groups = await DbHelper.GetListAsync<RMGroupViewModel>("ID, Description", "RMGroups", "ORDER BY Description");
                 usedInItems = await DbHelper.GetListAsync<UsedInItemModel>("DISTINCT ItemID", "ItemsRMComp", "ORDER BY ItemID");
+                string rmCatalogCond = IsPartsLicensed ? $" AND ISNULL(Item_Catalog_Type, 0) = {EffectiveCatalogType}" : "";
                 rmLookup = await DbHelper.GetListAsync<RMLookupModel>(
                     "RMID, RMID1, RMName, RMSize, SizeUnit",
                     "RM",
-                    $"WHERE Sampling = {SamplingFlag} ORDER BY RMID1");
+                    $"WHERE Sampling = {SamplingFlag}{rmCatalogCond} ORDER BY RMID1");
 
                 breachSummary = await RMDataAccess.GetStockBreachSummaryAsync();
             }
@@ -478,7 +480,9 @@ namespace Impulse.Pages.Stock
                 return;
             }
             // Legacy frmNewRM.AddNew(bSampling, True, lRMID_For_Copy)
-            NavigationManager.NavigateTo($"/newrm/copy/{item.RMID}");
+            string returnUrl = Uri.EscapeDataString(EffectiveCatalogType == 1 ? "/rmlist?catalogType=1" : "/rmlist");
+            string qs = EffectiveCatalogType == 1 ? $"?catalogType=1&returnUrl={returnUrl}" : $"?returnUrl={returnUrl}";
+            NavigationManager.NavigateTo($"/newrm/copy/{item.RMID}{qs}");
         }
 
         private void ViewStockHistory(ItemClickEventArgs? e = null)
@@ -509,7 +513,9 @@ namespace Impulse.Pages.Stock
 
         private void NewRM(ItemClickEventArgs? e = null)
         {
-            NavigationManager.NavigateTo("/newrm");
+            string returnUrl = Uri.EscapeDataString(EffectiveCatalogType == 1 ? "/rmlist?catalogType=1" : "/rmlist");
+            string qs = EffectiveCatalogType == 1 ? $"?catalogType=1&returnUrl={returnUrl}" : $"?returnUrl={returnUrl}";
+            NavigationManager.NavigateTo($"/newrm{qs}");
         }
 
         private void NewCategory(ItemClickEventArgs? e = null)

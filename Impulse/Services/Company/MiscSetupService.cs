@@ -15,14 +15,14 @@ namespace Impulse.Services.Company
             _dataAccess = dataAccess;
         }
 
-        public Task<List<GenericLookupModel>> GetLookupDataAsync(MiscSetupConfig config)
+        public Task<List<GenericLookupModel>> GetLookupDataAsync(MiscSetupConfig config, int? catalogType = null)
         {
-            return _dataAccess.GetLookupDataAsync(config);
+            return _dataAccess.GetLookupDataAsync(config, catalogType);
         }
 
-        public Task<bool> InsertLookupDataAsync(MiscSetupConfig config, GenericLookupModel model)
+        public Task<bool> InsertLookupDataAsync(MiscSetupConfig config, GenericLookupModel model, int? catalogType = null)
         {
-            return _dataAccess.InsertLookupDataAsync(config, model);
+            return _dataAccess.InsertLookupDataAsync(config, model, catalogType);
         }
 
         public Task<bool> UpdateLookupDataAsync(MiscSetupConfig config, GenericLookupModel model)

@@ -287,6 +287,7 @@ namespace DataAccessLibrary.Models.ViewModels.Parts
         public int RMID { get; set; }
         public string RMCode { get; set; } = string.Empty;
         public string RMName { get; set; } = string.Empty;
+        public double CompQty { get; set; }
         public string DisplayText => string.IsNullOrWhiteSpace(RMCode) ? RMName : $"[{RMCode}] {RMName}";
     }
 
@@ -344,6 +345,81 @@ namespace DataAccessLibrary.Models.ViewModels.Parts
         public int Qty_Closed { get; set; }
         public int Qty_Stock { get; set; }
         public DateTime? DT { get; set; }
+        public string? UserName { get; set; }
+        public DateTime? DTEntry { get; set; }
+    }
+
+    public class PartsSfOpeningRow
+    {
+        public int PlacementId { get; set; } // P_P_P_Move_To_Semi_Finish_Placement.EntryID
+        public int MtsRefId { get; set; }    // P_P_P_Move_To_Semi_Finish.EntryID
+        public int PppRefId { get; set; }    // Parts_Production_Processwise.EntryID
+        public string ItemID_Part { get; set; } = string.Empty;
+        public string PartName { get; set; } = string.Empty;
+        public string ItemID_Main { get; set; } = string.Empty;
+        public string ProcessName { get; set; } = string.Empty;
+        public string StoreName { get; set; } = string.Empty;
+        public string RackNo { get; set; } = string.Empty;
+        public string ShelfNo { get; set; } = string.Empty;
+        public int Qty { get; set; }
+        public int NetQty { get; set; }
+        public DateTime? DT { get; set; }
+    }
+
+    public class PartsFinishPendingPlacementRow
+    {
+        public int EntryID { get; set; } // Parts_Main_Items_Adjustment.EntryID (P_M_I_A_RefID)
+        public int P_M_I_RefID { get; set; }
+        public string CustCode { get; set; } = string.Empty;
+        public string OrderNo { get; set; } = string.Empty;
+        public string ItemID { get; set; } = string.Empty;
+        public string ItemName { get; set; } = string.Empty;
+        public int Qty_Stock { get; set; }
+        public int Qty_Placed { get; set; }
+        public int PendingQty => Math.Max(0, Qty_Stock - Qty_Placed);
+        public DateTime? DT { get; set; }
+        public bool Opening { get; set; }
+    }
+
+    public class PartsFinishShelfStockRow
+    {
+        public int EntryID { get; set; } // Parts_Main_Items_Adjustment_Stock_Placement.EntryID (PMIASP_RefID)
+        public string ItemID { get; set; } = string.Empty;
+        public string ItemName { get; set; } = string.Empty;
+        public int Shelf_RefID { get; set; }
+        public string StoreName { get; set; } = string.Empty;
+        public string RackNo { get; set; } = string.Empty;
+        public string ShelfNo { get; set; } = string.Empty;
+        public int Qty { get; set; }
+        public int Qty_Adjusted { get; set; }
+        public int NetQty { get; set; }
+        public DateTime? DT { get; set; }
+        public bool Opening { get; set; }
+    }
+
+    public class PartsWorkOrderItemForFinishAdjRow
+    {
+        public int PWOI_RefID { get; set; }
+        public int PWO_RefID { get; set; }
+        public string CustCode { get; set; } = string.Empty;
+        public string OrderNo { get; set; } = string.Empty;
+        public string ItemID { get; set; } = string.Empty;
+        public string ItemName { get; set; } = string.Empty;
+        public int Production_Qty { get; set; }
+        public int AlreadyAdjusted { get; set; }
+        public int FinishStockInHand { get; set; }
+        public int RemainingQty => Math.Max(0, Production_Qty - AlreadyAdjusted);
+    }
+
+    public class PartsWoFinishAdjHistoryRow
+    {
+        public int EntryID { get; set; }
+        public int PWOI_RefID { get; set; }
+        public string CustCode { get; set; } = string.Empty;
+        public string OrderNo { get; set; } = string.Empty;
+        public string ItemID { get; set; } = string.Empty;
+        public string ItemName { get; set; } = string.Empty;
+        public int Qty { get; set; }
         public string? UserName { get; set; }
         public DateTime? DTEntry { get; set; }
     }

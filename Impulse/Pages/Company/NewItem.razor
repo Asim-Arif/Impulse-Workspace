@@ -203,7 +203,7 @@
                         <GeneralInfoTab Item="Item" Units="Units" ItemTypes="ItemTypes" />
                     </div>
                     <div class="tab-pane fade @(ActiveTab == "Processes" ? "show active" : "")" role="tabpanel">
-                        <ProcessesTab Item="Item" />
+                        <ProcessesTab Item="Item" CatalogType="@EffectiveCatalogType" />
                     </div>
                     <div class="tab-pane fade @(ActiveTab == "Weight" ? "show active" : "")" role="tabpanel">
                         <WeightTab Item="Item" />

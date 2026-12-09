@@ -252,9 +252,23 @@ namespace DataAccessLibrary.DAC.Production
             return true;
         }
 
-        public async Task<List<LookupItemInt>> GetAvailableProcessesLookupAsync()
+        public async Task<List<LookupItemInt>> GetAvailableProcessesLookupAsync(int? catalogType = null)
         {
             using IDbConnection db = new SqlConnection(ConnectionString);
+            if (catalogType.HasValue)
+            {
+                var hasCol = await db.ExecuteScalarAsync<int?>(
+                    "SELECT COL_LENGTH('dbo.Processes', 'Item_Catalog_Type')");
+                if (hasCol.HasValue)
+                {
+                    const string filteredSql = @"
+                        SELECT ProcessID AS Id, Code + ' - ' + ISNULL(Description, '') AS Name
+                        FROM Processes
+                        WHERE ISNULL(Item_Catalog_Type, 0) = @CatalogType
+                        ORDER BY Code";
+                    return (await db.QueryAsync<LookupItemInt>(filteredSql, new { CatalogType = catalogType.Value })).ToList();
+                }
+            }
             const string sql = "SELECT ProcessID AS Id, Code + ' - ' + ISNULL(Description, '') AS Name FROM Processes ORDER BY Code";
             var list = (await db.QueryAsync<LookupItemInt>(sql)).ToList();
             return list;

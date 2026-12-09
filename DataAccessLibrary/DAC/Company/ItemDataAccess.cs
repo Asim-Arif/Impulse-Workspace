@@ -38,11 +38,20 @@ namespace DataAccessLibrary.DAC.Company
             }
         }
 
-        public async Task<List<ItemGroupModel>> GetItemGroupsAsync()
+        public async Task<List<ItemGroupModel>> GetItemGroupsAsync(int? catalogType = null)
         {
             try
             {
                 using IDbConnection db = new SqlConnection(_connectionString);
+                if (catalogType.HasValue)
+                {
+                    var hasCol = await db.ExecuteScalarAsync<int?>("SELECT COL_LENGTH('dbo.ItemGroups', 'Item_Catalog_Type')");
+                    if (hasCol.HasValue)
+                    {
+                        const string filteredSql = "SELECT ID, Description, MainGroup_RefID FROM ItemGroups WHERE ISNULL(Item_Catalog_Type, 0) = @CatalogType ORDER BY Description";
+                        return (await db.QueryAsync<ItemGroupModel>(filteredSql, new { CatalogType = catalogType.Value })).ToList();
+                    }
+                }
                 const string sql = "SELECT ID, Description, MainGroup_RefID FROM ItemGroups ORDER BY Description";
                 var result = await db.QueryAsync<ItemGroupModel>(sql);
                 return result.ToList();
@@ -54,11 +63,20 @@ namespace DataAccessLibrary.DAC.Company
             }
         }
 
-        public async Task<List<ItemMainGroupModel>> GetMainGroupsAsync()
+        public async Task<List<ItemMainGroupModel>> GetMainGroupsAsync(int? catalogType = null)
         {
             try
             {
                 using IDbConnection db = new SqlConnection(_connectionString);
+                if (catalogType.HasValue)
+                {
+                    var hasCol = await db.ExecuteScalarAsync<int?>("SELECT COL_LENGTH('dbo.ItemGroupsMain', 'Item_Catalog_Type')");
+                    if (hasCol.HasValue)
+                    {
+                        const string filteredSql = "SELECT MainGroupID, MainGroupName FROM ItemGroupsMain WHERE ISNULL(Item_Catalog_Type, 0) = @CatalogType ORDER BY MainGroupName";
+                        return (await db.QueryAsync<ItemMainGroupModel>(filteredSql, new { CatalogType = catalogType.Value })).ToList();
+                    }
+                }
                 const string sql = "SELECT MainGroupID, MainGroupName FROM ItemGroupsMain ORDER BY MainGroupName";
                 var result = await db.QueryAsync<ItemMainGroupModel>(sql);
                 return result.ToList();
@@ -384,11 +402,26 @@ namespace DataAccessLibrary.DAC.Company
             }
         }
 
-        public async Task<List<ProcessGroupLookupModel>> GetProcessGroupsLookupAsync()
+        public async Task<List<ProcessGroupLookupModel>> GetProcessGroupsLookupAsync(int? catalogType = null)
         {
             try
             {
                 using IDbConnection db = new SqlConnection(_connectionString);
+                if (catalogType.HasValue)
+                {
+                    var hasCol = await db.ExecuteScalarAsync<int?>("SELECT COL_LENGTH('dbo.ProcessGroups', 'Item_Catalog_Type')");
+                    if (hasCol.HasValue)
+                    {
+                        const string filteredSql = @"
+                            SELECT EntryID, ISNULL(GroupName, '') AS GroupName
+                            FROM ProcessGroups
+                            WHERE ISNULL(Item_Catalog_Type, 0) = @CatalogType
+                            ORDER BY GroupName";
+                        var filtered = await db.QueryAsync<ProcessGroupLookupModel>(filteredSql, new { CatalogType = catalogType.Value });
+                        return filtered.ToList();
+                    }
+                }
+
                 const string sql = "SELECT EntryID, ISNULL(GroupName, '') AS GroupName FROM ProcessGroups ORDER BY GroupName";
                 var result = await db.QueryAsync<ProcessGroupLookupModel>(sql);
                 return result.ToList();
@@ -400,29 +433,50 @@ namespace DataAccessLibrary.DAC.Company
             }
         }
 
-        public async Task<List<ProcessItemLookupModel>> GetProcessesLookupAsync(int? groupId = null)
+        public async Task<List<ProcessItemLookupModel>> GetProcessesLookupAsync(int? groupId = null, int? catalogType = null)
         {
             try
             {
                 using IDbConnection db = new SqlConnection(_connectionString);
+                bool filterByCatalog = false;
+                if (catalogType.HasValue)
+                {
+                    var hasCol = await db.ExecuteScalarAsync<int?>("SELECT COL_LENGTH('dbo.Processes', 'Item_Catalog_Type')");
+                    filterByCatalog = hasCol.HasValue;
+                }
+
                 if (groupId.HasValue && groupId.Value > 0)
                 {
-                    const string sql = @"
-                        SELECT P.ProcessID, P.Description, P.Code, ISNULL(PGP.Scanning, 0) AS Scanning, PGP.SeqNo
-                        FROM ProcessGroupsProcesses PGP
-                        INNER JOIN Processes P ON PGP.Process_RefID = P.ProcessID
-                        WHERE PGP.Group_RefID = @GroupID
-                        ORDER BY PGP.SeqNo";
-                    var result = await db.QueryAsync<ProcessItemLookupModel>(sql, new { GroupID = groupId.Value });
+                    string sql = filterByCatalog
+                        ? @"
+                            SELECT P.ProcessID, P.Description, P.Code, ISNULL(PGP.Scanning, 0) AS Scanning, PGP.SeqNo
+                            FROM ProcessGroupsProcesses PGP
+                            INNER JOIN Processes P ON PGP.Process_RefID = P.ProcessID
+                            WHERE PGP.Group_RefID = @GroupID
+                              AND ISNULL(P.Item_Catalog_Type, 0) = @CatalogType
+                            ORDER BY PGP.SeqNo"
+                        : @"
+                            SELECT P.ProcessID, P.Description, P.Code, ISNULL(PGP.Scanning, 0) AS Scanning, PGP.SeqNo
+                            FROM ProcessGroupsProcesses PGP
+                            INNER JOIN Processes P ON PGP.Process_RefID = P.ProcessID
+                            WHERE PGP.Group_RefID = @GroupID
+                            ORDER BY PGP.SeqNo";
+                    var result = await db.QueryAsync<ProcessItemLookupModel>(sql, new { GroupID = groupId.Value, CatalogType = catalogType ?? 0 });
                     return result.ToList();
                 }
                 else
                 {
-                    const string sql = @"
-                        SELECT ProcessID, Description, Code, CAST(0 AS bit) AS Scanning, SNo AS SeqNo
-                        FROM Processes
-                        ORDER BY SNo";
-                    var result = await db.QueryAsync<ProcessItemLookupModel>(sql);
+                    string sql = filterByCatalog
+                        ? @"
+                            SELECT ProcessID, Description, Code, CAST(0 AS bit) AS Scanning, SNo AS SeqNo
+                            FROM Processes
+                            WHERE ISNULL(Item_Catalog_Type, 0) = @CatalogType
+                            ORDER BY SNo"
+                        : @"
+                            SELECT ProcessID, Description, Code, CAST(0 AS bit) AS Scanning, SNo AS SeqNo
+                            FROM Processes
+                            ORDER BY SNo";
+                    var result = await db.QueryAsync<ProcessItemLookupModel>(sql, new { CatalogType = catalogType ?? 0 });
                     return result.ToList();
                 }
             }

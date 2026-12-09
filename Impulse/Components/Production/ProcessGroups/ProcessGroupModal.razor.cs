@@ -54,7 +54,7 @@ namespace Impulse.Components.Production.ProcessGroups
         {
             try
             {
-                AvailableProcesses = await ProcessGroupService.GetAvailableProcessesLookupAsync();
+                AvailableProcesses = await ProcessGroupService.GetAvailableProcessesLookupAsync(Group?.Item_Catalog_Type);
             }
             catch (Exception ex)
             {

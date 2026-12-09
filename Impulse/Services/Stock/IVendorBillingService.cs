@@ -9,14 +9,14 @@ namespace Impulse.Services.Stock
     {
         Task<IEnumerable<VendorLookupModel>> GetVendorsAsync();
         Task<IEnumerable<AccountLookupModel>> GetActiveAccountsAsync();
-        Task<IEnumerable<VendorBillingRowViewModel>> GetUnpostedReceivingsAsync(string vendorAccNo, DateTime dateFrom, DateTime dateTo);
-        Task<IEnumerable<MaterialDeductionRowViewModel>> GetMaterialIssuancesAsync(string vendorAccNo);
+        Task<IEnumerable<VendorBillingRowViewModel>> GetUnpostedReceivingsAsync(string vendorAccNo, DateTime dateFrom, DateTime dateTo, int catalogType = 0);
+        Task<IEnumerable<MaterialDeductionRowViewModel>> GetMaterialIssuancesAsync(string vendorAccNo, int catalogType = 0);
         Task<decimal> GetShortTermDeductionAsync(string vendorAccNo);
         Task<decimal> GetLongTermDeductionAsync(string vendorAccNo);
         Task<int> GetNextBillNoAsync(string vendorAccNo);
         Task UpdateReceivingRateAsync(int entryId, float newRate);
         Task HideFromBillingAsync(int entryId, string userName, string machineName);
-        Task<List<int>> GetPendingBillingEntryIdsAsync(DateTime dateFrom, DateTime dateTo);
+        Task<List<int>> GetPendingBillingEntryIdsAsync(DateTime dateFrom, DateTime dateTo, int catalogType = 0);
         Task<(int BillNo, string VchrNo)> SavePostedBillAsync(VendorBillingPostModel model);
     }
 }

@@ -83,6 +83,8 @@ namespace Impulse.Pages.Stock.MaterialPlacement
         private int CurrentUserId = 0;
         private string CurrentUserName = "System";
 
+        private int _loadedCatalogType = -1;
+
         protected override async Task OnInitializedAsync()
         {
             var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
@@ -96,8 +98,19 @@ namespace Impulse.Pages.Stock.MaterialPlacement
                 }
             }
 
+            _loadedCatalogType = CatalogType;
             // Load Initial Grid
             await LoadGridDataAsync();
+        }
+
+        protected override async Task OnParametersSetAsync()
+        {
+            if (_loadedCatalogType != -1 && _loadedCatalogType != CatalogType)
+            {
+                _loadedCatalogType = CatalogType;
+                SelectedMaterial = null;
+                await LoadGridDataAsync();
+            }
         }
 
         private async Task LoadGridDataAsync()
@@ -134,8 +147,11 @@ namespace Impulse.Pages.Stock.MaterialPlacement
         {
             using (IDbConnection db = new SqlConnection(Configuration.GetConnectionString("DefaultConnection")))
             {
-                string sql = "SELECT RMID1 AS MaterialID, RMName AS MaterialName FROM RM WHERE RMName LIKE @Search ORDER BY RMName";
-                return await db.QueryAsync<DropdownMaterial>(sql, new { Search = $"%{searchText}%" });
+                var hasCatalogCol = await db.ExecuteScalarAsync<int?>(
+                    "SELECT COL_LENGTH('dbo.RM', 'Item_Catalog_Type')");
+                string catFilter = hasCatalogCol.HasValue ? " AND ISNULL(Item_Catalog_Type, 0) = @CatalogType" : "";
+                string sql = $"SELECT RMID1 AS MaterialID, RMName AS MaterialName FROM RM WHERE RMName LIKE @Search{catFilter} ORDER BY RMName";
+                return await db.QueryAsync<DropdownMaterial>(sql, new { Search = $"%{searchText}%", CatalogType });
             }
         }
 

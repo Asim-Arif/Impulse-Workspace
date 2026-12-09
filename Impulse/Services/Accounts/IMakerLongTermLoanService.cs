@@ -9,7 +9,7 @@ namespace Impulse.Services.Accounts
         Task<List<MakerAccountModel>> GetMakerAccountsAsync();
         Task<decimal> GetMakerBalanceAsync(string accNo);
         Task<List<MakerMasterPoModel>> GetMakerMasterPOsAsync(long vendId, string accNo);
-        Task<MakerMasterPoModel> GetMasterPoDetailsAsync(string masterPoNo, bool isVendor);
+        Task<MakerMasterPoModel> GetMasterPoDetailsAsync(string masterPoNo, bool isVendor, long vendId = 0, string? accNo = null);
         Task<string> SaveLoanAsync(MakerLongTermLoanDto dto);
     }
 }

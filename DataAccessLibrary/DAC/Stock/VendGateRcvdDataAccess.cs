@@ -24,8 +24,10 @@ namespace DataAccessLibrary.DAC.Stock
         public async Task<List<object>> GetVendorsWithPendingOrdersAsync(int catalogType = 0)
         {
             using IDbConnection connection = new SqlConnection(_config.GetConnectionString("DefaultConnection"));
-            string catFilter = catalogType == 1
-                ? " WHERE v.PONo IN (SELECT OrderNo FROM dbo.VendOrders WHERE ISNULL(Item_Catalog_Type, 0) = 1)"
+            var hasCatalogCol = await connection.ExecuteScalarAsync<int?>(
+                "SELECT COL_LENGTH('dbo.VendOrders', 'Item_Catalog_Type')");
+            string catFilter = hasCatalogCol.HasValue
+                ? " WHERE v.PONo IN (SELECT OrderNo FROM dbo.VendOrders WHERE ISNULL(Item_Catalog_Type, 0) = @CatalogType)"
                 : string.Empty;
             string sql = $@"
                 SELECT DISTINCT v.VendID as AccNo, a.AccTitle 
@@ -33,22 +35,24 @@ namespace DataAccessLibrary.DAC.Stock
                 INNER JOIN VVenders a ON v.VendID = a.AccNo
                 {catFilter}
                 ORDER BY a.AccTitle";
-            var result = await connection.QueryAsync(sql);
+            var result = await connection.QueryAsync(sql, new { CatalogType = catalogType });
             return result.ToList();
         }
 
         public async Task<List<string>> GetPendingOrdersAsync(string vendId, int catalogType = 0)
         {
             using IDbConnection connection = new SqlConnection(_config.GetConnectionString("DefaultConnection"));
-            string catFilter = catalogType == 1
-                ? " AND PONo IN (SELECT OrderNo FROM dbo.VendOrders WHERE ISNULL(Item_Catalog_Type, 0) = 1)"
+            var hasCatalogCol = await connection.ExecuteScalarAsync<int?>(
+                "SELECT COL_LENGTH('dbo.VendOrders', 'Item_Catalog_Type')");
+            string catFilter = hasCatalogCol.HasValue
+                ? " AND PONo IN (SELECT OrderNo FROM dbo.VendOrders WHERE ISNULL(Item_Catalog_Type, 0) = @CatalogType)"
                 : string.Empty;
             string sql = $@"
                 SELECT DISTINCT PONo + ' (' + CAST(RunningPONo AS VARCHAR(50)) + ')' AS OrderText, PONo
                 FROM VVendOrdersToRcv 
                 WHERE VendID = @VendID {catFilter}
                 ORDER BY OrderText";
-            var result = await connection.QueryAsync<string>(sql, new { VendID = vendId });
+            var result = await connection.QueryAsync<string>(sql, new { VendID = vendId, CatalogType = catalogType });
             return result.ToList();
         }
 

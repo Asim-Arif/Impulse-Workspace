@@ -1,5 +1,6 @@
 using DataAccessLibrary.Models.ViewModels.Company;
 using Impulse.Models.License;
+using Impulse.Services;
 using Impulse.Services.Company;
 using Impulse.Services.Licensing;
 using Microsoft.AspNetCore.Components;
@@ -36,6 +37,7 @@ namespace Impulse.Pages.Company
         // ── Injected services ────────────────────────────────────────────────
         [Inject] public IItemService ItemService { get; set; } = default!;
         [Inject] public ILicenseService LicenseService { get; set; } = default!;
+        [Inject] public IDBHelperService DbHelper { get; set; } = default!;
         [Inject] public NavigationManager NavigationManager { get; set; } = default!;
         [Inject] public Radzen.NotificationService NotificationService { get; set; } = default!;
 
@@ -178,8 +180,8 @@ namespace Impulse.Pages.Company
             try
             {
                 var cats   = ItemService.GetCategoriesAsync();
-                var groups = ItemService.GetItemGroupsAsync();
-                var mains  = ItemService.GetMainGroupsAsync();
+                var groups = ItemService.GetItemGroupsAsync(EffectiveCatalogType);
+                var mains  = ItemService.GetMainGroupsAsync(EffectiveCatalogType);
                 var units  = ItemService.GetUnitsAsync();
                 var types  = ItemService.GetItemTypesAsync();
                 var foreignCatalogs = ItemService.GetForeignCatalogsLookupAsync();
@@ -187,6 +189,35 @@ namespace Impulse.Pages.Company
                 await Task.WhenAll(cats, groups, mains, units, types, foreignCatalogs);
 
                 Categories = await cats;
+                string partsCatIdStr = await DbHelper.getSingleStringValue("DataValue", "GeneralData", "WHERE DataName='Parts_Cat_ID'");
+                int partsCatId = 0;
+                bool hasPartsCatId = !string.IsNullOrWhiteSpace(partsCatIdStr) && int.TryParse(partsCatIdStr.Trim(), out partsCatId);
+
+                if (IsPartsMode)
+                {
+                    var filtered = hasPartsCatId
+                        ? Categories.Where(c => c.CatID == partsCatId).ToList()
+                        : new List<ItemCategoryModel>();
+                    if (filtered.Count == 0)
+                    {
+                        filtered = Categories.Where(c => string.Equals(c.Description?.Trim(), "Parts", StringComparison.OrdinalIgnoreCase)).ToList();
+                    }
+                    if (filtered.Count > 0)
+                    {
+                        Categories = filtered;
+                        if (IsAdd)
+                        {
+                            SelectedCategory = Categories[0];
+                            Item.CatID = SelectedCategory.CatID;
+                        }
+                    }
+                }
+                else
+                {
+                    Categories = Categories.Where(c =>
+                        !(hasPartsCatId && c.CatID == partsCatId) &&
+                        !string.Equals(c.Description?.Trim(), "Parts", StringComparison.OrdinalIgnoreCase)).ToList();
+                }
                 ItemGroups = await groups;
                 MainGroups = await mains;
                 Units      = await units;

@@ -31,6 +31,7 @@ namespace Impulse.Pages.Parts
         protected List<PartsLookupItem> MainItemsLookup { get; set; } = new();
         protected List<PartsLookupItem> DepartmentsLookup { get; set; } = new();
         protected List<(int ProcessID, string ProcessName)> ProcessesLookup { get; set; } = new();
+        protected List<(int ProcessID, string ProcessName)> SkipProcessesLookup { get; set; } = new();
 
         protected List<PartsProcesswiseRow> QcRows { get; set; } = new();
 
@@ -69,6 +70,7 @@ namespace Impulse.Pages.Parts
             _currentUser = auth.User?.Identity?.Name ?? "System";
 
             Customers = await PartsService.GetCustomersLookupAsync();
+            OrdersLookup = await PartsService.GetAllOrdersLookupAsync();
             PartsLookup = await PartsService.GetPartsCatalogLookupAsync();
             MainItemsLookup = await PartsService.GetMainItemsCatalogLookupAsync();
             DepartmentsLookup = await PartsService.GetDepartmentsLookupAsync();
@@ -103,7 +105,7 @@ namespace Impulse.Pages.Parts
             SelectedCustomer = cust;
             SelectedOrderNo = null;
             OrdersLookup = string.IsNullOrWhiteSpace(cust)
-                ? new List<string>()
+                ? await PartsService.GetAllOrdersLookupAsync()
                 : await PartsService.GetOrdersByCustomerAsync(cust);
         }
 
@@ -113,7 +115,7 @@ namespace Impulse.Pages.Parts
             ToDate = DateTime.Today;
             SelectedCustomer = null;
             SelectedOrderNo = null;
-            OrdersLookup.Clear();
+            OrdersLookup = await PartsService.GetAllOrdersLookupAsync();
             SelectedPart = null;
             SelectedMainItem = null;
             SelectedDepartment = null;
@@ -141,15 +143,70 @@ namespace Impulse.Pages.Parts
             bool check = e.Value is bool b && b;
             foreach (var r in QcRows)
             {
-                if (r.Accepted_QC && !r.Forward)
-                    r.IsSelected = check;
-                else
-                    r.IsSelected = false;
+                r.IsSelected = check && !r.Forward;
             }
+        }
+
+        protected async Task AcceptSelectedAsync()
+        {
+            var ids = QcRows.Where(x => x.IsSelected && !x.Accepted_QC && !x.Forward).Select(x => x.EntryID).ToList();
+            if (ids.Count == 0)
+            {
+                NotificationService.ShowWarning("Select Rows", "Please check at least one unaccepted (red) batch to accept into QC.");
+                return;
+            }
+            IsSaving = true;
+            try
+            {
+                var (ok, msg) = await PartsService.AcceptSelectedQcRowsAsync(ids, _currentUser, Environment.MachineName);
+                if (ok)
+                {
+                    NotificationService.ShowSuccess("Accepted", msg);
+                    await LoadDataAsync();
+                }
+                else NotificationService.ShowWarning("Notice", msg);
+            }
+            catch (Exception ex)
+            {
+                NotificationService.ShowError("Error", "Accept failed: " + ex.Message);
+            }
+            finally { IsSaving = false; }
+        }
+
+        protected async Task RejectSelectedAsync()
+        {
+            var ids = QcRows.Where(x => x.IsSelected && !x.Forward).Select(x => x.EntryID).ToList();
+            if (ids.Count == 0)
+            {
+                NotificationService.ShowWarning("Select Rows", "Please check at least one unforwarded batch to reject back to Production.");
+                return;
+            }
+            IsSaving = true;
+            try
+            {
+                var (ok, msg) = await PartsService.RejectSelectedQcRowsAsync(ids);
+                if (ok)
+                {
+                    NotificationService.ShowSuccess("Rejected", msg);
+                    await LoadDataAsync();
+                }
+                else NotificationService.ShowWarning("Notice", msg);
+            }
+            catch (Exception ex)
+            {
+                NotificationService.ShowError("Error", "Reject failed: " + ex.Message);
+            }
+            finally { IsSaving = false; }
         }
 
         protected async Task OnContextAcceptAsync(ItemClickEventArgs e)
         {
+            var checkedIds = QcRows.Where(x => x.IsSelected && !x.Accepted_QC && !x.Forward).Select(x => x.EntryID).ToList();
+            if (checkedIds.Count > 0)
+            {
+                await AcceptSelectedAsync();
+                return;
+            }
             if (e.Data is not PartsProcesswiseRow row) return;
             if (row.Accepted_QC)
             {
@@ -160,6 +217,29 @@ namespace Impulse.Pages.Parts
             if (ok)
             {
                 NotificationService.ShowSuccess("Accepted", msg);
+                await LoadDataAsync();
+            }
+            else NotificationService.ShowWarning("Notice", msg);
+        }
+
+        protected async Task OnContextRejectAsync(ItemClickEventArgs e)
+        {
+            var checkedIds = QcRows.Where(x => x.IsSelected && !x.Forward).Select(x => x.EntryID).ToList();
+            if (checkedIds.Count > 0)
+            {
+                await RejectSelectedAsync();
+                return;
+            }
+            if (e.Data is not PartsProcesswiseRow row) return;
+            if (row.Forward)
+            {
+                NotificationService.ShowWarning("Cannot Reject", "Already forwarded batches cannot be rejected.");
+                return;
+            }
+            var (ok, msg) = await PartsService.RejectSelectedQcRowsAsync(new List<int> { row.EntryID });
+            if (ok)
+            {
+                NotificationService.ShowSuccess("Rejected", msg);
                 await LoadDataAsync();
             }
             else NotificationService.ShowWarning("Notice", msg);
@@ -212,7 +292,7 @@ namespace Impulse.Pages.Parts
             }
         }
 
-        protected void OnContextSkipProcess(ItemClickEventArgs e)
+        protected async Task OnContextSkipProcessAsync(ItemClickEventArgs e)
         {
             if (e.Data is not PartsProcesswiseRow row) return;
             if (row.Forward)
@@ -221,6 +301,11 @@ namespace Impulse.Pages.Parts
                 return;
             }
             SkipTargetRow = row;
+            SkipProcessesLookup = await PartsService.GetPartSubsequentProcessesLookupAsync(row.ItemID_Part, row.ProcessID);
+            if (SkipProcessesLookup.Count == 0)
+            {
+                SkipProcessesLookup = ProcessesLookup.Where(x => x.ProcessID != row.ProcessID).ToList();
+            }
             SkipNewProcessId = row.NextProcessID ?? 0;
             ShowSkipModal = true;
         }
@@ -275,24 +360,28 @@ namespace Impulse.Pages.Parts
 
         protected async Task ConfirmBulkMoveToSfAsync()
         {
+            var items = MoveSfLines
+                .Where(x => x.MoveQty > 0)
+                .Select(x => (x.EntryID, x.MoveQty))
+                .ToList();
+            if (items.Count == 0)
+            {
+                NotificationService.ShowWarning("Validation", "Enter a move quantity greater than zero for at least one batch.");
+                return;
+            }
+
             IsSaving = true;
             try
             {
-                int moved = 0;
-                foreach (var line in MoveSfLines.Where(x => x.MoveQty > 0))
+                var (ok, msg) = await PartsService.MoveMultipleProcesswiseToSemiFinishAsync(
+                    items, "Moved from QC Dashboard", _currentUser, Environment.MachineName);
+                if (ok)
                 {
-                    var (ok, msg) = await PartsService.MoveProcesswiseToSemiFinishAsync(
-                        line.EntryID, line.MoveQty, "Moved from QC Dashboard", _currentUser, Environment.MachineName);
-                    if (!ok)
-                    {
-                        NotificationService.ShowWarning("Validation", msg);
-                        return;
-                    }
-                    moved++;
+                    NotificationService.ShowSuccess("Moved to Semi-Finish", msg);
+                    ShowMoveSfModal = false;
+                    await LoadDataAsync();
                 }
-                NotificationService.ShowSuccess("Moved to Semi-Finish", $"Moved {moved} batch(es) to Semi-Finish Stock.");
-                ShowMoveSfModal = false;
-                await LoadDataAsync();
+                else NotificationService.ShowWarning("Validation", msg);
             }
             catch (Exception ex)
             {

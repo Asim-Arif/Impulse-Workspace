@@ -34,6 +34,7 @@ namespace Impulse.Pages.Parts
 
         protected string? SelectedCustomer { get; set; }
         protected string? OrderNoFilter { get; set; }
+        protected string StatusFilter { get; set; } = "Open";
         protected DateTime? FromDate { get; set; } = DateTime.Today.AddMonths(-6);
         protected DateTime? ToDate { get; set; } = DateTime.Today;
 
@@ -55,7 +56,7 @@ namespace Impulse.Pages.Parts
             IsLoading = true;
             try
             {
-                WorkOrders = await PartsService.GetWorkOrdersAsync(SelectedCustomer, OrderNoFilter, FromDate, ToDate);
+                WorkOrders = await PartsService.GetWorkOrdersAsync(SelectedCustomer, OrderNoFilter, FromDate, ToDate, StatusFilter);
                 SelectedWorkOrder = null;
                 SelectedPartsStatus.Clear();
             }
@@ -143,10 +144,12 @@ namespace Impulse.Pages.Parts
 
         protected async Task PrintPtcPartsAsync(PartsWorkOrderListRow wo)
         {
+            // Mirror legacy frmParts_WorkOrder_List.frm:2029-2030 — passes PWOI_RefID (Work Order Item line ID)
+            int pwoiId = await PartsService.GetFirstWorkOrderItemIdAsync(wo.EntryID);
             await ReportNavigationService.PrintReportAsync(new ReportRequest
             {
                 ReportName = ReportNames.Parts.PTC_Parts,
-                Parameters = new Dictionary<string, object> { ["@WorkOrder_EntryID"] = wo.EntryID }
+                Parameters = new Dictionary<string, object> { ["@WorkOrder_EntryID"] = pwoiId > 0 ? pwoiId : wo.EntryID }
             });
         }
 
@@ -190,7 +193,7 @@ namespace Impulse.Pages.Parts
         {
             var from = (FromDate ?? DateTime.Today.AddMonths(-6)).ToString("yyyy,MM,dd");
             var to = (ToDate ?? DateTime.Today).ToString("yyyy,MM,dd");
-            string sel = $"{{FOrderItems.DT}} IN Date({from}) TO Date({to})";
+            string sel = $"{{Parts_Work_Order.DT_Promise}} IN Date({from}) TO Date({to})";
             if (!string.IsNullOrWhiteSpace(SelectedCustomer))
                 sel += $" AND {{FCustomerOrders.CustCode}}='{SelectedCustomer}'";
 

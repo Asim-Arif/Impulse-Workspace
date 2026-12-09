@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using DataAccessLibrary.Models.ViewModels.Parts;
+using Impulse.Constants;
 using Impulse.Models.License;
 using Impulse.Services;
 using Impulse.Services.Licensing;
@@ -18,6 +19,7 @@ namespace Impulse.Pages.Parts
         [Inject] private ILicenseService LicenseService { get; set; } = default!;
         [Inject] private INotificationService NotificationService { get; set; } = default!;
         [Inject] private AuthenticationStateProvider AuthStateProvider { get; set; } = default!;
+        [Inject] private IReportNavigationService ReportNavigationService { get; set; } = default!;
 
         [SupplyParameterFromQuery(Name = "orderNo")]
         public string? QueryOrderNo { get; set; }
@@ -38,6 +40,8 @@ namespace Impulse.Pages.Parts
         protected bool ShowAdjustModal { get; set; }
         protected PartsProductionWorkOrderPartRow? TargetWoPart { get; set; }
         protected List<SfAllocationLine> ShelfAllocations { get; set; } = new();
+        protected List<(int ProcessID, string ProcessName)> TargetPartProcesses { get; set; } = new();
+        protected int TargetProcessId { get; set; }
 
         private string _currentUser = "System";
 
@@ -90,9 +94,16 @@ namespace Impulse.Pages.Parts
             ShowAdjustModal = true;
             IsLoadingLots = true;
             ShelfAllocations.Clear();
+            TargetPartProcesses.Clear();
+            TargetProcessId = 0;
 
             try
             {
+                TargetPartProcesses = await PartsService.GetPartProcessesLookupAsync(row.ItemID_Part);
+                if (TargetPartProcesses.Count == 0)
+                    TargetPartProcesses = await PartsService.GetPartsProcessesLookupAsync();
+                TargetProcessId = TargetPartProcesses.FirstOrDefault().ProcessID;
+
                 var lots = await PartsService.GetAvailableSfPlacementsForPartAsync(row.ItemID_Part);
                 int need = Math.Max(0, row.RemainingToStart);
                 foreach (var l in lots)
@@ -132,11 +143,17 @@ namespace Impulse.Pages.Parts
                 return;
             }
 
+            if (TargetProcessId <= 0)
+            {
+                NotificationService.ShowWarning("Validation", "Please select the target Process to issue the pulled Semi-Finish parts to.");
+                return;
+            }
+
             IsSaving = true;
             try
             {
                 var (ok, msg) = await PartsService.SaveSfToProductionAdjustmentAsync(
-                    TargetWoPart.EntryID, allocs, _currentUser, Environment.MachineName);
+                    TargetWoPart.EntryID, allocs, _currentUser, Environment.MachineName, TargetProcessId);
                 if (ok)
                 {
                     NotificationService.ShowSuccess("SF Adjusted", msg);
@@ -153,6 +170,15 @@ namespace Impulse.Pages.Parts
             {
                 IsSaving = false;
             }
+        }
+
+        protected async Task PrintSemiFinishStockAsync()
+        {
+            await ReportNavigationService.PrintReportAsync(new ReportRequest
+            {
+                ReportName = ReportNames.Parts.PartsWithSemiFinishStock,
+                SelectionFormula = "{VItemSFStock.NetQty}>0"
+            });
         }
 
         public class SfAllocationLine

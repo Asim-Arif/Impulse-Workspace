@@ -19,6 +19,11 @@ namespace Impulse.Pages.Stock.VendorBilling
         [Inject] private Services.INotificationService NotificationService { get; set; }
         [Inject] private Services.IReportNavigationService ReportNavigation { get; set; }
 
+        [SupplyParameterFromQuery(Name = "catalogType")]
+        public int CatalogType { get; set; } = 0;
+
+        private int _loadedCatalogType = -1;
+
         // -----------------------------------------------------------------------
         // State
         // -----------------------------------------------------------------------
@@ -53,6 +58,22 @@ namespace Impulse.Pages.Stock.VendorBilling
             AllVendors = (await VendorBillingService.GetVendorsAsync()).ToList();
             AllAccounts = (await VendorBillingService.GetActiveAccountsAsync()).ToList();
             OnDateRangeChanged(); // set default dates for DateRangeIndex = 1 (Last 15 days)
+            _loadedCatalogType = CatalogType;
+        }
+
+        protected override async Task OnParametersSetAsync()
+        {
+            if (_loadedCatalogType != -1 && _loadedCatalogType != CatalogType)
+            {
+                _loadedCatalogType = CatalogType;
+                BillingRows.Clear();
+                MaterialRows.Clear();
+                Summary = new();
+                if (!string.IsNullOrEmpty(Filter.VendorAccNo))
+                {
+                    await LoadDataAsync();
+                }
+            }
         }
 
         // -----------------------------------------------------------------------
@@ -137,8 +158,8 @@ namespace Impulse.Pages.Stock.VendorBilling
                 MaterialRows.Clear();
                 StateHasChanged();
 
-                var billingTask = VendorBillingService.GetUnpostedReceivingsAsync(Filter.VendorAccNo, Filter.DateFrom, Filter.DateTo);
-                var materialTask = VendorBillingService.GetMaterialIssuancesAsync(Filter.VendorAccNo);
+                var billingTask = VendorBillingService.GetUnpostedReceivingsAsync(Filter.VendorAccNo, Filter.DateFrom, Filter.DateTo, CatalogType);
+                var materialTask = VendorBillingService.GetMaterialIssuancesAsync(Filter.VendorAccNo, CatalogType);
                 var shortTermTask = VendorBillingService.GetShortTermDeductionAsync(Filter.VendorAccNo);
                 var longTermTask = VendorBillingService.GetLongTermDeductionAsync(Filter.VendorAccNo);
 
@@ -342,7 +363,8 @@ namespace Impulse.Pages.Stock.VendorBilling
                     MachineName = machineName,
                     CheckedEntryIDs = checkedRows.Select(r => r.EntryID).ToList(),
                     MaterialIssuanceEntryIDs = MaterialRows.Select(r => r.EntryID).ToList(),
-                    ManualDeductions = ManualRows.ToList()
+                    ManualDeductions = ManualRows.ToList(),
+                    ItemCatalogType = CatalogType
                 };
 
                 // Atomic SQL transaction: duplicate check + locked BillNo + JV save + VenderPostedBills*

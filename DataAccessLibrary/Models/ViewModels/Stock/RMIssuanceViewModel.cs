@@ -23,6 +23,7 @@ namespace DataAccessLibrary.Models.ViewModels.Stock
 
         public string UserName { get; set; }
         public string MachineName { get; set; }
+        public int ItemCatalogType { get; set; } = 0;
     }
 
     public class RMIssuanceDetailRow

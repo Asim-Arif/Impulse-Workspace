@@ -134,6 +134,7 @@ namespace Impulse.Pages.Accounts.MakerShortTermLoan
 
         private async Task HandleMakerSelectionAsync(MakerAccountModel? maker)
         {
+            _selectedMasterPO = null;
             if (maker != null && !string.IsNullOrWhiteSpace(maker.AccNo))
             {
                 PreviousBalance = await MakerLoanService.GetMakerBalanceAsync(maker.AccNo);
@@ -143,16 +144,17 @@ namespace Impulse.Pages.Accounts.MakerShortTermLoan
             {
                 PreviousBalance = 0m;
                 MasterPOs = new List<MakerMasterPoModel>();
-                SelectedMasterPO = null;
             }
+            StateHasChanged();
         }
 
         private async Task HandleMasterPOSelectionAsync(MakerMasterPoModel? po)
         {
             if (po != null && !string.IsNullOrWhiteSpace(po.MasterPONo))
             {
-                bool isVendor = SelectedMaker != null && SelectedMaker.AccNo != null && SelectedMaker.AccNo.StartsWith("24-008");
-                var details = await MakerLoanService.GetMasterPoDetailsAsync(po.MasterPONo, isVendor);
+                long vendId = SelectedMaker?.VendID ?? 0;
+                string? accNo = SelectedMaker?.AccNo;
+                var details = await MakerLoanService.GetMasterPoDetailsAsync(po.MasterPONo, po.IsVendorPo, vendId, accNo);
                 if (details != null)
                 {
                     po.POValue = details.POValue;
@@ -242,6 +244,7 @@ namespace Impulse.Pages.Accounts.MakerShortTermLoan
         {
             if (string.IsNullOrWhiteSpace(text)) return await Task.FromResult(Makers);
             return await Task.FromResult(Makers.Where(m =>
+                (m.MakerNo != null && m.MakerNo.Contains(text, StringComparison.OrdinalIgnoreCase)) ||
                 (m.MakerName != null && m.MakerName.Contains(text, StringComparison.OrdinalIgnoreCase)) ||
                 (m.AccNo != null && m.AccNo.Contains(text, StringComparison.OrdinalIgnoreCase))));
         }

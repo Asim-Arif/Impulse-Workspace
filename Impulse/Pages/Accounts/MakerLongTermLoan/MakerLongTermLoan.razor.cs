@@ -133,6 +133,7 @@ namespace Impulse.Pages.Accounts.MakerLongTermLoan
 
         private async Task HandleMakerSelectionAsync(MakerAccountModel? maker)
         {
+            _selectedMasterPO = null;
             if (maker != null && !string.IsNullOrWhiteSpace(maker.AccNo))
             {
                 PreviousBalance = await MakerLoanService.GetMakerBalanceAsync(maker.AccNo);
@@ -142,16 +143,17 @@ namespace Impulse.Pages.Accounts.MakerLongTermLoan
             {
                 PreviousBalance = 0m;
                 MasterPOs = new List<MakerMasterPoModel>();
-                SelectedMasterPO = null;
             }
+            StateHasChanged();
         }
 
         private async Task HandleMasterPOSelectionAsync(MakerMasterPoModel? po)
         {
             if (po != null && !string.IsNullOrWhiteSpace(po.MasterPONo))
             {
-                bool isVendor = SelectedMaker != null && SelectedMaker.AccNo != null && SelectedMaker.AccNo.StartsWith("24-008");
-                var details = await MakerLoanService.GetMasterPoDetailsAsync(po.MasterPONo, isVendor);
+                long vendId = SelectedMaker?.VendID ?? 0;
+                string? accNo = SelectedMaker?.AccNo;
+                var details = await MakerLoanService.GetMasterPoDetailsAsync(po.MasterPONo, po.IsVendorPo, vendId, accNo);
                 if (details != null)
                 {
                     po.POValue = details.POValue;

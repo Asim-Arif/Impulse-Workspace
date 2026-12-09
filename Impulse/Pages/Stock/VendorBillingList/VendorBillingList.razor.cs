@@ -32,10 +32,22 @@ namespace Impulse.Pages.Stock.VendorBillingList
         }
         private FilterModel Filter = new();
 
+        private int _loadedCatalogType = -1;
+
         protected override async Task OnInitializedAsync()
         {
+            _loadedCatalogType = CatalogType;
             var rawVendors = await BillingListService.GetVendorsAsync();
             Vendors = rawVendors.ToList();
+        }
+
+        protected override async Task OnParametersSetAsync()
+        {
+            if (_loadedCatalogType != -1 && _loadedCatalogType != CatalogType)
+            {
+                _loadedCatalogType = CatalogType;
+                await LoadDataAsync();
+            }
         }
 
         private void OnDateRangeChanged()

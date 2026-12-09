@@ -34,16 +34,25 @@ namespace Impulse.Pages.Stock.NewRMPO
         [SupplyParameterFromQuery(Name = "catalogType")]
         public int CatalogType { get; set; } = 0;
 
-        protected override async Task OnInitializedAsync()
+        private int _loadedCatalogType = -1;
+        private string? _loadedOrderNo;
+
+        protected override async Task OnParametersSetAsync()
         {
+            if (_loadedCatalogType == CatalogType && _loadedOrderNo == OrderNo)
+                return;
+
+            _loadedCatalogType = CatalogType;
+            _loadedOrderNo = OrderNo;
+
             if (!string.IsNullOrEmpty(OrderNo))
             {
                 Order = await VendOrderService.GetVendOrderAsync(OrderNo);
                 if (Order == null || string.IsNullOrEmpty(Order.OrderNo))
                 {
                     NotificationService.Notify(NotificationSeverity.Error, "Error", "Order not found");
-                    NavigationManager.NavigateTo("/stock/new-rm-po");
-                    Order = new VendOrderViewModel();
+                    NavigationManager.NavigateTo(CatalogType == 1 ? "/stock/new-rm-po?catalogType=1" : "/stock/new-rm-po");
+                    Order = new VendOrderViewModel { ItemCatalogType = CatalogType };
                 }
             }
             else
@@ -85,7 +94,7 @@ namespace Impulse.Pages.Stock.NewRMPO
                 }
                 else
                 {
-                    NavigationManager.NavigateTo("/stock");
+                    NavigationManager.NavigateTo(CatalogType == 1 ? "/parts" : "/stock");
                 }
             }
             catch (Exception ex)

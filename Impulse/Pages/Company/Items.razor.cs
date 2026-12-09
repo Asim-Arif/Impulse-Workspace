@@ -78,6 +78,28 @@ namespace Impulse.Pages.Company
                 string catCond = IsPartsLicensed ? $"WHERE ISNULL(Item_Catalog_Type, 0) = {EffectiveCatalogType} " : string.Empty;
                 groups = await DbHelper.GetListAsync<ItemGroupModel>("ID, Description", "ItemGroups", catCond + "ORDER BY Description");
                 categories = await DbHelper.GetListAsync<ItemCategoryModel>("CatID, Description", "ItemCatagories", "ORDER BY Description");
+                if (IsPartsLicensed)
+                {
+                    string partsCatIdStr = await DbHelper.getSingleStringValue("DataValue", "GeneralData", "WHERE DataName='Parts_Cat_ID'");
+                    int partsCatId = 0;
+                    bool hasPartsCatId = !string.IsNullOrWhiteSpace(partsCatIdStr) && int.TryParse(partsCatIdStr.Trim(), out partsCatId);
+                    if (IsPartsMode)
+                    {
+                        var filteredCats = hasPartsCatId
+                            ? categories.Where(c => c.CatID == partsCatId).ToList()
+                            : new List<ItemCategoryModel>();
+                        if (filteredCats.Count == 0)
+                            filteredCats = categories.Where(c => string.Equals(c.Description?.Trim(), "Parts", StringComparison.OrdinalIgnoreCase)).ToList();
+                        if (filteredCats.Count > 0)
+                            categories = filteredCats;
+                    }
+                    else
+                    {
+                        categories = categories.Where(c =>
+                            !(hasPartsCatId && c.CatID == partsCatId) &&
+                            !string.Equals(c.Description?.Trim(), "Parts", StringComparison.OrdinalIgnoreCase)).ToList();
+                    }
+                }
                 mainGroups = await DbHelper.GetListAsync<ItemMainGroupModel>("MainGroupID, MainGroupName", "ItemGroupsMain", catCond + "ORDER BY MainGroupName");
             }
             catch (Exception ex)

@@ -23,6 +23,9 @@
                         <small class="text-muted">Close assembled main items against orders or transfer them to finished stock</small>
                     </div>
                     <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-info btn-sm" @onclick="PrintFinishStockAsync">
+                            <i class="fas fa-print me-1"></i>Print Finish Stock
+                        </button>
                         <a href="/parts/assembly" class="btn btn-outline-success btn-sm">
                             <i class="fas fa-tools me-1"></i>Assembly
                         </a>
@@ -36,20 +39,34 @@
                     <li class="nav-item">
                         <button type="button" class="nav-link @(ActiveTab == "open" ? "active fw-semibold" : "")"
                                 @onclick='() => ActiveTab = "open"'>
-                            <i class="fas fa-box-open me-1"></i>Assembled Items Pending Adjustment
+                            <i class="fas fa-box-open me-1"></i>Assembled Items Split / Close
                             <span class="badge bg-success ms-1">@PendingItems.Count</span>
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button type="button" class="nav-link @(ActiveTab == "wo-pull" ? "active fw-semibold" : "")"
+                                @onclick='() => ActiveTab = "wo-pull"'>
+                            <i class="fas fa-dolly-flatbed me-1"></i>Pull Finish Stock to Work Orders
+                            <span class="badge bg-primary ms-1">@WoFinishItems.Count</span>
                         </button>
                     </li>
                     <li class="nav-item">
                         <button type="button" class="nav-link @(ActiveTab == "history" ? "active fw-semibold" : "")"
                                 @onclick='() => ActiveTab = "history"'>
-                            <i class="fas fa-history me-1"></i>Adjustment History
+                            <i class="fas fa-history me-1"></i>Split / Close History
                             <span class="badge bg-secondary ms-1">@History.Count</span>
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button type="button" class="nav-link @(ActiveTab == "wo-history" ? "active fw-semibold" : "")"
+                                @onclick='() => ActiveTab = "wo-history"'>
+                            <i class="fas fa-list-alt me-1"></i>WO Pull History
+                            <span class="badge bg-info text-dark ms-1">@WoFinishHistory.Count</span>
                         </button>
                     </li>
                 </ul>
 
-                @if (ActiveTab == "open")
+                @if (ActiveTab == "open" || ActiveTab == "wo-pull")
                 {
                     <div class="row g-2 mb-3">
                         <div class="col-md-4">
@@ -131,7 +148,60 @@
                         </table>
                     </div>
                 }
-                else
+                else if (ActiveTab == "wo-pull")
+                {
+                    <div class="table-responsive" style="max-height: 62vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th>WO #</th>
+                                    <th>Customer / Order</th>
+                                    <th>Main Item</th>
+                                    <th class="text-end">WO Qty</th>
+                                    <th class="text-end">Adjusted</th>
+                                    <th class="text-end">Remaining</th>
+                                    <th class="text-end">Finish In Hand</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (WoFinishItems.Count == 0)
+                                {
+                                    <tr>
+                                        <td colspan="8" class="text-center text-muted py-4">No open Work Order items found.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var w in WoFinishItems)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">#@w.PWO_RefID</td>
+                                            <td>
+                                                <div class="fw-semibold">@w.CustCode</div>
+                                                <small class="text-muted">@w.OrderNo</small>
+                                            </td>
+                                            <td>
+                                                <div class="fw-semibold text-primary">@w.ItemID</div>
+                                                <small class="text-muted">@w.ItemName</small>
+                                            </td>
+                                            <td class="text-end">@w.Production_Qty</td>
+                                            <td class="text-end text-muted">@w.AlreadyAdjusted</td>
+                                            <td class="text-end fw-bold text-primary">@w.RemainingQty</td>
+                                            <td class="text-end fw-semibold @(w.FinishStockInHand > 0 ? "text-success" : "text-muted")">@w.FinishStockInHand</td>
+                                            <td class="text-end">
+                                                <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenWoPullModalAsync(w)">
+                                                    <i class="fas fa-dolly-flatbed me-1"></i>Pull Finish Stock
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else if (ActiveTab == "history")
                 {
                     <div class="table-responsive" style="max-height: 62vh; overflow-y: auto;">
                         <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
@@ -167,6 +237,51 @@
                                             </td>
                                             <td class="text-end fw-semibold">@h.Qty_Closed</td>
                                             <td class="text-end fw-semibold text-success">@h.Qty_Stock</td>
+                                            <td class="small text-muted">@h.UserName</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive" style="max-height: 62vh; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th>Adj #</th>
+                                    <th>Date</th>
+                                    <th>Customer / Order</th>
+                                    <th>Main Item</th>
+                                    <th class="text-end">Pulled Qty</th>
+                                    <th>By</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (WoFinishHistory.Count == 0)
+                                {
+                                    <tr>
+                                        <td colspan="6" class="text-center text-muted py-4">No Finish Stock to Work Order adjustments recorded yet.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var h in WoFinishHistory)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">#@h.EntryID</td>
+                                            <td>@(h.DTEntry?.ToString("dd-MMM-yy HH:mm") ?? "-")</td>
+                                            <td>
+                                                <div class="fw-semibold">@h.CustCode</div>
+                                                <small class="text-muted">@h.OrderNo</small>
+                                            </td>
+                                            <td>
+                                                <div class="fw-semibold text-primary">@h.ItemID</div>
+                                                <small class="text-muted">@h.ItemName</small>
+                                            </td>
+                                            <td class="text-end fw-bold text-success">@h.Qty</td>
                                             <td class="small text-muted">@h.UserName</td>
                                         </tr>
                                     }
@@ -217,6 +332,81 @@
                     </button>
                     <button type="button" class="btn btn-success btn-sm" @onclick="ConfirmAdjustAsync" disabled="@IsSaving">
                         <i class="fas fa-check me-1"></i>Save Adjustment
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowWoPullModal && TargetWoItem != null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45);">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow" style="border-radius: 12px;">
+                <div class="modal-header border-bottom">
+                    <h6 class="modal-title fw-bold">
+                        <i class="fas fa-dolly-flatbed text-primary me-2"></i>Pull Finish Stock — @TargetWoItem.ItemID
+                    </h6>
+                    <button type="button" class="btn-close" @onclick="() => ShowWoPullModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3 p-2 bg-light rounded small">
+                        <div><strong>Work Order:</strong> #@TargetWoItem.PWO_RefID &bull; <strong>Order:</strong> @TargetWoItem.OrderNo (@TargetWoItem.CustCode)</div>
+                        <div><strong>Main Item:</strong> [@TargetWoItem.ItemID] @TargetWoItem.ItemName &bull; <strong>Remaining Needed:</strong> @TargetWoItem.RemainingQty pcs</div>
+                    </div>
+                    @if (IsLoadingWoLots)
+                    {
+                        <div class="text-center py-4">
+                            <div class="spinner-border spinner-border-sm text-primary me-2"></div>Loading Finish Store shelves...
+                        </div>
+                    }
+                    else if (WoFinishAllocations.Count == 0)
+                    {
+                        <div class="alert alert-warning small mb-0">
+                            <i class="fas fa-exclamation-triangle me-1"></i>No finished stock available on shelves for <strong>@TargetWoItem.ItemID</strong>.
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="table-responsive" style="max-height: 40vh; overflow-y: auto;">
+                            <table class="table table-sm align-middle mb-0" style="font-size: 0.85rem;">
+                                <thead class="table-light text-secondary">
+                                    <tr>
+                                        <th>Store / Rack / Shelf</th>
+                                        <th>Date</th>
+                                        <th class="text-end">Available</th>
+                                        <th class="text-end" style="width: 130px;">Pull Qty</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var lot in WoFinishAllocations)
+                                    {
+                                        <tr>
+                                            <td><strong>@lot.StoreName</strong> / Rack @lot.RackNo / Shelf <span class="badge bg-light text-dark border">@lot.ShelfNo</span></td>
+                                            <td>@(lot.DT?.ToString("dd-MMM-yy") ?? "-")</td>
+                                            <td class="text-end fw-semibold text-success">@lot.NetQty</td>
+                                            <td>
+                                                <input type="number" class="form-control form-control-sm text-end"
+                                                       min="0" max="@lot.NetQty" @bind="lot.PullQty" />
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="mt-2 text-end small fw-bold">
+                            Total Pulling: <span class="text-primary">@WoFinishAllocations.Sum(x => x.PullQty)</span> pcs
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => ShowWoPullModal = false">
+                        <i class="fas fa-times me-1"></i>Cancel
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" @onclick="ConfirmWoPullAsync"
+                            disabled="@(IsSaving || WoFinishAllocations.Count == 0)">
+                        <i class="fas fa-check me-1"></i>Save Pull Adjustment
                     </button>
                 </div>
             </div>

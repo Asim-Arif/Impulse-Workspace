@@ -13,6 +13,7 @@ namespace Impulse.Services.Setup
         bool ShowCustomerOrderNo { get; }
         bool CanPostMakerBill { get; }
         bool CanEditMakerBillRate { get; }
+        bool HideUnauthorizedMenuLinks { get; }
         bool HasModuleAccess(string moduleName);
         bool IsModuleLicensed(string moduleName);
         bool HasOptionAccess(string optionId);

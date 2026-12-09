@@ -15,6 +15,7 @@ namespace DataAccessLibrary.Models.ViewModels.Accounts
     public class MakerMasterPoModel
     {
         public string MasterPONo { get; set; } = string.Empty;
+        public bool IsVendorPo { get; set; }
         public decimal POValue { get; set; }
         public decimal LTTaken { get; set; }
         public decimal STTaken { get; set; }

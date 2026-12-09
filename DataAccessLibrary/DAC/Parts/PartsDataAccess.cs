@@ -214,10 +214,20 @@ namespace DataAccessLibrary.DAC.Parts
             return (await db.QueryAsync<string>(sql, new { CustCode = custCode })).ToList();
         }
 
+        public async Task<List<string>> GetAllOrdersLookupAsync()
+        {
+            using var db = CreateConnection();
+            const string sql = @"
+                SELECT TOP 1000 OrderNo
+                FROM dbo.FCustomerOrders
+                ORDER BY DT DESC, OrderNo DESC";
+            return (await db.QueryAsync<string>(sql)).ToList();
+        }
+
         // ── Parts Work Orders ────────────────────────────────────────────────
 
         public async Task<List<PartsWorkOrderListRow>> GetWorkOrdersAsync(
-            string? custCode = null, string? orderNo = null, DateTime? fromDate = null, DateTime? toDate = null)
+            string? custCode = null, string? orderNo = null, DateTime? fromDate = null, DateTime? toDate = null, string? statusFilter = null)
         {
             using var db = CreateConnection();
             const string sql = @"
@@ -253,6 +263,11 @@ namespace DataAccessLibrary.DAC.Parts
                   AND (@OrderNo IS NULL OR w.OrderNo LIKE '%' + @OrderNo + '%')
                   AND (@FromDate IS NULL OR w.DT >= @FromDate)
                   AND (@ToDate IS NULL OR w.DT <= @ToDate)
+                  AND (
+                      @StatusFilter IS NULL
+                      OR (@StatusFilter = 'Open' AND ISNULL(pt.TotalPartsQty, 0) > ISNULL(dn.TotalDoneQty, 0))
+                      OR (@StatusFilter = 'Closed' AND ISNULL(pt.TotalPartsQty, 0) > 0 AND ISNULL(dn.TotalDoneQty, 0) >= ISNULL(pt.TotalPartsQty, 0))
+                  )
                 ORDER BY w.EntryID DESC";
 
             return (await db.QueryAsync<PartsWorkOrderListRow>(sql, new
@@ -260,8 +275,17 @@ namespace DataAccessLibrary.DAC.Parts
                 CustCode = string.IsNullOrWhiteSpace(custCode) ? null : custCode.Trim(),
                 OrderNo = string.IsNullOrWhiteSpace(orderNo) ? null : orderNo.Trim(),
                 FromDate = fromDate?.Date,
-                ToDate = toDate?.Date.AddDays(1).AddSeconds(-1)
+                ToDate = toDate?.Date.AddDays(1).AddSeconds(-1),
+                StatusFilter = string.IsNullOrWhiteSpace(statusFilter) || statusFilter == "All" ? null : statusFilter.Trim()
             }, commandTimeout: 60)).ToList();
+        }
+
+        public async Task<int> GetFirstWorkOrderItemIdAsync(int workOrderId)
+        {
+            using var db = CreateConnection();
+            return await db.QueryFirstOrDefaultAsync<int>(
+                "SELECT TOP 1 EntryID FROM dbo.Parts_Work_Order_Items WHERE PWO_RefID = @PWO_RefID ORDER BY EntryID",
+                new { PWO_RefID = workOrderId });
         }
 
         public async Task<PartsWorkOrderDto?> GetWorkOrderByIdAsync(int workOrderId)
@@ -433,6 +457,18 @@ namespace DataAccessLibrary.DAC.Parts
                 }
                 else
                 {
+                    // Guard matching legacy frmParts_WorkOrder_List.frm:1166-1171 — prevent destructive edit once in production
+                    int inProdCount = await db.ExecuteScalarAsync<int>(@"
+                        SELECT COUNT(1)
+                        FROM dbo.Parts_Production_Processwise ppp
+                        INNER JOIN dbo.Parts_Work_Order_Items_Parts p ON p.EntryID = ppp.P_W_O_I_P_RefID
+                        INNER JOIN dbo.Parts_Work_Order_Items i ON i.EntryID = p.PWOI_RefID
+                        WHERE i.PWO_RefID = @PWO_RefID",
+                        new { PWO_RefID = woId }, tx);
+
+                    if (inProdCount > 0)
+                        throw new InvalidOperationException("Work Order is already in production and cannot be edited.");
+
                     const string updHdr = @"
                         UPDATE dbo.Parts_Work_Order
                         SET CustCode = @CustCode, OrderNo = @OrderNo, DT = @DT, DT_Promise = @DT_Promise
@@ -624,7 +660,7 @@ namespace DataAccessLibrary.DAC.Parts
                     VALUES
                         (@P_P_A_RefID, @P_W_O_I_P_RefID, @ProcessID, @DT, @Qty, 0, 0,
                          1, 0, 0, 0, 0,
-                         @UserName, @MachineName, GETDATE(), @UserName, @MachineName, GETDATE());";
+                         @UserName, @MachineName, NULL, @UserName, @MachineName, GETDATE());";
 
                 await db.ExecuteAsync(insPpp, new
                 {
@@ -649,7 +685,8 @@ namespace DataAccessLibrary.DAC.Parts
         }
 
         public async Task<List<PartsProcesswiseRow>> GetProcesswiseProductionAsync(
-            string? custCode = null, string? orderNo = null, int? processId = null, bool onlyActive = true)
+            string? custCode = null, string? orderNo = null, int? processId = null, bool onlyActive = true,
+            DateTime? fromDate = null, DateTime? toDate = null)
         {
             using var db = CreateConnection();
             const string sql = @"
@@ -674,6 +711,7 @@ namespace DataAccessLibrary.DAC.Parts
                     ISNULL(Rejection, 0) AS Rejection,
                     ISNULL(ReWork, 0) AS ReWork,
                     ISNULL(Accepted, 0) AS Accepted,
+                    ISNULL(Accepted_Next, 0) AS Accepted_Next,
                     ISNULL(Forward, 0) AS Forward,
                     ISNULL(Accepted_QC, 0) AS Accepted_QC,
                     DT_QC,
@@ -684,10 +722,12 @@ namespace DataAccessLibrary.DAC.Parts
                     UserName,
                     DTEntry
                 FROM dbo.VParts_Production_Processwise
-                WHERE (@OnlyActive = 0 OR ISNULL(Forward, 0) = 0)
+                WHERE (@OnlyActive = 0 OR (ISNULL(Forward, 0) = 0 AND ISNULL(Accepted_QC, 0) = 0))
                   AND (@CustCode IS NULL OR CustCode = @CustCode)
                   AND (@OrderNo IS NULL OR OrderNo LIKE '%' + @OrderNo + '%')
                   AND (@ProcessID IS NULL OR ProcessID = @ProcessID)
+                  AND (@FromDate IS NULL OR DT >= @FromDate)
+                  AND (@ToDate IS NULL OR DT <= @ToDate)
                 ORDER BY EntryID DESC";
 
             return (await db.QueryAsync<PartsProcesswiseRow>(sql, new
@@ -695,7 +735,9 @@ namespace DataAccessLibrary.DAC.Parts
                 OnlyActive = onlyActive ? 1 : 0,
                 CustCode = string.IsNullOrWhiteSpace(custCode) ? null : custCode.Trim(),
                 OrderNo = string.IsNullOrWhiteSpace(orderNo) ? null : orderNo.Trim(),
-                ProcessID = processId.HasValue && processId.Value > 0 ? processId : null
+                ProcessID = processId.HasValue && processId.Value > 0 ? processId : null,
+                FromDate = fromDate?.Date,
+                ToDate = toDate?.Date.AddDays(1).AddSeconds(-1)
             }, commandTimeout: 60)).ToList();
         }
 
@@ -710,19 +752,153 @@ namespace DataAccessLibrary.DAC.Parts
             return (await db.QueryAsync<(int ProcessID, string ProcessName)>(sql)).ToList();
         }
 
+        public async Task<List<(int ProcessID, string ProcessName)>> GetPartSubsequentProcessesLookupAsync(string partId, int currentProcessId)
+        {
+            if (string.IsNullOrWhiteSpace(partId))
+                return new List<(int ProcessID, string ProcessName)>();
+
+            using var db = CreateConnection();
+            const string sql = @"
+                DECLARE @CurrentSNo INT = (
+                    SELECT TOP 1 ISNULL(SNO, 0)
+                    FROM dbo.ItemProcesses
+                    WHERE ItemID = @PartID AND ProcessID = @CurrentProcessID
+                );
+                SELECT ip.ProcessID, ISNULL(p.Description, '') AS ProcessName
+                FROM dbo.ItemProcesses ip
+                INNER JOIN dbo.Processes p ON p.ProcessID = ip.ProcessID
+                WHERE ip.ItemID = @PartID
+                  AND ISNULL(ip.SNO, 0) > ISNULL(@CurrentSNo, 0)
+                  AND ip.ProcessID <> @CurrentProcessID
+                ORDER BY ISNULL(ip.SNO, 9999), ip.EntryID";
+            return (await db.QueryAsync<(int ProcessID, string ProcessName)>(sql, new { PartID = partId.Trim(), CurrentProcessID = currentProcessId })).ToList();
+        }
+
         public async Task<(bool Success, string Message)> AcceptProcesswiseRowAsync(
             int pppEntryId, string userName, string machineName)
         {
+            return await AcceptSelectedProcesswiseRowsAsync(new List<int> { pppEntryId }, userName, machineName);
+        }
+
+        public async Task<(bool Success, string Message)> AcceptSelectedProcesswiseRowsAsync(
+            List<int> entryIds, string userName, string machineName)
+        {
+            if (entryIds == null || entryIds.Count == 0)
+                return (false, "Select at least one batch to accept.");
+
             using var db = CreateConnection();
-            int rows = await db.ExecuteAsync(@"
-                UPDATE dbo.Parts_Production_Processwise
-                SET Accepted = 1,
-                    UserName_Accepted = @UserName,
-                    MachineName_Accepted = @MachineName,
-                    DTEntry_Accepted = GETDATE()
-                WHERE EntryID = @ID",
-                new { ID = pppEntryId, UserName = userName, MachineName = machineName });
-            return rows > 0 ? (true, "Process batch accepted.") : (false, "Batch not found.");
+            db.Open();
+            using var tx = db.BeginTransaction();
+            try
+            {
+                var targets = (await db.QueryAsync<(int EntryID, int? P_P_P_RefID)>(@"
+                    SELECT EntryID, P_P_P_RefID
+                    FROM dbo.Parts_Production_Processwise
+                    WHERE EntryID IN @IDs AND ISNULL(Accepted, 0) = 0",
+                    new { IDs = entryIds }, tx)).ToList();
+
+                if (!targets.Any())
+                {
+                    tx.Rollback();
+                    return (false, "No unaccepted batches found in selection.");
+                }
+
+                var targetIds = targets.Select(t => t.EntryID).ToList();
+                await db.ExecuteAsync(@"
+                    UPDATE dbo.Parts_Production_Processwise
+                    SET Accepted = 1,
+                        UserName_Accepted = @UserName,
+                        MachineName_Accepted = @MachineName,
+                        DTEntry_Accepted = GETDATE()
+                    WHERE EntryID IN @IDs",
+                    new { IDs = targetIds, UserName = userName, MachineName = machineName }, tx);
+
+                // Mirror legacy frmParts_Production_Done_Processwise: also mark parent row Accepted_Next = 1
+                var parentIds = targets
+                    .Where(t => t.P_P_P_RefID.HasValue && t.P_P_P_RefID.Value > 0)
+                    .Select(t => t.P_P_P_RefID!.Value)
+                    .Distinct()
+                    .ToList();
+
+                if (parentIds.Any())
+                {
+                    await db.ExecuteAsync(@"
+                        UPDATE dbo.Parts_Production_Processwise
+                        SET Accepted_Next = 1
+                        WHERE EntryID IN @ParentIDs",
+                        new { ParentIDs = parentIds }, tx);
+                }
+
+                tx.Commit();
+                return (true, $"Accepted {targetIds.Count} process batch(es).");
+            }
+            catch (Exception ex)
+            {
+                tx.Rollback();
+                _logger.LogError(ex, "Error accepting processwise batches");
+                return (false, ex.Message);
+            }
+        }
+
+        public async Task<(bool Success, string Message)> RejectSelectedProcesswiseRowsAsync(List<int> entryIds)
+        {
+            if (entryIds == null || entryIds.Count == 0)
+                return (false, "Select at least one unaccepted batch to reject.");
+
+            using var db = CreateConnection();
+            db.Open();
+            using var tx = db.BeginTransaction();
+            try
+            {
+                var rows = (await db.QueryAsync<(int EntryID, int? P_P_P_RefID, bool Accepted, bool Forward)>(@"
+                    SELECT EntryID, P_P_P_RefID, ISNULL(Accepted, 0) AS Accepted, ISNULL(Forward, 0) AS Forward
+                    FROM dbo.Parts_Production_Processwise
+                    WHERE EntryID IN @IDs", new { IDs = entryIds }, tx)).ToList();
+
+                if (!rows.Any())
+                {
+                    tx.Rollback();
+                    return (false, "Selected batch(es) not found.");
+                }
+
+                if (rows.Any(r => r.Accepted || r.Forward))
+                {
+                    tx.Rollback();
+                    return (false, "Can't Reject: Only unaccepted batches can be rejected back to the previous process.");
+                }
+
+                // Reset parent row Forward = 0 (mirrors frmParts_Production_Done_Processwise.frm:1229-1236)
+                var parentIds = rows
+                    .Where(r => r.P_P_P_RefID.HasValue && r.P_P_P_RefID.Value > 0)
+                    .Select(r => r.P_P_P_RefID!.Value)
+                    .Distinct()
+                    .ToList();
+
+                if (parentIds.Any())
+                {
+                    await db.ExecuteAsync(@"
+                        UPDATE dbo.Parts_Production_Processwise
+                        SET Forward = 0,
+                            UserName_Forward = NULL,
+                            MachineName_Forward = NULL,
+                            DTEntry_Forward = NULL
+                        WHERE EntryID IN @ParentIDs",
+                        new { ParentIDs = parentIds }, tx);
+                }
+
+                await db.ExecuteAsync(
+                    "DELETE FROM dbo.Parts_Production_Processwise WHERE EntryID IN @IDs",
+                    new { IDs = rows.Select(r => r.EntryID).ToList() }, tx);
+
+                tx.Commit();
+                return (true, $"Rejected {rows.Count} batch(es) back to the previous step.");
+            }
+            catch (Exception ex)
+            {
+                tx.Rollback();
+                _logger.LogError(ex, "Error rejecting processwise batches");
+                return (false, ex.Message);
+            }
         }
 
         public async Task<(bool Success, string Message)> UpdateProcesswiseProgressAsync(
@@ -769,93 +945,111 @@ namespace DataAccessLibrary.DAC.Parts
                        ISNULL(Rejection, 0) AS Rejection,
                        ISNULL(ReWork, 0) AS ReWork,
                        ISNULL(Move_To_SF, 0) AS Move_To_SF,
-                       ISNULL(Forward, 0) AS Forward
+                       ISNULL(Accepted, 0) AS Accepted,
+                       ISNULL(Forward, 0) AS Forward,
+                       DTEntry
                 FROM dbo.VParts_Production_Processwise
                 WHERE EntryID = @ID", new { ID = pppEntryId });
 
             if (row == null) return (false, "Process batch not found.");
+            if (!row.Accepted) return (false, "Accept the batch first before forwarding to QC.");
             if (row.Forward) return (false, "This batch has already been forwarded.");
+            if (row.DTEntry.HasValue) return (false, "This batch has already been submitted to QC.");
 
             int netQty = row.Qty - row.Rejection - row.ReWork - row.Move_To_SF;
             if (netQty <= 0)
                 return (false, "Net forwardable quantity (Qty - Rejection - Rework - Moved to SF) must be greater than zero.");
 
-            // Determine next process from view or ItemProcesses ordering
-            int? nextProcessId = row.NextProcessID;
-            if (!nextProcessId.HasValue && !string.IsNullOrWhiteSpace(row.ItemID_Part))
-            {
-                var orderedProcs = (await db.QueryAsync<int>(@"
-                    SELECT ProcessID FROM dbo.ItemProcesses
-                    WHERE ItemID = @ItemID
-                    ORDER BY ISNULL(SNO, 9999), EntryID", new { ItemID = row.ItemID_Part })).ToList();
-                int idx = orderedProcs.IndexOf(row.ProcessID);
-                if (idx >= 0 && idx + 1 < orderedProcs.Count)
-                    nextProcessId = orderedProcs[idx + 1];
-            }
+            // Mirror legacy frmParts_Production_Done_Processwise.frm:962-980:
+            // Production Floor forward stamps DTEntry = GETDATE() so the batch enters Parts QC (WHERE DTEntry IS NOT NULL).
+            // QC then inspects and forwards to Next Process or Assembly.
+            int updated = await db.ExecuteAsync(@"
+                UPDATE dbo.Parts_Production_Processwise
+                SET DTEntry = GETDATE(),
+                    UserName = @UserName,
+                    MachineName = @MachineName
+                WHERE EntryID = @ID AND ISNULL(Forward, 0) = 0",
+                new { ID = pppEntryId, UserName = userName, MachineName = machineName });
 
+            return updated > 0
+                ? (true, $"Submitted {netQty} pcs of {row.ItemID_Part} ({row.ProcessName}) to Parts QC.")
+                : (false, "Batch could not be submitted to QC.");
+        }
+
+        public async Task<(bool Success, string Message)> MoveMultipleProcesswiseToSemiFinishAsync(
+            List<(int PppEntryId, int Qty)> items, string? remarks, string userName, string machineName)
+        {
+            if (items == null || items.Count == 0)
+                return (false, "No items selected to move to Semi-Finish.");
+
+            using var db = CreateConnection();
             db.Open();
             using var tx = db.BeginTransaction();
             try
             {
-                await db.ExecuteAsync(@"
-                    UPDATE dbo.Parts_Production_Processwise
-                    SET Forward = 1,
-                        Accepted = 1,
-                        UserName_Forward = @UserName,
-                        MachineName_Forward = @MachineName,
-                        DTEntry_Forward = GETDATE()
-                    WHERE EntryID = @ID",
-                    new { ID = pppEntryId, UserName = userName, MachineName = machineName }, tx);
+                int movedCount = 0;
+                foreach (var (pppEntryId, qty) in items)
+                {
+                    if (qty <= 0)
+                    {
+                        tx.Rollback();
+                        return (false, $"Batch #{pppEntryId} has invalid move quantity ({qty}).");
+                    }
 
-                string destMessage;
-                if (nextProcessId.HasValue && nextProcessId.Value > 0)
-                {
+                    var row = await db.QueryFirstOrDefaultAsync<(int Qty, int Rejection, int ReWork, int Move_To_SF, bool Forward)>(@"
+                        SELECT ISNULL(Qty, 0), ISNULL(Rejection, 0), ISNULL(ReWork, 0), ISNULL(Move_To_SF, 0), ISNULL(Forward, 0)
+                        FROM dbo.Parts_Production_Processwise WHERE EntryID = @ID",
+                        new { ID = pppEntryId }, tx);
+
+                    int available = row.Qty - row.Rejection - row.ReWork - row.Move_To_SF;
+                    if (qty > available)
+                    {
+                        tx.Rollback();
+                        return (false, $"Batch #{pppEntryId}: cannot move {qty} pcs (only {available} available).");
+                    }
+
                     await db.ExecuteAsync(@"
-                        INSERT INTO dbo.Parts_Production_Processwise
-                            (P_P_A_RefID, P_P_P_RefID, P_W_O_I_P_RefID, ProcessID, DT, Qty, Rejection, ReWork,
-                             Accepted, Accepted_Next, Accepted_QC, Forward, Forward_From_Production_Done,
-                             UserName, MachineName, DTEntry)
+                        INSERT INTO dbo.P_P_P_Move_To_Semi_Finish
+                            (P_P_P_RefID, Qty, Opening, Remarks, UserName, MachineName, DTEntry)
                         VALUES
-                            (@P_P_A_RefID, @P_P_P_RefID, @P_W_O_I_P_RefID, @ProcessID, GETDATE(), @Qty, 0, 0,
-                             0, 0, 0, 0, 0,
-                             @UserName, @MachineName, GETDATE());",
-                        new
-                        {
-                            row.P_P_A_RefID,
-                            P_P_P_RefID = pppEntryId,
-                            row.P_W_O_I_P_RefID,
-                            ProcessID = nextProcessId.Value,
-                            Qty = netQty,
-                            UserName = userName,
-                            MachineName = machineName
-                        }, tx);
-                    destMessage = $"Forwarded {netQty} pcs to next process{(string.IsNullOrWhiteSpace(row.ProcessName_Next) ? "" : $" ({row.ProcessName_Next})")}.";
-                }
-                else
-                {
-                    // Final process completed -> move to Parts_Production_Assembly
-                    await db.ExecuteAsync(@"
-                        INSERT INTO dbo.Parts_Production_Assembly
-                            (P_P_P_RefID, DT, Qty, Forward, UserName, MachineName, DTEntry)
-                        VALUES
-                            (@P_P_P_RefID, GETDATE(), @Qty, 0, @UserName, @MachineName, GETDATE());",
+                            (@P_P_P_RefID, @Qty, 0, @Remarks, @UserName, @MachineName, GETDATE());",
                         new
                         {
                             P_P_P_RefID = pppEntryId,
-                            Qty = netQty,
+                            Qty = qty,
+                            Remarks = string.IsNullOrWhiteSpace(remarks) ? null : remarks.Trim(),
                             UserName = userName,
                             MachineName = machineName
                         }, tx);
-                    destMessage = $"Final process completed — moved {netQty} pcs to Ready for Assembly.";
+
+                    bool fullyMoved = (row.Move_To_SF + qty) >= (row.Qty - row.Rejection - row.ReWork);
+                    await db.ExecuteAsync(@"
+                        UPDATE dbo.Parts_Production_Processwise
+                        SET Move_To_SF = ISNULL(Move_To_SF, 0) + @Qty,
+                            Forward = CASE WHEN @FullyMoved = 1 THEN 1 ELSE Forward END,
+                            UserName_Forward = CASE WHEN @FullyMoved = 1 THEN @UserName ELSE UserName_Forward END,
+                            MachineName_Forward = CASE WHEN @FullyMoved = 1 THEN @MachineName ELSE MachineName_Forward END,
+                            DTEntry_Forward = CASE WHEN @FullyMoved = 1 THEN GETDATE() ELSE DTEntry_Forward END
+                        WHERE EntryID = @ID",
+                        new
+                        {
+                            ID = pppEntryId,
+                            Qty = qty,
+                            FullyMoved = fullyMoved ? 1 : 0,
+                            UserName = userName,
+                            MachineName = machineName
+                        }, tx);
+
+                    movedCount++;
                 }
 
                 tx.Commit();
-                return (true, destMessage);
+                return (true, $"Moved {movedCount} batch(es) to Semi-Finish Store (awaiting shelf placement).");
             }
             catch (Exception ex)
             {
                 tx.Rollback();
-                _logger.LogError(ex, "Error forwarding PPP {Id}", pppEntryId);
+                _logger.LogError(ex, "Error moving multiple PPP rows to Semi-Finish");
                 return (false, ex.Message);
             }
         }
@@ -1094,6 +1288,15 @@ namespace DataAccessLibrary.DAC.Parts
         public async Task<(bool Success, string Message)> AcceptPartsQcRowAsync(
             int pppEntryId, string userName, string machineName)
         {
+            return await AcceptSelectedQcRowsAsync(new List<int> { pppEntryId }, userName, machineName);
+        }
+
+        public async Task<(bool Success, string Message)> AcceptSelectedQcRowsAsync(
+            List<int> entryIds, string userName, string machineName)
+        {
+            if (entryIds == null || entryIds.Count == 0)
+                return (false, "Select at least one batch to accept into QC.");
+
             using var db = CreateConnection();
             int rows = await db.ExecuteAsync(@"
                 UPDATE dbo.Parts_Production_Processwise
@@ -1101,9 +1304,77 @@ namespace DataAccessLibrary.DAC.Parts
                     UserName_Accepted_QC = @UserName,
                     MachineName_Accepted_QC = @MachineName,
                     DTEntry_Accepted_QC = CONVERT(CHAR(10), GETDATE(), 120)
-                WHERE EntryID = @ID",
-                new { ID = pppEntryId, UserName = userName, MachineName = machineName });
-            return rows > 0 ? (true, "Batch accepted into QC.") : (false, "Batch not found.");
+                WHERE EntryID IN @IDs AND ISNULL(Accepted_QC, 0) = 0 AND ISNULL(Forward, 0) = 0",
+                new { IDs = entryIds, UserName = userName, MachineName = machineName });
+            return rows > 0 ? (true, $"Accepted {rows} batch(es) into QC.") : (false, "No unaccepted QC batches in selection.");
+        }
+
+        public async Task<(bool Success, string Message)> RejectSelectedQcRowsAsync(List<int> entryIds)
+        {
+            if (entryIds == null || entryIds.Count == 0)
+                return (false, "Select at least one batch to reject.");
+
+            using var db = CreateConnection();
+            db.Open();
+            using var tx = db.BeginTransaction();
+            try
+            {
+                var rows = (await db.QueryAsync<(int EntryID, int? P_P_A_RefID, bool Forward, bool ForwardFromProdDone)>(@"
+                    SELECT EntryID, P_P_A_RefID, ISNULL(Forward, 0) AS Forward, ISNULL(Forward_From_Production_Done, 0) AS ForwardFromProdDone
+                    FROM dbo.Parts_Production_Processwise
+                    WHERE EntryID IN @IDs", new { IDs = entryIds }, tx)).ToList();
+
+                if (!rows.Any())
+                {
+                    tx.Rollback();
+                    return (false, "Selected batch(es) not found.");
+                }
+
+                if (rows.Any(r => r.Forward))
+                {
+                    tx.Rollback();
+                    return (false, "Can't Reject: Selected items include already forwarded (blue) entries.");
+                }
+
+                // Mirror legacy frmParts_Production_QC.frm LV_MouseUp "Reject Selected":
+                // If Forward_From_Production_Done = 1, delete PPP + PPA; else set DTEntry = NULL (return to Production Floor).
+                foreach (var r in rows)
+                {
+                    if (r.ForwardFromProdDone)
+                    {
+                        await db.ExecuteAsync(
+                            "DELETE FROM dbo.Parts_Production_Processwise WHERE EntryID = @ID",
+                            new { ID = r.EntryID }, tx);
+                        if (r.P_P_A_RefID.HasValue && r.P_P_A_RefID.Value > 0)
+                        {
+                            await db.ExecuteAsync(
+                                "DELETE FROM dbo.Parts_Production_Association WHERE EntryID = @ID",
+                                new { ID = r.P_P_A_RefID.Value }, tx);
+                        }
+                    }
+                    else
+                    {
+                        await db.ExecuteAsync(@"
+                            UPDATE dbo.Parts_Production_Processwise
+                            SET DTEntry = NULL,
+                                Accepted_QC = 0,
+                                UserName_Accepted_QC = NULL,
+                                MachineName_Accepted_QC = NULL,
+                                DTEntry_Accepted_QC = NULL
+                            WHERE EntryID = @ID",
+                            new { ID = r.EntryID }, tx);
+                    }
+                }
+
+                tx.Commit();
+                return (true, $"Rejected {rows.Count} batch(es) back to the Production Floor.");
+            }
+            catch (Exception ex)
+            {
+                tx.Rollback();
+                _logger.LogError(ex, "Error rejecting selected QC rows");
+                return (false, ex.Message);
+            }
         }
 
         public async Task<(bool Success, string Message)> ForwardSelectedQcRowsAsync(
@@ -1169,7 +1440,7 @@ namespace DataAccessLibrary.DAC.Parts
                             VALUES
                                 (@P_P_A_RefID, GETDATE(), @NextProcessID, @Qty, @P_P_P_RefID, @P_W_O_I_P_RefID,
                                  0, 0, 0, 0, 0, 0, 0,
-                                 @UserName, @MachineName, GETDATE());",
+                                 @UserName, @MachineName, NULL);",
                             new
                             {
                                 r.P_P_A_RefID,
@@ -1487,11 +1758,30 @@ namespace DataAccessLibrary.DAC.Parts
         {
             using var db = CreateConnection();
             const string sql = @"
-                SELECT RMID, ISNULL(RMID1, '') AS RMCode, ISNULL(RMName, '') AS RMName
+                SELECT RMID, ISNULL(RMID1, '') AS RMCode, ISNULL(RMName, '') AS RMName, CAST(0 AS float) AS CompQty
                 FROM dbo.RM
                 WHERE ISNULL(InActive, 0) = 0
                 ORDER BY ISNULL(Item_Catalog_Type, 0) DESC, RMName";
             return (await db.QueryAsync<PartsRmLookup>(sql)).ToList();
+        }
+
+        public async Task<List<PartsRmLookup>> GetPartRmComponentsAsync(string partId)
+        {
+            if (string.IsNullOrWhiteSpace(partId))
+                return new List<PartsRmLookup>();
+
+            using var db = CreateConnection();
+            const string sql = @"
+                SELECT r.RMID,
+                       ISNULL(r.RMID1, '') AS RMCode,
+                       ISNULL(r.RMName, '') AS RMName,
+                       CAST(ISNULL(c.Qty, 0) AS float) AS CompQty
+                FROM dbo.ItemsRMComp c
+                INNER JOIN dbo.RM r ON r.RMID = c.RMID
+                WHERE c.ItemID = @PartID
+                  AND ISNULL(r.InActive, 0) = 0
+                ORDER BY r.RMName";
+            return (await db.QueryAsync<PartsRmLookup>(sql, new { PartID = partId.Trim() })).ToList();
         }
 
         public async Task<(bool Success, string Message)> StartPartProductionBatchDetailedAsync(
@@ -1572,7 +1862,7 @@ namespace DataAccessLibrary.DAC.Parts
                     VALUES
                         (@P_P_A_RefID, @P_W_O_I_P_RefID, @ProcessID, @DT, @Qty, 0, 0,
                          1, 0, 0, 0, 0,
-                         @UserName, @MachineName, GETDATE(), @UserName, @MachineName, GETDATE());";
+                         @UserName, @MachineName, NULL, @UserName, @MachineName, GETDATE());";
 
                 await db.ExecuteAsync(insPpp, new
                 {
@@ -1602,15 +1892,19 @@ namespace DataAccessLibrary.DAC.Parts
             if (newProcessId <= 0) return (false, "Select a target process to skip to.");
 
             using var db = CreateConnection();
-            var current = await db.QueryFirstOrDefaultAsync<(int ProcessID, bool Forward)>(
-                "SELECT ProcessID, ISNULL(Forward, 0) FROM dbo.Parts_Production_Processwise WHERE EntryID = @ID",
+            var current = await db.QueryFirstOrDefaultAsync<(int ProcessID, int? NextProcessID, bool Forward)>(@"
+                SELECT ProcessID, NextProcessID, ISNULL(Forward, 0) AS Forward
+                FROM dbo.VParts_Production_Processwise
+                WHERE EntryID = @ID",
                 new { ID = pppEntryId });
             if (current.ProcessID == 0) return (false, "Batch not found.");
             if (current.Forward) return (false, "Cannot skip process on an already forwarded batch.");
             if (current.ProcessID == newProcessId) return (false, "Target process is the same as the current process.");
+            if (current.NextProcessID.HasValue && current.NextProcessID.Value == newProcessId)
+                return (false, "Target process is already the next process.");
 
-            db.Open();
-            using var tx = db.BeginTransaction();
+            // Mirror legacy frmParts_Production_QC.frm: insert NextProcessID -> newProcessId into P_P_P_Skip_Process
+            // WITHOUT overwriting Parts_Production_Processwise.ProcessID (the view resolves NextProcessID from P_P_P_Skip_Process).
             try
             {
                 await db.ExecuteAsync(@"
@@ -1621,24 +1915,17 @@ namespace DataAccessLibrary.DAC.Parts
                     new
                     {
                         P_P_P_RefID = pppEntryId,
-                        ProcessID_Old = current.ProcessID,
+                        ProcessID_Old = current.NextProcessID ?? 0,
                         ProcessID_New = newProcessId,
                         UserName = userName,
                         MachineName = machineName
-                    }, tx);
+                    });
 
-                await db.ExecuteAsync(@"
-                    UPDATE dbo.Parts_Production_Processwise
-                    SET ProcessID = @ProcessID_New
-                    WHERE EntryID = @ID",
-                    new { ID = pppEntryId, ProcessID_New = newProcessId }, tx);
-
-                tx.Commit();
-                return (true, "Process skipped and routing updated.");
+                return (true, "Next process skipped and routing updated.");
             }
             catch (Exception ex)
             {
-                tx.Rollback();
+                _logger.LogError(ex, "Error skipping next process for PPP {Id}", pppEntryId);
                 return (false, ex.Message);
             }
         }
@@ -1669,11 +1956,76 @@ namespace DataAccessLibrary.DAC.Parts
             }, commandTimeout: 60)).ToList();
         }
 
+        public async Task<List<(int ProcessID, string ProcessName)>> GetPartProcessesLookupAsync(string partId)
+        {
+            if (string.IsNullOrWhiteSpace(partId))
+                return new List<(int ProcessID, string ProcessName)>();
+
+            using var db = CreateConnection();
+            const string sql = @"
+                SELECT ip.ProcessID, ISNULL(p.Description, '') AS ProcessName
+                FROM dbo.ItemProcesses ip
+                INNER JOIN dbo.Processes p ON p.ProcessID = ip.ProcessID
+                WHERE ip.ItemID = @PartID
+                ORDER BY ISNULL(ip.SNO, 9999), ip.EntryID";
+            return (await db.QueryAsync<(int ProcessID, string ProcessName)>(sql, new { PartID = partId.Trim() })).ToList();
+        }
+
+        public async Task<List<PartsLookupItem>> GetMainItemsForPartLookupAsync(string partId)
+        {
+            if (string.IsNullOrWhiteSpace(partId))
+                return new List<PartsLookupItem>();
+
+            using var db = CreateConnection();
+            const string sql = @"
+                SELECT DISTINCT i.ItemID AS Code, ISNULL(i.ItemName, '') AS Name
+                FROM dbo.Items_Parts_Details d
+                INNER JOIN dbo.Items i ON i.ItemID = d.ItemID_Main
+                WHERE d.ItemID_Part = @PartID
+                   OR d.PVG_RefID IN (
+                        SELECT PVG_RefID FROM dbo.Parts_Variable_Groups_Details WHERE ItemID_Part = @PartID
+                   )
+                ORDER BY i.ItemID";
+            return (await db.QueryAsync<PartsLookupItem>(sql, new { PartID = partId.Trim() })).ToList();
+        }
+
+        public async Task<Dictionary<string, int>> GetMainItemPartBomRatiosAsync(string mainItemId)
+        {
+            var dict = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(mainItemId))
+                return dict;
+
+            using var db = CreateConnection();
+            // Fixed parts
+            var fixedRows = await db.QueryAsync<(string PartID, int Qty)>(@"
+                SELECT ItemID_Part AS PartID, ISNULL(Qty, 1) AS Qty
+                FROM dbo.Items_Parts_Details
+                WHERE ItemID_Main = @MainItemID AND ISNULL(ItemID_Part, '') <> ''",
+                new { MainItemID = mainItemId.Trim() });
+            foreach (var r in fixedRows)
+                dict[r.PartID] = r.Qty > 0 ? r.Qty : 1;
+
+            // Variable group parts
+            var varRows = await db.QueryAsync<(string PartID, int Qty)>(@"
+                SELECT vgd.ItemID_Part AS PartID, ISNULL(d.Qty, 1) AS Qty
+                FROM dbo.Items_Parts_Details d
+                INNER JOIN dbo.Parts_Variable_Groups_Details vgd ON vgd.PVG_RefID = d.PVG_RefID
+                WHERE d.ItemID_Main = @MainItemID AND ISNULL(d.PVG_RefID, 0) > 0",
+                new { MainItemID = mainItemId.Trim() });
+            foreach (var r in varRows)
+            {
+                if (!dict.ContainsKey(r.PartID))
+                    dict[r.PartID] = r.Qty > 0 ? r.Qty : 1;
+            }
+            return dict;
+        }
+
         public async Task<(bool Success, string Message)> SaveSfToProductionAdjustmentAsync(
-            int pwoipRefId, List<(int MtsfpRefId, int Qty)> shelfAllocations, string userName, string machineName)
+            int pwoipRefId, List<(int MtsfpRefId, int Qty)> shelfAllocations, string userName, string machineName, int targetProcessId = 0)
         {
             var valid = shelfAllocations?.Where(x => x.Qty > 0).ToList() ?? new();
             if (valid.Count == 0) return (false, "Enter an adjustment quantity for at least one semi-finish shelf lot.");
+            if (targetProcessId <= 0) return (false, "Select the target Process to issue the adjusted Semi-Finish parts to.");
 
             int totalQty = valid.Sum(x => x.Qty);
             using var db = CreateConnection();
@@ -1706,8 +2058,29 @@ namespace DataAccessLibrary.DAC.Parts
                         new { P_P_P_MTSFP_RefID = mtsfpRefId, P_P_P_MTP_RefID = mtpId, Qty = qty }, tx);
                 }
 
+                // Mirror legacy frmParts_SF_Adjustment.frm:824-842 — insert a new Parts_Production_Processwise row
+                // at the target Process so the pulled Semi-Finish parts actually enter the Production Floor.
+                await db.ExecuteAsync(@"
+                    INSERT INTO dbo.Parts_Production_Processwise
+                        (P_P_P_M_T_P_RefID, P_W_O_I_P_RefID, ProcessID, DT, Qty, Rejection, ReWork,
+                         Accepted, Accepted_Next, Accepted_QC, Forward, Forward_From_Production_Done,
+                         UserName, MachineName, DTEntry)
+                    VALUES
+                        (@MtpId, @PwoipRefId, @ProcessID, GETDATE(), @Qty, 0, 0,
+                         0, 0, 0, 0, 0,
+                         @UserName, @MachineName, NULL);",
+                    new
+                    {
+                        MtpId = mtpId,
+                        PwoipRefId = pwoipRefId,
+                        ProcessID = targetProcessId,
+                        Qty = totalQty,
+                        UserName = userName,
+                        MachineName = machineName
+                    }, tx);
+
                 tx.Commit();
-                return (true, $"Adjusted {totalQty} pcs from Semi-Finish Stock to Work Order part line (Adj #{mtpId}).");
+                return (true, $"Adjusted {totalQty} pcs from Semi-Finish Stock into Production (Adj #{mtpId}).");
             }
             catch (Exception ex)
             {
@@ -1829,7 +2202,7 @@ namespace DataAccessLibrary.DAC.Parts
 
         public async Task<(bool Success, string Message)> SaveSemiFinishOpeningStockAsync(
             string partId, int processId, int shelfRefId, int qty, DateTime openDate, string? remarks,
-            string userName, string machineName)
+            string userName, string machineName, string? mainItemId = null)
         {
             if (string.IsNullOrWhiteSpace(partId)) return (false, "Select a Part item.");
             if (processId <= 0) return (false, "Select the completed process for this opening semi-finish part.");
@@ -1843,18 +2216,19 @@ namespace DataAccessLibrary.DAC.Parts
             {
                 const string insPpp = @"
                     INSERT INTO dbo.Parts_Production_Processwise
-                        (ItemID_Part_SF, ProcessID, DT, Qty, Rejection, ReWork,
+                        (ItemID_Part_SF, ItemID_Main_SF, ProcessID, DT, Qty, Rejection, ReWork,
                          Accepted, Accepted_Next, Accepted_QC, Forward, Forward_From_Production_Done, Move_To_SF,
                          UserName, MachineName, DTEntry)
                     VALUES
-                        (@ItemID_Part_SF, @ProcessID, @DT, @Qty, 0, 0,
-                         1, 0, 1, 1, 0, @Qty,
+                        (@ItemID_Part_SF, @ItemID_Main_SF, @ProcessID, @DT, @Qty, 0, 0,
+                         1, 1, 1, 1, 0, @Qty,
                          @UserName, @MachineName, GETDATE());
                     SELECT CAST(SCOPE_IDENTITY() AS INT);";
 
                 int pppId = await db.ExecuteScalarAsync<int>(insPpp, new
                 {
                     ItemID_Part_SF = partId.Trim(),
+                    ItemID_Main_SF = string.IsNullOrWhiteSpace(mainItemId) ? null : mainItemId.Trim(),
                     ProcessID = processId,
                     DT = openDate,
                     Qty = qty,
@@ -1904,28 +2278,365 @@ namespace DataAccessLibrary.DAC.Parts
             }
         }
 
+        public async Task<List<PartsSfOpeningRow>> GetSemiFinishOpeningStockListAsync()
+        {
+            using var db = CreateConnection();
+            const string sql = @"
+                SELECT
+                    pl.EntryID AS PlacementId,
+                    mts.EntryID AS MtsRefId,
+                    ppp.EntryID AS PppRefId,
+                    ISNULL(v.ItemID_Part, '') AS ItemID_Part,
+                    ISNULL(v.PartName, '') AS PartName,
+                    ISNULL(ppp.ItemID_Main_SF, '') AS ItemID_Main,
+                    ISNULL(v.ProcessName, '') AS ProcessName,
+                    ISNULL(v.StoreName, '') AS StoreName,
+                    ISNULL(v.RackNo, '') AS RackNo,
+                    ISNULL(v.ShelfNo, '') AS ShelfNo,
+                    ISNULL(v.Qty, 0) AS Qty,
+                    ISNULL(v.NetQty, 0) AS NetQty,
+                    v.DT
+                FROM dbo.VP_P_P_Move_To_Semi_Finish_Placement v
+                INNER JOIN dbo.P_P_P_Move_To_Semi_Finish_Placement pl ON pl.EntryID = v.EntryID
+                INNER JOIN dbo.P_P_P_Move_To_Semi_Finish mts ON mts.EntryID = pl.P_P_P_MTS_RefID
+                INNER JOIN dbo.Parts_Production_Processwise ppp ON ppp.EntryID = mts.P_P_P_RefID
+                WHERE ISNULL(mts.Opening, 0) = 1
+                  AND ISNULL(v.NetQty, 0) > 0
+                ORDER BY pl.EntryID DESC";
+            return (await db.QueryAsync<PartsSfOpeningRow>(sql, commandTimeout: 60)).ToList();
+        }
+
+        public async Task<(bool Success, string Message)> UpdateSemiFinishOpeningStockQtyAsync(int placementId, int newQty)
+        {
+            if (newQty <= 0) return (false, "Opening quantity must be greater than zero.");
+
+            using var db = CreateConnection();
+            var info = await db.QueryFirstOrDefaultAsync<(int MtsRefId, int PppRefId, int QtyAdjusted)>(@"
+                SELECT pl.P_P_P_MTS_RefID AS MtsRefId,
+                       mts.P_P_P_RefID AS PppRefId,
+                       ISNULL((SELECT SUM(Qty) FROM dbo.P_P_P_Move_To_Production_Detail WHERE P_P_P_MTSFP_RefID = pl.EntryID), 0) AS QtyAdjusted
+                FROM dbo.P_P_P_Move_To_Semi_Finish_Placement pl
+                INNER JOIN dbo.P_P_P_Move_To_Semi_Finish mts ON mts.EntryID = pl.P_P_P_MTS_RefID
+                WHERE pl.EntryID = @ID AND ISNULL(mts.Opening, 0) = 1", new { ID = placementId });
+
+            if (info.MtsRefId == 0) return (false, "Opening stock record not found.");
+            if (newQty < info.QtyAdjusted)
+                return (false, $"Cannot set quantity below already adjusted quantity ({info.QtyAdjusted}).");
+
+            db.Open();
+            using var tx = db.BeginTransaction();
+            try
+            {
+                await db.ExecuteAsync("UPDATE dbo.P_P_P_Move_To_Semi_Finish_Placement SET Qty = @Qty WHERE EntryID = @ID",
+                    new { Qty = newQty, ID = placementId }, tx);
+                await db.ExecuteAsync("UPDATE dbo.P_P_P_Move_To_Semi_Finish SET Qty = @Qty WHERE EntryID = @ID",
+                    new { Qty = newQty, ID = info.MtsRefId }, tx);
+                await db.ExecuteAsync("UPDATE dbo.Parts_Production_Processwise SET Qty = @Qty, Move_To_SF = @Qty WHERE EntryID = @ID",
+                    new { Qty = newQty, ID = info.PppRefId }, tx);
+                tx.Commit();
+                return (true, $"Updated SF opening stock quantity to {newQty}.");
+            }
+            catch (Exception ex)
+            {
+                tx.Rollback();
+                _logger.LogError(ex, "Error updating SF opening stock {Id}", placementId);
+                return (false, ex.Message);
+            }
+        }
+
+        public async Task<(bool Success, string Message)> DeleteSemiFinishOpeningStockAsync(int placementId)
+        {
+            using var db = CreateConnection();
+            var info = await db.QueryFirstOrDefaultAsync<(int MtsRefId, int PppRefId, int QtyAdjusted)>(@"
+                SELECT pl.P_P_P_MTS_RefID AS MtsRefId,
+                       mts.P_P_P_RefID AS PppRefId,
+                       ISNULL((SELECT SUM(Qty) FROM dbo.P_P_P_Move_To_Production_Detail WHERE P_P_P_MTSFP_RefID = pl.EntryID), 0) AS QtyAdjusted
+                FROM dbo.P_P_P_Move_To_Semi_Finish_Placement pl
+                INNER JOIN dbo.P_P_P_Move_To_Semi_Finish mts ON mts.EntryID = pl.P_P_P_MTS_RefID
+                WHERE pl.EntryID = @ID AND ISNULL(mts.Opening, 0) = 1", new { ID = placementId });
+
+            if (info.MtsRefId == 0) return (false, "Opening stock record not found.");
+            if (info.QtyAdjusted > 0)
+                return (false, $"Cannot delete: {info.QtyAdjusted} pcs have already been adjusted to production.");
+
+            db.Open();
+            using var tx = db.BeginTransaction();
+            try
+            {
+                await db.ExecuteAsync("DELETE FROM dbo.P_P_P_Move_To_Semi_Finish_Placement WHERE EntryID = @ID", new { ID = placementId }, tx);
+                await db.ExecuteAsync("DELETE FROM dbo.P_P_P_Move_To_Semi_Finish WHERE EntryID = @ID", new { ID = info.MtsRefId }, tx);
+                await db.ExecuteAsync("DELETE FROM dbo.Parts_Production_Processwise WHERE EntryID = @ID", new { ID = info.PppRefId }, tx);
+                tx.Commit();
+                return (true, "Deleted Semi-Finish Opening Stock entry.");
+            }
+            catch (Exception ex)
+            {
+                tx.Rollback();
+                _logger.LogError(ex, "Error deleting SF opening stock {Id}", placementId);
+                return (false, ex.Message);
+            }
+        }
+
         public async Task<(bool Success, string Message)> SaveFinishOpeningStockAsync(
-            string mainItemId, int qty, DateTime openDate, string? remarks, string userName, string machineName)
+            string mainItemId, int qty, DateTime openDate, string? remarks, string userName, string machineName, int shelfRefId = 0)
         {
             if (string.IsNullOrWhiteSpace(mainItemId)) return (false, "Select a Main Item.");
             if (qty <= 0) return (false, "Opening quantity must be greater than zero.");
+            if (shelfRefId <= 0) return (false, "Select a Store Shelf for Finish Opening Stock.");
 
             using var db = CreateConnection();
+            db.Open();
+            using var tx = db.BeginTransaction();
+            try
+            {
+                // Mirror legacy frmParts_FinishStock_Opening.frm:540-551 — insert into all 3 tables atomically
+                int pmiId = await db.ExecuteScalarAsync<int>(@"
+                    INSERT INTO dbo.Parts_Main_Items
+                        (ItemID, Qty, Remarks, PWOI_RefID, DT, Opening, UserName, MachineName, DTEntry)
+                    VALUES
+                        (@ItemID, @Qty, @Remarks, 0, @DT, 1, @UserName, @MachineName, GETDATE());
+                    SELECT CAST(SCOPE_IDENTITY() AS INT);",
+                    new
+                    {
+                        ItemID = mainItemId.Trim(),
+                        Qty = qty,
+                        Remarks = string.IsNullOrWhiteSpace(remarks) ? "Opening Stock" : remarks.Trim(),
+                        DT = openDate,
+                        UserName = userName,
+                        MachineName = machineName
+                    }, tx);
+
+                int pmiaId = await db.ExecuteScalarAsync<int>(@"
+                    INSERT INTO dbo.Parts_Main_Items_Adjustment
+                        (P_M_I_RefID, Qty_Closed, Qty_Stock, DT, UserName, MachineName, DTEntry)
+                    VALUES
+                        (@P_M_I_RefID, 0, @Qty, @DT, @UserName, @MachineName, GETDATE());
+                    SELECT CAST(SCOPE_IDENTITY() AS INT);",
+                    new
+                    {
+                        P_M_I_RefID = pmiId,
+                        Qty = qty,
+                        DT = openDate,
+                        UserName = userName,
+                        MachineName = machineName
+                    }, tx);
+
+                await db.ExecuteAsync(@"
+                    INSERT INTO dbo.Parts_Main_Items_Adjustment_Stock_Placement
+                        (P_M_I_A_RefID, Shelf_RefID, Qty, DT, UserName, MachineName, DTEntry)
+                    VALUES
+                        (@P_M_I_A_RefID, @Shelf_RefID, @Qty, @DT, @UserName, @MachineName, GETDATE());",
+                    new
+                    {
+                        P_M_I_A_RefID = pmiaId,
+                        Shelf_RefID = shelfRefId,
+                        Qty = qty,
+                        DT = openDate,
+                        UserName = userName,
+                        MachineName = machineName
+                    }, tx);
+
+                tx.Commit();
+                return (true, $"Saved Finish Opening Stock ({qty} pcs of {mainItemId}) and placed on shelf.");
+            }
+            catch (Exception ex)
+            {
+                tx.Rollback();
+                _logger.LogError(ex, "Error saving Finish Opening Stock for {Item}", mainItemId);
+                return (false, ex.Message);
+            }
+        }
+
+        public async Task<List<PartsFinishPendingPlacementRow>> GetPendingFinishPlacementsAsync()
+        {
+            using var db = CreateConnection();
+            const string sql = @"
+                SELECT
+                    a.EntryID,
+                    a.P_M_I_RefID,
+                    ISNULL(w.CustCode, '') AS CustCode,
+                    ISNULL(w.OrderNo, '') AS OrderNo,
+                    ISNULL(m.ItemID, '') AS ItemID,
+                    ISNULL(i.ItemName, '') AS ItemName,
+                    ISNULL(a.Qty_Stock, 0) AS Qty_Stock,
+                    ISNULL(pl.PlacedQty, 0) AS Qty_Placed,
+                    a.DT,
+                    ISNULL(m.Opening, 0) AS Opening
+                FROM dbo.Parts_Main_Items_Adjustment a
+                INNER JOIN dbo.Parts_Main_Items m ON m.EntryID = a.P_M_I_RefID
+                LEFT JOIN dbo.Items i ON i.ItemID = m.ItemID
+                LEFT JOIN dbo.Parts_Work_Order_Items woi ON woi.EntryID = m.PWOI_RefID
+                LEFT JOIN dbo.Parts_Work_Order w ON w.EntryID = woi.PWO_RefID
+                OUTER APPLY (
+                    SELECT SUM(ISNULL(Qty, 0)) AS PlacedQty
+                    FROM dbo.Parts_Main_Items_Adjustment_Stock_Placement p
+                    WHERE p.P_M_I_A_RefID = a.EntryID
+                ) pl
+                WHERE ISNULL(a.Qty_Stock, 0) > ISNULL(pl.PlacedQty, 0)
+                ORDER BY a.EntryID DESC";
+            return (await db.QueryAsync<PartsFinishPendingPlacementRow>(sql, commandTimeout: 60)).ToList();
+        }
+
+        public async Task<(bool Success, string Message)> PlaceFinishStockOnShelfAsync(
+            int pmiaRefId, int shelfRefId, int qty, DateTime placeDate, string userName, string machineName)
+        {
+            if (shelfRefId <= 0) return (false, "Select a Store Shelf.");
+            if (qty <= 0) return (false, "Placement quantity must be greater than zero.");
+
+            using var db = CreateConnection();
+            var pending = await db.QueryFirstOrDefaultAsync<int>(@"
+                SELECT ISNULL(a.Qty_Stock, 0) - ISNULL((
+                    SELECT SUM(ISNULL(Qty, 0)) FROM dbo.Parts_Main_Items_Adjustment_Stock_Placement WHERE P_M_I_A_RefID = a.EntryID
+                ), 0)
+                FROM dbo.Parts_Main_Items_Adjustment a
+                WHERE a.EntryID = @ID", new { ID = pmiaRefId });
+
+            if (qty > pending)
+                return (false, $"Placement quantity ({qty}) exceeds pending unplaced quantity ({pending}).");
+
             await db.ExecuteAsync(@"
-                INSERT INTO dbo.Parts_Main_Items
-                    (ItemID, Qty, Remarks, PWOI_RefID, DT, Opening, UserName, MachineName, DTEntry)
+                INSERT INTO dbo.Parts_Main_Items_Adjustment_Stock_Placement
+                    (P_M_I_A_RefID, Shelf_RefID, Qty, DT, UserName, MachineName, DTEntry)
                 VALUES
-                    (@ItemID, @Qty, @Remarks, 0, @DT, 1, @UserName, @MachineName, GETDATE());",
+                    (@P_M_I_A_RefID, @Shelf_RefID, @Qty, @DT, @UserName, @MachineName, GETDATE());",
                 new
                 {
-                    ItemID = mainItemId.Trim(),
+                    P_M_I_A_RefID = pmiaRefId,
+                    Shelf_RefID = shelfRefId,
                     Qty = qty,
-                    Remarks = string.IsNullOrWhiteSpace(remarks) ? "Opening Stock" : remarks.Trim(),
-                    DT = openDate,
+                    DT = placeDate,
                     UserName = userName,
                     MachineName = machineName
                 });
-            return (true, $"Saved Finish Opening Stock ({qty} pcs of {mainItemId}).");
+            return (true, $"Placed {qty} pcs onto Finish Store shelf.");
+        }
+
+        public async Task<List<PartsFinishShelfStockRow>> GetFinishStockShelfwiseAsync(string? mainItemId = null)
+        {
+            using var db = CreateConnection();
+            const string sql = @"
+                SELECT
+                    EntryID,
+                    ISNULL(ItemID, '') AS ItemID,
+                    ISNULL(ItemName, '') AS ItemName,
+                    Shelf_RefID,
+                    ISNULL(StoreName, '') AS StoreName,
+                    ISNULL(RackNo, '') AS RackNo,
+                    ISNULL(ShelfNo, '') AS ShelfNo,
+                    ISNULL(Qty, 0) AS Qty,
+                    ISNULL(Qty_Adjusted, 0) AS Qty_Adjusted,
+                    ISNULL(NetQty, 0) AS NetQty,
+                    DT,
+                    ISNULL(Opening, 0) AS Opening
+                FROM dbo.VParts_Main_Items_Adjustment_Stock_Placement
+                WHERE ISNULL(NetQty, 0) > 0
+                  AND (@ItemID IS NULL OR ItemID = @ItemID)
+                ORDER BY ItemID, StoreName, RackNo, ShelfNo, EntryID";
+            return (await db.QueryAsync<PartsFinishShelfStockRow>(sql, new
+            {
+                ItemID = string.IsNullOrWhiteSpace(mainItemId) ? null : mainItemId.Trim()
+            }, commandTimeout: 60)).ToList();
+        }
+
+        public async Task<List<PartsWorkOrderItemForFinishAdjRow>> GetWorkOrderItemsForFinishAdjustmentAsync(string? search = null)
+        {
+            using var db = CreateConnection();
+            const string sql = @"
+                SELECT TOP 300
+                    woi.EntryID AS PWOI_RefID,
+                    woi.PWO_RefID,
+                    ISNULL(w.CustCode, '') AS CustCode,
+                    ISNULL(w.OrderNo, '') AS OrderNo,
+                    ISNULL(woi.ItemID_Main, '') AS ItemID,
+                    ISNULL(i.ItemName, '') AS ItemName,
+                    ISNULL(woi.Production_Qty, 0) AS Production_Qty,
+                    ISNULL(adj.AdjQty, 0) AS AlreadyAdjusted,
+                    ISNULL(fs.NetQty, 0) AS FinishStockInHand
+                FROM dbo.Parts_Work_Order_Items woi
+                INNER JOIN dbo.Parts_Work_Order w ON w.EntryID = woi.PWO_RefID
+                LEFT JOIN dbo.Items i ON i.ItemID = woi.ItemID_Main
+                OUTER APPLY (
+                    SELECT SUM(ISNULL(Qty, 0)) AS AdjQty
+                    FROM dbo.P_M_I_W_O_I_Adjustment a
+                    WHERE a.PWOI_RefID = woi.EntryID
+                ) adj
+                LEFT JOIN dbo.VParts_Finish_Stock fs ON fs.ItemID = woi.ItemID_Main
+                WHERE ISNULL(woi.Production_Qty, 0) > ISNULL(adj.AdjQty, 0)
+                  AND (@Search IS NULL OR w.OrderNo LIKE '%' + @Search + '%' OR w.CustCode LIKE '%' + @Search + '%' OR woi.ItemID_Main LIKE '%' + @Search + '%' OR i.ItemName LIKE '%' + @Search + '%')
+                ORDER BY woi.EntryID DESC";
+            return (await db.QueryAsync<PartsWorkOrderItemForFinishAdjRow>(sql, new
+            {
+                Search = string.IsNullOrWhiteSpace(search) ? null : search.Trim()
+            }, commandTimeout: 60)).ToList();
+        }
+
+        public async Task<(bool Success, string Message)> SaveFinishToWorkOrderAdjustmentAsync(
+            int pwoiRefId, List<(int PmiaspRefId, int Qty)> shelfAllocations, string userName, string machineName)
+        {
+            var valid = shelfAllocations?.Where(x => x.Qty > 0).ToList() ?? new();
+            if (valid.Count == 0) return (false, "Enter a quantity to pull from at least one Finish Store shelf lot.");
+
+            int totalQty = valid.Sum(x => x.Qty);
+            using var db = CreateConnection();
+            db.Open();
+            using var tx = db.BeginTransaction();
+            try
+            {
+                int adjId = await db.ExecuteScalarAsync<int>(@"
+                    INSERT INTO dbo.P_M_I_W_O_I_Adjustment
+                        (PWOI_RefID, Qty, UserName, MachineName, DTEntry)
+                    VALUES
+                        (@PWOI_RefID, @Qty, @UserName, @MachineName, GETDATE());
+                    SELECT CAST(SCOPE_IDENTITY() AS INT);",
+                    new
+                    {
+                        PWOI_RefID = pwoiRefId,
+                        Qty = totalQty,
+                        UserName = userName,
+                        MachineName = machineName
+                    }, tx);
+
+                foreach (var (pmiaspRefId, qty) in valid)
+                {
+                    await db.ExecuteAsync(@"
+                        INSERT INTO dbo.P_M_I_W_O_I_Adjustment_Detail
+                            (PMIWOIA_RefID, PMIASP_RefID, Qty)
+                        VALUES
+                            (@PMIWOIA_RefID, @PMIASP_RefID, @Qty);",
+                        new { PMIWOIA_RefID = adjId, PMIASP_RefID = pmiaspRefId, Qty = qty }, tx);
+                }
+
+                tx.Commit();
+                return (true, $"Pulled {totalQty} pcs from Finish Store to fulfill Work Order Item (Adj #{adjId}).");
+            }
+            catch (Exception ex)
+            {
+                tx.Rollback();
+                _logger.LogError(ex, "Error saving Finish-to-WO adjustment for PWOI {Id}", pwoiRefId);
+                return (false, ex.Message);
+            }
+        }
+
+        public async Task<List<PartsWoFinishAdjHistoryRow>> GetWoFinishAdjustmentHistoryAsync()
+        {
+            using var db = CreateConnection();
+            const string sql = @"
+                SELECT TOP 300
+                    a.EntryID,
+                    a.PWOI_RefID,
+                    ISNULL(w.CustCode, '') AS CustCode,
+                    ISNULL(w.OrderNo, '') AS OrderNo,
+                    ISNULL(woi.ItemID_Main, '') AS ItemID,
+                    ISNULL(i.ItemName, '') AS ItemName,
+                    ISNULL(a.Qty, 0) AS Qty,
+                    a.UserName,
+                    a.DTEntry
+                FROM dbo.P_M_I_W_O_I_Adjustment a
+                LEFT JOIN dbo.Parts_Work_Order_Items woi ON woi.EntryID = a.PWOI_RefID
+                LEFT JOIN dbo.Parts_Work_Order w ON w.EntryID = woi.PWO_RefID
+                LEFT JOIN dbo.Items i ON i.ItemID = woi.ItemID_Main
+                ORDER BY a.EntryID DESC";
+            return (await db.QueryAsync<PartsWoFinishAdjHistoryRow>(sql, commandTimeout: 60)).ToList();
         }
     }
 }

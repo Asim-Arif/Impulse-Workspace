@@ -38,6 +38,15 @@
         }
     }
 }
+else if (!PermissionService.HideUnauthorizedMenuLinks && (string.IsNullOrEmpty(Module) || PermissionService.IsModuleLicensed(Module)))
+{
+    <span class="@ComputedClass disabled text-muted d-flex align-items-center"
+          style="opacity: 0.45; cursor: not-allowed; pointer-events: none;"
+          title="Access Denied">
+        @ChildContent
+        <i class="fas fa-lock ms-auto text-secondary" style="font-size: 0.68rem;"></i>
+    </span>
+}
 
 @code {
     [Parameter]

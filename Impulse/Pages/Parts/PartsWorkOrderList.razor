@@ -55,9 +55,17 @@
                             <ResultTemplate Context="c">@c</ResultTemplate>
                         </BlazoredTypeahead>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <label class="form-label small fw-bold text-secondary mb-1">Order No</label>
                         <input class="form-control form-control-sm" style="height: 35px;" placeholder="Filter by Order No..." @bind="OrderNoFilter" @bind:event="oninput" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-secondary mb-1">Status</label>
+                        <select class="form-select form-select-sm" style="height: 35px;" @bind="StatusFilter">
+                            <option value="Open">Open WO's</option>
+                            <option value="Closed">Closed WO's</option>
+                            <option value="All">All WO's</option>
+                        </select>
                     </div>
                     <div class="col-md-2">
                         <label class="form-label small fw-bold text-secondary mb-1">From Date</label>
@@ -67,9 +75,9 @@
                         <label class="form-label small fw-bold text-secondary mb-1">To Date</label>
                         <input type="date" class="form-control form-control-sm" style="height: 35px;" @bind="ToDate" />
                     </div>
-                    <div class="col-md-2">
-                        <button type="button" class="btn btn-primary btn-sm w-100" style="height: 35px;" @onclick="LoadDataAsync">
-                            <i class="fas fa-search me-1"></i>Search
+                    <div class="col-md-1">
+                        <button type="button" class="btn btn-primary btn-sm w-100" style="height: 35px;" @onclick="LoadDataAsync" title="Search">
+                            <i class="fas fa-search"></i>
                         </button>
                     </div>
                 </div>
@@ -227,9 +235,5 @@
 </ContextMenu>
 
 <style>
-    .wo-filter-row .blazored-typeahead { border: 1px solid #d1d5db !important; border-radius: 10px !important; background: #fff; min-height: 38px !important; height: auto !important; padding: 0 !important; box-sizing: border-box !important; }
-    .wo-filter-row .blazored-typeahead__controls { min-height: 36px !important; align-items: center !important; border: none !important; }
-    .wo-filter-row .blazored-typeahead__input, .wo-filter-row .blazored-typeahead__input-mask { padding: 0.35rem 0.65rem !important; font-size: 0.875rem !important; line-height: 1.4 !important; }
-    .wo-filter-row .blazored-typeahead__down-arrow { padding: 0 0.6rem !important; height: 100%; display: flex; align-items: center; }
     .win11-context-menu-container { max-height: 40vh; overflow-y: auto; }
 </style>
