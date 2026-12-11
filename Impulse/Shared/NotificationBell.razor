@@ -178,7 +178,15 @@
                 {
                     if (!string.IsNullOrWhiteSpace(claim.Value))
                     {
-                        currentUserRoles.Add(claim.Value.Trim());
+                        var roleVal = claim.Value.Trim();
+                        // Avoid matching the 'Administrator' user account's notifications for other admin users
+                        // (admin notifications are already dispatched individually to each admin username)
+                        if (string.Equals(roleVal, "Administrator", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(currentUserName, "Administrator", StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+                        currentUserRoles.Add(roleVal);
                     }
                 }
 

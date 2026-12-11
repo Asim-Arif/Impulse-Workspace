@@ -86,7 +86,7 @@
                                            Value="SelectedOrderItem"
                                            ValueChanged="OnOrderSelectedAsync"
                                            ValueExpression="@(() => SelectedOrderItem)"
-                                           Placeholder="Search Order # or Code..."
+                                           Placeholder="@(HideCustomerName ? "Search Internal Ref # or Code..." : "Search Order # or Code...")"
                                            EnableDropDown="true"
                                            MinimumLength="0"
                                            MaximumSuggestions="1000">
@@ -94,7 +94,7 @@
                                 @if (o != null)
                                 {
                                     <span class="fw-semibold text-truncate d-inline-block w-100" style="font-size:0.85rem;">
-                                        <strong>@o.DisplayOrderNo</strong> - @o.CustCode (@o.TotalOrderQty.ToString("N0") pcs) @(o.IsPlanned ? "✓ Planned" : (o.IsPartiallyPlanned ? $"• Partial ({o.PlannedItems}/{o.TotalItems})" : "• Pending"))
+                                        <strong>@GetDisplayOrderNo(o)</strong> - @o.CustCode (@o.TotalOrderQty.ToString("N0") pcs) @(o.IsPlanned ? "✓ Planned" : (o.IsPartiallyPlanned ? $"• Partial ({o.PlannedItems}/{o.TotalItems})" : "• Pending"))
                                     </span>
                                 }
                             </SelectedTemplate>
@@ -103,7 +103,7 @@
                                 {
                                     <div class="d-flex justify-content-between align-items-center" style="font-size:0.84rem;">
                                         <div>
-                                            <strong class="text-primary">@o.DisplayOrderNo</strong>
+                                            <strong class="text-primary">@GetDisplayOrderNo(o)</strong>
                                             <span class="text-dark ms-1">- @o.CustCode</span>
                                             <small class="text-muted ms-1">(@o.TotalOrderQty.ToString("N0") pcs)</small>
                                         </div>
@@ -187,7 +187,7 @@
                 else if (!OrderHeader.Items.Any())
                 {
                     <div class="alert alert-warning py-3 text-center">
-                        <i class="fas fa-exclamation-triangle me-1"></i> No line items found for Order <strong>@OrderHeader.DisplayOrderNo</strong>.
+                        <i class="fas fa-exclamation-triangle me-1"></i> No line items found for Order <strong>@GetDisplayOrderNo(OrderHeader)</strong>.
                     </div>
                 }
                 else
@@ -737,7 +737,7 @@
                         {
                             <div class="alert alert-info py-4 text-center rounded-3">
                                 <i class="fas fa-info-circle fa-lg d-block mb-2"></i>
-                                No locked planned items yet for Order <strong>@OrderHeader.DisplayOrderNo</strong>. Plan items in the <strong>To Be Planned &amp; Active Revisions</strong> tab.
+                                No locked planned items yet for Order <strong>@GetDisplayOrderNo(OrderHeader)</strong>. Plan items in the <strong>To Be Planned &amp; Active Revisions</strong> tab.
                             </div>
                         }
                         else if (!FilteredLockedPlannedItems.Any())

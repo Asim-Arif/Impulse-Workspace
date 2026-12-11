@@ -248,6 +248,10 @@ namespace Impulse.Areas.Identity.Pages.Account
                             claims.Add(new Claim("IsRemoteSession", "true"));
                             claims.Add(new Claim("RemoteUserId", fullUser.UserID.ToString()));
                         }
+                        else
+                        {
+                            claims.Add(new Claim("IsRemoteSession", "false"));
+                        }
                     }
 
                     var sessionToken = await _loginHistory.LogLoginAttemptAsync(

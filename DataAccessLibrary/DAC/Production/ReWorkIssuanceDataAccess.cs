@@ -192,22 +192,26 @@ namespace DataAccessLibrary.DAC.Production
                 // 4. Generate Maker Issuance Receipt No (M-ISU-ddMMyyN)
                 string dtKey = DateTime.Today.ToString("ddMMyy");
                 int lastMakerIssNo = await db.ExecuteScalarAsync<int?>(@"
-                    SELECT MAX(CAST(RIGHT(RecieptID, LEN(RecieptID) - 12) AS INT))
+                    SELECT MAX(TRY_CAST(SUBSTRING(RecieptID, 13, 50) AS INT))
                     FROM VendIssued
-                    WHERE CONVERT(VARCHAR, DT, 6) = @DtFormatted",
+                    WHERE CONVERT(VARCHAR, DT, 6) = @DtFormatted
+                      AND RecieptID LIKE 'M-ISU-%'
+                      AND LEN(RecieptID) > 12",
                     new { DtFormatted = DateTime.Today.ToString("dd MMM yy") }, tx) ?? 0;
                 string strMakerIssNo = $"M-ISU-{dtKey}{lastMakerIssNo + 1}";
 
                 // 5. Generate Detail Receipt No (ISU-ddMMyyN)
                 int lastIssDetailNo = await db.ExecuteScalarAsync<int?>(@"
-                    SELECT MAX(CAST(RIGHT(RecieptID, LEN(RecieptID) - 10) AS INT))
+                    SELECT MAX(TRY_CAST(SUBSTRING(RecieptID, 11, 50) AS INT))
                     FROM VMakerIssItems
-                    WHERE CONVERT(VARCHAR, DT, 6) = @DtFormatted",
+                    WHERE CONVERT(VARCHAR, DT, 6) = @DtFormatted
+                      AND RecieptID LIKE 'ISU-%'
+                      AND LEN(RecieptID) > 10",
                     new { DtFormatted = DateTime.Today.ToString("dd MMM yy") }, tx) ?? 0;
                 string strIssIDDetail = $"ISU-{dtKey}{lastIssDetailNo + 1}";
 
                 // 6. Insert VendIssued Header
-                await db.ExecuteAsync(@"
+                long lRefID = await db.ExecuteScalarAsync<long>(@"
                     INSERT INTO VendIssued (
                         VendID, DT, RecieptID, UserID, ProcessID, ItemID,
                         UserName, MachineName, SpecialInstructions, ExcessQtyPercentage,
@@ -216,7 +220,8 @@ namespace DataAccessLibrary.DAC.Production
                     VALUES (
                         @VendID, @DT, @RecieptID, 0, @ProcessID, @ItemID,
                         @UserName, @MachineName, '', 100, 100, 1
-                    )",
+                    );
+                    SELECT CAST(SCOPE_IDENTITY() AS BIGINT);",
                     new
                     {
                         VendID = lVendID,
@@ -228,10 +233,8 @@ namespace DataAccessLibrary.DAC.Production
                         MachineName = request.MachineName
                     }, tx);
 
-                long lRefID = await db.ExecuteScalarAsync<long>("SELECT MAX(EntryID) FROM VendIssued", transaction: tx);
-
                 // 7. Insert VendIssdDetail Row
-                await db.ExecuteAsync(@"
+                long lEntryIDDetail = await db.ExecuteScalarAsync<long>(@"
                     INSERT INTO VendIssdDetail (
                         RefID, RecieptID, ItemCode, Rate, IssQty, ReqAuth, OrderNo,
                         RcvProcessID, ReturnDT, Priority, Rcvd_RefID, LotNo, ReWorkLot, Repair_RefID
@@ -239,7 +242,8 @@ namespace DataAccessLibrary.DAC.Production
                     VALUES (
                         @RefID, @RecieptID, @ItemCode, @Rate, @IssQty, 0, @OrderNo,
                         @RcvProcessID, @ReturnDT, 1, 0, @LotNo, 1, @Repair_RefID
-                    )",
+                    );
+                    SELECT CAST(SCOPE_IDENTITY() AS BIGINT);",
                     new
                     {
                         RefID = lRefID,
@@ -253,8 +257,6 @@ namespace DataAccessLibrary.DAC.Production
                         LotNo = lLotNo,
                         Repair_RefID = iRepairType
                     }, tx);
-
-                long lEntryIDDetail = await db.ExecuteScalarAsync<long>("SELECT MAX(EntryID) FROM VendIssdDetail", transaction: tx);
 
                 // 8. Insert VendIssdDetail_ReturnDTs
                 await db.ExecuteAsync(@"

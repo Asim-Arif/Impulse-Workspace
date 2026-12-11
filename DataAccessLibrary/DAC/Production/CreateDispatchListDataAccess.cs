@@ -216,9 +216,10 @@ namespace DataAccessLibrary.DAC.Production
                 if (lEntryID == 0)
                 {
                     // 1. Insert New DispatchList Header
-                    await db.ExecuteAsync(@"
+                    lEntryID = await db.ExecuteScalarAsync<long>(@"
                         INSERT INTO DispatchList (DispatchListNo, UserName, MachineName, DT, EntryDT, CustCode, Country, NewFormat)
-                        VALUES (@DispatchListNo, @UserName, @MachineName, @DT, @EntryDT, @CustCode, @Country, 1)",
+                        VALUES (@DispatchListNo, @UserName, @MachineName, @DT, @EntryDT, @CustCode, @Country, 1);
+                        SELECT CAST(SCOPE_IDENTITY() AS BIGINT);",
                         new
                         {
                             DispatchListNo = request.DispatchListNo,
@@ -229,8 +230,6 @@ namespace DataAccessLibrary.DAC.Production
                             CustCode = request.CustCode,
                             Country = request.Country
                         }, tx);
-
-                    lEntryID = await db.ExecuteScalarAsync<long>("SELECT MAX(EntryID) FROM DispatchList", transaction: tx);
                 }
                 else
                 {
@@ -262,7 +261,7 @@ namespace DataAccessLibrary.DAC.Production
                         {
                             await db.ExecuteAsync(@"
                                 UPDATE VendRcvdDetail
-                                SET IssQty = IssQty - @Qty
+                                SET IssQty = CASE WHEN ISNULL(IssQty, 0) - @Qty < 0 THEN 0 ELSE ISNULL(IssQty, 0) - @Qty END
                                 WHERE EntryID = @VRD_RefID",
                                 new { Qty = d.Qty, VRD_RefID = d.VRD_RefID }, tx);
                         }
@@ -270,6 +269,19 @@ namespace DataAccessLibrary.DAC.Production
                         await db.ExecuteAsync("DELETE FROM DispatchListDetail_VRD WHERE DLDC_RefID IN @DelIDs", new { DelIDs = request.DeletedInnerIDs }, tx);
                         await db.ExecuteAsync("DELETE FROM DispatchListDetail_Inners WHERE EntryID IN @DelIDs", new { DelIDs = request.DeletedInnerIDs }, tx);
                         await db.ExecuteAsync("DELETE FROM DispatchListDetails_Adv WHERE RefID = @RefID AND EntryID NOT IN (SELECT RefID FROM DispatchListDetail_Inners)", new { RefID = lEntryID }, tx);
+
+                        // Recalculate DispatchListDetails_Adv.Qty from remaining inner rows so stored totals stay in sync
+                        await db.ExecuteAsync(@"
+                            UPDATE Adv
+                            SET Adv.Qty = ISNULL(I.TotalQty, 0)
+                            FROM DispatchListDetails_Adv Adv
+                            LEFT JOIN (
+                                SELECT RefID, SUM(Qty) AS TotalQty
+                                FROM DispatchListDetail_Inners
+                                GROUP BY RefID
+                            ) I ON I.RefID = Adv.EntryID
+                            WHERE Adv.RefID = @RefID",
+                            new { RefID = lEntryID }, tx);
                     }
                 }
 
@@ -297,9 +309,10 @@ namespace DataAccessLibrary.DAC.Production
                     {
                         decimal grpQty = grp.Sum(x => x.Qty);
 
-                        await db.ExecuteAsync(@"
+                        long lDLD_EntryID = await db.ExecuteScalarAsync<long>(@"
                             INSERT INTO DispatchListDetails_Adv (RefID, ItemCode, Qty, ProcessID)
-                            VALUES (@RefID, @ItemCode, @Qty, @ProcessID)",
+                            VALUES (@RefID, @ItemCode, @Qty, @ProcessID);
+                            SELECT CAST(SCOPE_IDENTITY() AS BIGINT);",
                             new
                             {
                                 RefID = lEntryID,
@@ -307,8 +320,6 @@ namespace DataAccessLibrary.DAC.Production
                                 Qty = (int)grpQty,
                                 ProcessID = grp.Key.ProcessID
                             }, tx);
-
-                        long lDLD_EntryID = await db.ExecuteScalarAsync<long>("SELECT MAX(EntryID) FROM DispatchListDetails_Adv", transaction: tx);
                         groupDetailMap[$"{grp.Key.ItemCode}_{grp.Key.ProcessID}"] = lDLD_EntryID;
 
                         await db.ExecuteAsync(@"
@@ -330,9 +341,10 @@ namespace DataAccessLibrary.DAC.Production
                         string groupKey = $"{item.ItemCode}_{item.ProcessID}";
                         long dldRefId = groupDetailMap.TryGetValue(groupKey, out var val) ? val : lEntryID;
 
-                        await db.ExecuteAsync(@"
+                        long lDLDC_EntryID = await db.ExecuteScalarAsync<long>(@"
                             INSERT INTO DispatchListDetail_Inners (RefID, InnerNo, Qty, CartonNo)
-                            VALUES (@RefID, @InnerNo, @Qty, @CartonNo)",
+                            VALUES (@RefID, @InnerNo, @Qty, @CartonNo);
+                            SELECT CAST(SCOPE_IDENTITY() AS BIGINT);",
                             new
                             {
                                 RefID = dldRefId,
@@ -340,8 +352,6 @@ namespace DataAccessLibrary.DAC.Production
                                 Qty = (int)item.Qty,
                                 CartonNo = item.CartonNo
                             }, tx);
-
-                        long lDLDC_EntryID = await db.ExecuteScalarAsync<long>("SELECT MAX(EntryID) FROM DispatchListDetail_Inners", transaction: tx);
 
                         await db.ExecuteAsync(@"
                             INSERT INTO DispatchListDetail_VRD (DLD_RefID, DLDC_RefID, VRD_RefID, Qty, EntryDT, AddedBy)
@@ -355,11 +365,29 @@ namespace DataAccessLibrary.DAC.Production
                                 AddedBy = request.UserName
                             }, tx);
 
-                        await db.ExecuteAsync(@"
-                            UPDATE VendRcvdDetail
-                            SET IssQty = IssQty + @Qty
-                            WHERE EntryID = @VRD_EntryID",
-                            new { Qty = item.Qty, VRD_EntryID = item.VRD_EntryID }, tx);
+                        if (item.VRD_EntryID > 0)
+                        {
+                            int vrdUpdated = await db.ExecuteAsync(@"
+                                UPDATE VendRcvdDetail
+                                SET IssQty = ISNULL(IssQty, 0) + @Qty
+                                WHERE EntryID = @VRD_EntryID
+                                  AND ISNULL(IssQty, 0) + @Qty <= ISNULL(RcvdQty, 0)",
+                                new { Qty = item.Qty, VRD_EntryID = item.VRD_EntryID }, tx);
+
+                            if (vrdUpdated == 0)
+                            {
+                                var lotInfo = await db.QueryFirstOrDefaultAsync<(string? LotNo, decimal RcvdQty, decimal IssQty)>(@"
+                                    SELECT LotNo, ISNULL(RcvdQty, 0) AS RcvdQty, ISNULL(IssQty, 0) AS IssQty
+                                    FROM VendRcvdDetail
+                                    WHERE EntryID = @VRD_EntryID",
+                                    new { VRD_EntryID = item.VRD_EntryID }, tx);
+
+                                decimal avail = Math.Max(0, lotInfo.RcvdQty - lotInfo.IssQty);
+                                throw new InvalidOperationException(
+                                    $"Cannot dispatch {item.Qty:N0} from Lot '{lotInfo.LotNo ?? item.LotNo}' (VRD #{item.VRD_EntryID}): " +
+                                    $"only {avail:N0} available (Received: {lotInfo.RcvdQty:N0}, Already Issued: {lotInfo.IssQty:N0}).");
+                            }
+                        }
                     }
 
                     // Collect distinct lots being added to dispatch to auto-close their tasks

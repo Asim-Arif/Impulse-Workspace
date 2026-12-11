@@ -43,27 +43,13 @@ namespace Impulse.Shared.Components
                 var userIdClaim = user.FindFirst("RemoteUserId")?.Value 
                                ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
-                var userName = user.Identity.Name;
-
+                // Only monitor sessions explicitly authenticated as temporary remote sessions.
+                // Factory-premise logins must never be evicted based on a prior remote approval in RemoteAccessRequests.
                 if (string.Equals(isRemoteClaim, "true", StringComparison.OrdinalIgnoreCase)
                     && int.TryParse(userIdClaim, out var parsedId))
                 {
                     _userId = parsedId;
                     _isRemoteSession = true;
-                }
-                else if (!string.IsNullOrEmpty(userName))
-                {
-                    // Fallback for sessions where the claim was not set
-                    var dbUser = await UserData.GetUserByUserNameAsync(userName);
-                    if (dbUser != null && !dbUser.AllowOutsideAccess)
-                    {
-                        var latest = await RemoteAccessData.GetLatestRequestByUserAsync(dbUser.UserID);
-                        if (latest != null && (latest.Status == "Approved" || latest.Status == "Revoked") && latest.RequestDT > DateTime.Now.AddDays(-1))
-                        {
-                            _userId = dbUser.UserID;
-                            _isRemoteSession = true;
-                        }
-                    }
                 }
 
                 if (_isRemoteSession && _userId > 0)

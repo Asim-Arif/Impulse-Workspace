@@ -197,16 +197,16 @@ namespace DataAccessLibrary.DAC.Production
 
                 // 1. Get last Header M-ISU sequence for this date
                 const string headerNoSql = @"
-                    SELECT MAX(CAST(RIGHT(RecieptID, LEN(RecieptID) - 12) AS INT))
+                    SELECT MAX(TRY_CAST(SUBSTRING(RecieptID, 13, 50) AS INT))
                     FROM VendIssued WITH (UPDLOCK, HOLDLOCK)
-                    WHERE CONVERT(varchar, DT, 6) = @DtSearch AND RecieptID LIKE 'M-ISU-%'";
+                    WHERE CONVERT(varchar, DT, 6) = @DtSearch AND RecieptID LIKE 'M-ISU-%' AND LEN(RecieptID) > 12";
                 int lastHeaderNo = await db.ExecuteScalarAsync<int?>(headerNoSql, new { DtSearch = dtSearchFormatted }, trans) ?? 0;
 
                 // 2. Get last Detail ISU sequence
                 const string detailNoSql = @"
-                    SELECT MAX(CAST(RIGHT(RecieptID, LEN(RecieptID) - 10) AS INT))
+                    SELECT MAX(TRY_CAST(SUBSTRING(RecieptID, 11, 50) AS INT))
                     FROM VendIssdDetail WITH (UPDLOCK, HOLDLOCK)
-                    WHERE RecieptID LIKE 'ISU-%'";
+                    WHERE RecieptID LIKE 'ISU-%' AND LEN(RecieptID) > 10";
                 int lastDetailNo = await db.ExecuteScalarAsync<int?>(detailNoSql, transaction: trans) ?? 0;
 
                 const string insertHeaderSql = @"INSERT INTO VendIssued (

@@ -57,6 +57,25 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
         // ── Default Excess Qty % (GeneralData: PPC_DefaultExcessQtyPercentage, fallback 50%) ──
         public double DefaultExcessQtyPercentage { get; private set; } = 50;
 
+        // ── Hide Customer Name / Order # (GeneralData: HideCustomerName) ──
+        public bool HideCustomerName { get; private set; } = false;
+
+        public string GetDisplayOrderNo(PpcOrderSummaryListItem? o)
+        {
+            if (o == null) return string.Empty;
+            return HideCustomerName
+                ? (!string.IsNullOrWhiteSpace(o.InternalRefNo) ? o.InternalRefNo : o.OrderNo)
+                : o.OrderNo;
+        }
+
+        public string GetDisplayOrderNo(PpcOrderHeaderDto? h)
+        {
+            if (h == null) return string.Empty;
+            return HideCustomerName
+                ? (!string.IsNullOrWhiteSpace(h.InternalRefNo) ? h.InternalRefNo : h.OrderNo)
+                : h.OrderNo;
+        }
+
         public IEnumerable<PpcOrderSummaryListItem> FilteredAuthorizedOrders => OrderFilterMode switch
         {
             "ActionNeeded" => AuthorizedOrders.Where(o => !o.IsPlanned),
@@ -276,6 +295,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
         protected override async Task OnInitializedAsync()
         {
             await InitializeCustomerRestrictionAsync();
+            await LoadHideCustomerNameSettingAsync();
             await LoadDefaultExcessQtyPercentageAsync();
             await LoadAuthorizedOrdersAsync();
 
@@ -288,6 +308,21 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                 SelectedOrderNo = initialOrderNo.Trim();
                 SelectedOrderItem = AuthorizedOrders.FirstOrDefault(o => string.Equals(o.OrderNo, SelectedOrderNo, StringComparison.OrdinalIgnoreCase));
                 await LoadOrderDetailsAsync(SelectedOrderNo);
+            }
+        }
+
+        private async Task LoadHideCustomerNameSettingAsync()
+        {
+            HideCustomerName = false;
+            try
+            {
+                var hideVal = await DbHelper.getGeneralDataValueAsync("HideCustomerName");
+                HideCustomerName = string.Equals(hideVal?.Trim(), "True", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(hideVal?.Trim(), "1", StringComparison.Ordinal);
+            }
+            catch
+            {
+                HideCustomerName = false;
             }
         }
 
@@ -408,10 +443,14 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                 return Task.FromResult(baseList);
 
             string term = searchText.Trim();
-            var filtered = baseList.Where(o =>
-                (!string.IsNullOrEmpty(o.InternalRefNo) && o.InternalRefNo.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
-                (!string.IsNullOrEmpty(o.OrderNo) && o.OrderNo.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
-                (!string.IsNullOrEmpty(o.CustCode) && o.CustCode.Contains(term, StringComparison.OrdinalIgnoreCase)));
+            var filtered = HideCustomerName
+                ? baseList.Where(o =>
+                    (!string.IsNullOrEmpty(o.InternalRefNo) && o.InternalRefNo.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(o.CustCode) && o.CustCode.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                : baseList.Where(o =>
+                    (!string.IsNullOrEmpty(o.OrderNo) && o.OrderNo.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(o.InternalRefNo) && o.InternalRefNo.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(o.CustCode) && o.CustCode.Contains(term, StringComparison.OrdinalIgnoreCase)));
 
             return Task.FromResult(filtered);
         }
@@ -976,7 +1015,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                     {
                         Severity = NotificationSeverity.Success,
                         Summary = "PPC Plan Saved & Dispatched",
-                        Detail = $"Plan for Order {OrderHeader.DisplayOrderNo} saved successfully. Tasks dispatched to Stock, Purchaser, and Hub Supervisors.",
+                        Detail = $"Plan for Order {GetDisplayOrderNo(OrderHeader)} saved successfully. Tasks dispatched to Stock, Purchaser, and Hub Supervisors.",
                         Duration = 5000
                     });
 

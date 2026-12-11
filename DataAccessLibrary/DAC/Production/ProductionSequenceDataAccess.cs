@@ -50,9 +50,9 @@ namespace DataAccessLibrary.DAC.Production
             string dtFormatted = dt.ToString("ddMMyy");
             string dtSearchFormatted = dt.ToString("dd MMM yy");
 
-            string sql = @"SELECT MAX(CAST(RIGHT(RecieptID, LEN(RecieptID) - 12) AS INT)) 
+            string sql = @"SELECT MAX(TRY_CAST(SUBSTRING(RecieptID, 13, 50) AS INT)) 
                            FROM VendIssued 
-                           WHERE CONVERT(varchar, DT, 6) = @DtSearch AND RecieptID LIKE 'M-ISU-%'";
+                           WHERE CONVERT(varchar, DT, 6) = @DtSearch AND RecieptID LIKE 'M-ISU-%' AND LEN(RecieptID) > 12";
 
             int lastNo = await db.ExecuteScalarAsync<int?>(sql, new { DtSearch = dtSearchFormatted }) ?? 0;
             return $"M-ISU-{dtFormatted}{lastNo + 1}";
@@ -63,9 +63,9 @@ namespace DataAccessLibrary.DAC.Production
             using IDbConnection db = new SqlConnection(ConnectionString);
             string dtFormatted = dt.ToString("ddMMyy");
 
-            string sql = @"SELECT MAX(CAST(RIGHT(RecieptID, LEN(RecieptID) - 10) AS INT)) 
+            string sql = @"SELECT MAX(TRY_CAST(SUBSTRING(RecieptID, 11, 50) AS INT)) 
                            FROM VendIssdDetail 
-                           WHERE RecieptID LIKE 'ISU-%'";
+                           WHERE RecieptID LIKE 'ISU-%' AND LEN(RecieptID) > 10";
 
             int lastNo = await db.ExecuteScalarAsync<int?>(sql) ?? 0;
             return $"ISU-{dtFormatted}{lastNo + 1}";
@@ -134,7 +134,7 @@ namespace DataAccessLibrary.DAC.Production
             using IDbConnection db = new SqlConnection(ConnectionString);
             string dtFormatted = dt.ToString("ddMMyy");
 
-            string sql = @"SELECT MAX(CAST(RIGHT(RecieptID, LEN(RecieptID) - 10) AS INT)) 
+            string sql = @"SELECT MAX(TRY_CAST(SUBSTRING(RecieptID, 11, 50) AS INT)) 
                            FROM VendRcvdDetail 
                            WHERE UPPER(LEFT(RecieptID, 3)) = 'RCV' AND LEN(RecieptID) >= 11";
 

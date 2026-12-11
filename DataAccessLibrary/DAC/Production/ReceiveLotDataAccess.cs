@@ -345,7 +345,22 @@ namespace DataAccessLibrary.DAC.Production
                 int reWorkLot = Convert.ToInt32(item.ReWorkLot);
                 int repairRefId = Convert.ToInt32(item.Repair_RefID);
 
-                string makerIssNo = await _sequenceDataAccess.GetNextMasterPONoAsync(dt);
+                string dtKey = dt.ToString("ddMMyy");
+                string dtSearch = dt.ToString("dd MMM yy");
+
+                int lastHeaderNo = await db.ExecuteScalarAsync<int?>(@"
+                    SELECT MAX(TRY_CAST(SUBSTRING(RecieptID, 13, 50) AS INT))
+                    FROM VendIssued
+                    WHERE CONVERT(varchar, DT, 6) = @DtSearch AND RecieptID LIKE 'M-ISU-%' AND LEN(RecieptID) > 12",
+                    new { DtSearch = dtSearch }, trans) ?? 0;
+                string headerRecieptId = $"M-ISU-{dtKey}{lastHeaderNo + 1}";
+
+                int lastDetailNo = await db.ExecuteScalarAsync<int?>(@"
+                    SELECT MAX(TRY_CAST(SUBSTRING(RecieptID, 11, 50) AS INT))
+                    FROM VendIssdDetail
+                    WHERE RecieptID LIKE 'ISU-%' AND LEN(RecieptID) > 10",
+                    transaction: trans) ?? 0;
+                string detailRecieptId = $"ISU-{dtKey}{lastDetailNo + 1}";
 
                 string insertViSql = @"INSERT INTO VendIssued (VendID, DT, RecieptID, UserID, ProcessID, ItemID, UserName, MachineName, SpecialInstructions, ExcessQtyPercentage, MaximumRcvingsAgainstPO, MasterPONo, Authorized, IssEmpID, SteelType_RefID)
                                        VALUES (@VendID, @DT, @RecieptID, 1, @ProcessID, @ItemID, @UserName, @MachineName, 'Auto', 0, 0, '', 1, '', 0);
@@ -355,7 +370,7 @@ namespace DataAccessLibrary.DAC.Production
                 {
                     VendID = vendId,
                     DT = dt,
-                    RecieptID = makerIssNo,
+                    RecieptID = headerRecieptId,
                     ProcessID = processId,
                     ItemID = itemCode,
                     UserName = userName,
@@ -372,7 +387,7 @@ namespace DataAccessLibrary.DAC.Production
                 long newVidId = await db.ExecuteScalarAsync<long>(insertVidSql, new
                 {
                     RefID = newViId,
-                    RecieptID = makerIssNo,
+                    RecieptID = detailRecieptId,
                     ItemCode = itemCode,
                     Rate = rate,
                     IssQty = qty,

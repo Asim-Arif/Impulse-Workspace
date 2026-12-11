@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http;
 using Radzen;
 using DataAccessLibrary.Models.ViewModels.Stock;
+using Impulse.Services;
 using Impulse.Services.Stock;
 
 namespace Impulse.Pages.Stock.StockOrderAdjustment
@@ -19,6 +20,7 @@ namespace Impulse.Pages.Stock.StockOrderAdjustment
         [Inject] public Radzen.NotificationService NotificationService { get; set; } = default!;
         [Inject] public AuthenticationStateProvider AuthenticationStateProvider { get; set; } = default!;
         [Inject] public IHttpContextAccessor HttpContextAccessor { get; set; } = default!;
+        [Inject] public IDBHelperService DbHelper { get; set; } = default!;
 
         [Parameter] public string? OrderNo { get; set; }
         [SupplyParameterFromQuery(Name = "orderNo")] public string? QueryOrderNo { get; set; }
@@ -28,6 +30,23 @@ namespace Impulse.Pages.Stock.StockOrderAdjustment
 
         public bool IsLoading { get; set; } = true;
         public bool IsSaving { get; set; } = false;
+        public bool HideCustomerName { get; set; } = false;
+
+        public string GetDisplayOrderRef(PpcStockAdjustmentOrderHeaderModel? ord)
+        {
+            if (ord == null) return string.Empty;
+            if (HideCustomerName)
+            {
+                return !string.IsNullOrWhiteSpace(ord.CustPONo) ? ord.CustPONo : "(No Internal Ref)";
+            }
+            return ord.OrderNo;
+        }
+
+        public string GetDisplayCustomer(PpcStockAdjustmentOrderHeaderModel? ord)
+        {
+            if (ord == null) return string.Empty;
+            return HideCustomerName ? ord.CustomerCode : ord.CustomerName;
+        }
 
         public DateTime AdjustmentDate { get; set; } = DateTime.Today;
 
@@ -62,6 +81,17 @@ namespace Impulse.Pages.Stock.StockOrderAdjustment
                 }
 
                 CurrentMachineName = HttpContextAccessor.HttpContext?.Connection?.RemoteIpAddress?.ToString() ?? Environment.MachineName;
+
+                try
+                {
+                    string? hideVal = await DbHelper.getGeneralDataValueAsync("HideCustomerName");
+                    HideCustomerName = string.Equals(hideVal?.Trim(), "True", StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(hideVal?.Trim(), "1", StringComparison.Ordinal);
+                }
+                catch
+                {
+                    HideCustomerName = false;
+                }
 
                 ActiveOrdersWithStock = await PpcStockAdjustmentService.GetActiveOrdersWithStockPlanningAsync();
 
@@ -144,10 +174,15 @@ namespace Impulse.Pages.Stock.StockOrderAdjustment
                 return await Task.FromResult(ActiveOrdersWithStock.Take(25));
             }
 
-            var query = ActiveOrdersWithStock.Where(o =>
-                o.OrderNo.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
-                o.CustomerName.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
-                o.CustPONo.Contains(searchText, StringComparison.OrdinalIgnoreCase));
+            var query = HideCustomerName
+                ? ActiveOrdersWithStock.Where(o =>
+                    o.CustPONo.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
+                    o.CustomerCode.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+                : ActiveOrdersWithStock.Where(o =>
+                    o.OrderNo.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
+                    o.CustomerName.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
+                    o.CustPONo.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
+                    o.CustomerCode.Contains(searchText, StringComparison.OrdinalIgnoreCase));
 
             return await Task.FromResult(query.Take(25));
         }
@@ -157,7 +192,10 @@ namespace Impulse.Pages.Stock.StockOrderAdjustment
             SelectedOrderLookup = selected;
             if (selected != null)
             {
-                NavigationManager.NavigateTo($"/stock/stock-order-adjustment?orderNo={selected.OrderNo}");
+                if (!HideCustomerName)
+                {
+                    NavigationManager.NavigateTo($"/stock/stock-order-adjustment?orderNo={selected.OrderNo}");
+                }
                 await LoadOrderDataAsync(selected.OrderNo);
             }
         }
@@ -365,7 +403,9 @@ namespace Impulse.Pages.Stock.StockOrderAdjustment
                     {
                         Severity = NotificationSeverity.Success,
                         Summary = "Stock Issued Successfully",
-                        Detail = $"Stock successfully adjusted for Order #{OrderHeader.OrderNo}.",
+                        Detail = HideCustomerName
+                            ? $"Stock successfully adjusted for Internal Ref #{GetDisplayOrderRef(OrderHeader)}."
+                            : $"Stock successfully adjusted for Order #{OrderHeader.OrderNo}.",
                         Duration = 5000
                     });
 

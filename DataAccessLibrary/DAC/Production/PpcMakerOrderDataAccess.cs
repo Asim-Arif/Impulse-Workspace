@@ -293,15 +293,15 @@ namespace DataAccessLibrary.DAC.Production
                 string datePattern = dt.ToString("MMyy");
 
                 // 1. Fetch current max detail receipt counter
-                string detailNoSql = @"SELECT MAX(CAST(RIGHT(RecieptID, LEN(RecieptID) - 10) AS INT)) 
+                string detailNoSql = @"SELECT MAX(TRY_CAST(SUBSTRING(RecieptID, 11, 50) AS INT)) 
                                        FROM VendIssdDetail 
-                                       WHERE RecieptID LIKE 'ISU-%'";
+                                       WHERE RecieptID LIKE 'ISU-%' AND LEN(RecieptID) > 10";
                 int lastDetailNo = await conn.ExecuteScalarAsync<int?>(detailNoSql, transaction: trans) ?? 0;
 
                 // 2. Fetch current max header receipt counter
-                string headerNoSql = @"SELECT MAX(CAST(RIGHT(RecieptID, LEN(RecieptID) - 12) AS INT)) 
+                string headerNoSql = @"SELECT MAX(TRY_CAST(SUBSTRING(RecieptID, 13, 50) AS INT)) 
                                        FROM VendIssued 
-                                       WHERE CONVERT(varchar, DT, 6) = @DtSearch AND RecieptID LIKE 'M-ISU-%'";
+                                       WHERE CONVERT(varchar, DT, 6) = @DtSearch AND RecieptID LIKE 'M-ISU-%' AND LEN(RecieptID) > 12";
                 int lastHeaderNo = await conn.ExecuteScalarAsync<int?>(headerNoSql, new { DtSearch = dtSearchFormatted }, trans) ?? 0;
 
                 // 3. Fetch current max MasterPONo sequence

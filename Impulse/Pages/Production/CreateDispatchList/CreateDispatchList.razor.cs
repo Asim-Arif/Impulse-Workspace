@@ -670,6 +670,15 @@ namespace Impulse.Pages.Production.CreateDispatchList
                 {
                     SavedEntryId = result.DispatchListEntryID;
                     DeletedInnerIDs.Clear();
+
+                    // Reload staged items from DB so newly saved rows get their real InnerEntryID
+                    // (prevents duplicate inserts on subsequent Save clicks and enables proper deletion)
+                    var reloaded = await DispatchListService.GetDispatchListForEditAsync(SavedEntryId);
+                    if (reloaded != null)
+                    {
+                        StagedItems = reloaded.Items;
+                    }
+
                     NotificationService.Notify(new Radzen.NotificationMessage
                     {
                         Severity = Radzen.NotificationSeverity.Success,
