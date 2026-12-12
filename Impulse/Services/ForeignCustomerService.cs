@@ -1,16 +1,19 @@
 using DataAccessLibrary.Interface.Export;
 using DataAccessLibrary.Models.ViewModels;
 using DataAccessLibrary.Models.ViewModels.Export;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services
 {
     public class ForeignCustomerService : IForeignCustomerService
     {
         private readonly IForeignCustomerDataAccess _dac;
+        private readonly IAuditLogService _auditLog;
 
-        public ForeignCustomerService(IForeignCustomerDataAccess dac)
+        public ForeignCustomerService(IForeignCustomerDataAccess dac, IAuditLogService auditLog)
         {
             _dac = dac;
+            _auditLog = auditLog;
         }
 
         // ------------------------------------------------------------------ //
@@ -77,6 +80,7 @@ namespace Impulse.Services
             List<int> removedInvoiceToIds)
         {
             bool isNew = string.IsNullOrEmpty(custId);
+            ForeignCustomerViewModel? before = !isNew ? await _dac.GetCustomerAsync(custId) : null;
 
             if (isNew)
             {
@@ -91,6 +95,16 @@ namespace Impulse.Services
             await _dac.SaveShippingAddressesAsync(model, model.CustCode, model.Country, removedAddressIds);
             await _dac.SaveEventsAsync(model, model.CustCode, model.Country, removedEventIds);
             await _dac.SaveInvoiceToAsync(model, model.CustCode, model.Country, removedInvoiceToIds);
+
+            string recordKey = !string.IsNullOrWhiteSpace(model.CustCode) ? $"{model.CustCode} ({model.Country})" : custId;
+            if (isNew)
+            {
+                await _auditLog.LogCreateAsync("Export", "ForeignCustomers", recordKey, model, $"Created customer '{model.CustCode}' ({model.Name})");
+            }
+            else
+            {
+                await _auditLog.LogUpdateAsync("Export", "ForeignCustomers", recordKey, before, model, $"Updated customer '{model.CustCode}' ({model.Name})");
+            }
 
             return custId;
         }

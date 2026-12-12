@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Payroll;
 using DataAccessLibrary.Models.ViewModels.Payroll;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services.Payroll
 {
@@ -11,12 +12,14 @@ namespace Impulse.Services.Payroll
         private readonly IEmployeeDataAccess _dataAccess;
         private readonly IAuditService _auditService;
         private readonly IDBHelperService _dbHelperService;
+        private readonly IAuditLogService _auditLog;
 
-        public EmployeeService(IEmployeeDataAccess dataAccess, IAuditService auditService, IDBHelperService dbHelperService)
+        public EmployeeService(IEmployeeDataAccess dataAccess, IAuditService auditService, IDBHelperService dbHelperService, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
             _auditService = auditService;
             _dbHelperService = dbHelperService;
+            _auditLog = auditLog;
         }
 
         public async Task<List<DepartmentListItemModel>> GetDepartmentsAsync(bool showInactive, string? selectedDeptId = null)
@@ -39,6 +42,10 @@ namespace Impulse.Services.Payroll
             string userName = _auditService.GetCurrentUserName();
             string machineName = _auditService.GetClientIpAddress();
             await _dataAccess.SetEmployeeActiveStateAsync(empId, active, date, remarks, userName, machineName);
+            await _auditLog.LogUpdateAsync("Payroll", "Employee", empId,
+                new { Active = !active },
+                new { Active = active, Date = date, Remarks = remarks },
+                $"{(active ? "Activated" : "Deactivated")} Employee '{empId}'");
         }
 
         public async Task<string> GetCompanyNameAsync()
@@ -48,9 +55,22 @@ namespace Impulse.Services.Payroll
 
         public async Task SaveEmployeeAsync(EmployeeDto employee, bool isAdd)
         {
+            EmployeeDto? before = !isAdd && !string.IsNullOrWhiteSpace(employee.EmpID)
+                ? await _dataAccess.GetEmployeeByIdAsync(employee.EmpID)
+                : null;
             string userName = _auditService.GetCurrentUserName();
             string machineName = _auditService.GetClientIpAddress();
             await _dataAccess.SaveEmployeeAsync(employee, isAdd, userName, machineName);
+            if (isAdd)
+            {
+                await _auditLog.LogCreateAsync("Payroll", "Employee", employee.EmpID, employee,
+                    $"Created Employee '{employee.EmpID}' ({employee.Name})");
+            }
+            else
+            {
+                await _auditLog.LogUpdateAsync("Payroll", "Employee", employee.EmpID, before, employee,
+                    $"Updated Employee '{employee.EmpID}' ({employee.Name})");
+            }
         }
 
         public async Task<string> GetNextEmpIDAsync(string deptId)

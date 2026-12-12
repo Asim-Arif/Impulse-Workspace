@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using DataAccessLibrary.DAC.Payroll;
 using DataAccessLibrary.Models.ViewModels.Payroll;
 using Impulse.Services;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services.Payroll
 {
@@ -11,11 +12,13 @@ namespace Impulse.Services.Payroll
     {
         private readonly IHoldSalaryDataAccess _dataAccess;
         private readonly IAuditService _auditService;
+        private readonly IAuditLogService _auditLog;
 
-        public HoldSalaryService(IHoldSalaryDataAccess dataAccess, IAuditService auditService)
+        public HoldSalaryService(IHoldSalaryDataAccess dataAccess, IAuditService auditService, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
             _auditService = auditService;
+            _auditLog = auditLog;
         }
 
         public async Task<HoldSalarySummaryModel> GetEmployeeHoldSalaryInfoAsync(string empId, int year, int month)
@@ -55,12 +58,24 @@ namespace Impulse.Services.Payroll
             string userName = _auditService.GetCurrentUserName();
             string machineName = _auditService.GetClientIpAddress();
 
-            return await _dataAccess.SaveHoldSalaryAsync(dto, userName, machineName);
+            bool ok = await _dataAccess.SaveHoldSalaryAsync(dto, userName, machineName);
+            if (ok)
+            {
+                await _auditLog.LogCreateAsync("Payroll", "HoldSalary", $"{dto.EmpID}:{dto.Year}-{dto.Month:D2}", dto,
+                    $"Held Salary for '{dto.EmpID}' ({dto.Year}-{dto.Month:D2}, Amount: {dto.HoldAmt:N2})");
+            }
+            return ok;
         }
 
         public async Task<bool> DeleteHoldSalaryAsync(int entryId)
         {
-            return await _dataAccess.DeleteHoldSalaryAsync(entryId);
+            bool ok = await _dataAccess.DeleteHoldSalaryAsync(entryId);
+            if (ok)
+            {
+                await _auditLog.LogDeleteAsync("Payroll", "HoldSalary", entryId.ToString(), new { EntryID = entryId },
+                    $"Deleted Hold Salary Entry #{entryId}");
+            }
+            return ok;
         }
     }
 }

@@ -3,16 +3,19 @@ using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Export;
 using DataAccessLibrary.Models.ViewModels.Export;
 using DataAccessLibrary.Models.ViewModels;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services.Export
 {
     public class CustomInvoiceService : ICustomInvoiceService
     {
         private readonly ICustomInvoiceDataAccess _dataAccess;
+        private readonly IAuditLogService _auditLog;
 
-        public CustomInvoiceService(ICustomInvoiceDataAccess dataAccess)
+        public CustomInvoiceService(ICustomInvoiceDataAccess dataAccess, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
+            _auditLog = auditLog;
         }
 
         public Task<List<GenericDropDownModel>> GetCompaniesAsync() => _dataAccess.GetCompaniesAsync();
@@ -45,7 +48,28 @@ namespace Impulse.Services.Export
         public Task<string> GetNextCustomInvoiceNumberAsync(string strCompany, System.DateTime? invoiceDate = null) => _dataAccess.GetNextCustomInvoiceNumberAsync(strCompany, invoiceDate);
 
         public Task<CustomInvoiceViewModel?> GetCustomInvoiceAsync(string customInvoiceNo) => _dataAccess.GetCustomInvoiceAsync(customInvoiceNo);
-        public Task<bool> SaveCustomInvoiceAsync(CustomInvoiceViewModel dto) => _dataAccess.SaveCustomInvoiceAsync(dto);
-        public Task<bool> DeleteCustomInvoiceAsync(string customInvoiceNo) => _dataAccess.DeleteCustomInvoiceAsync(customInvoiceNo);
+        public async Task<bool> SaveCustomInvoiceAsync(CustomInvoiceViewModel dto)
+        {
+            var before = !string.IsNullOrWhiteSpace(dto.CustomInvoiceNo) ? await _dataAccess.GetCustomInvoiceAsync(dto.CustomInvoiceNo) : null;
+            bool ok = await _dataAccess.SaveCustomInvoiceAsync(dto);
+            if (ok)
+            {
+                if (before == null)
+                    await _auditLog.LogCreateAsync("Export", "CustomInvoice", dto.CustomInvoiceNo, dto, $"Created Custom/Commercial Invoice '{dto.CustomInvoiceNo}' for {dto.CustCode}");
+                else
+                    await _auditLog.LogUpdateAsync("Export", "CustomInvoice", dto.CustomInvoiceNo, before, dto, $"Updated Custom/Commercial Invoice '{dto.CustomInvoiceNo}' for {dto.CustCode}");
+            }
+            return ok;
+        }
+        public async Task<bool> DeleteCustomInvoiceAsync(string customInvoiceNo)
+        {
+            var before = await _dataAccess.GetCustomInvoiceAsync(customInvoiceNo);
+            bool ok = await _dataAccess.DeleteCustomInvoiceAsync(customInvoiceNo);
+            if (ok)
+            {
+                await _auditLog.LogDeleteAsync("Export", "CustomInvoice", customInvoiceNo, before, $"Deleted Custom/Commercial Invoice '{customInvoiceNo}'");
+            }
+            return ok;
+        }
     }
 }

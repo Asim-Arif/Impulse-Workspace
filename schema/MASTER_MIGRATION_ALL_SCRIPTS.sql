@@ -12148,3 +12148,59 @@ SET ANSI_WARNINGS ON
 END
 GO
 
+
+-- ====================================================================================================
+-- Centralized Application Audit Trail (dbo.AppAuditLog) & MenuOptions Permission (Idempotent)
+-- ====================================================================================================
+IF OBJECT_ID('dbo.AppAuditLog', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.AppAuditLog (
+        Id            BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_AppAuditLog PRIMARY KEY CLUSTERED,
+        ChangedAt     DATETIME2(0) NOT NULL CONSTRAINT DF_AppAuditLog_ChangedAt DEFAULT (GETDATE()),
+        UserName      NVARCHAR(100) NOT NULL,
+        MachineName   NVARCHAR(100) NULL,
+        Module        NVARCHAR(50) NOT NULL,
+        TableName     NVARCHAR(128) NOT NULL,
+        RecordKey     NVARCHAR(150) NOT NULL,
+        Action        NVARCHAR(20) NOT NULL,
+        Summary       NVARCHAR(500) NULL,
+        OldValuesJson NVARCHAR(MAX) NULL,
+        NewValuesJson NVARCHAR(MAX) NULL
+    );
+END
+GO
+
+IF OBJECT_ID('dbo.AppAuditLog', 'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.AppAuditLog') AND name = 'IX_AppAuditLog_ChangedAt')
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_AppAuditLog_ChangedAt
+        ON dbo.AppAuditLog (ChangedAt DESC)
+        INCLUDE (UserName, Module, TableName, RecordKey, Action);
+END
+GO
+
+IF OBJECT_ID('dbo.AppAuditLog', 'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.AppAuditLog') AND name = 'IX_AppAuditLog_UserName_ChangedAt')
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_AppAuditLog_UserName_ChangedAt
+        ON dbo.AppAuditLog (UserName, ChangedAt DESC);
+END
+GO
+
+IF OBJECT_ID('dbo.AppAuditLog', 'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.AppAuditLog') AND name = 'IX_AppAuditLog_Table_RecordKey')
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_AppAuditLog_Table_RecordKey
+        ON dbo.AppAuditLog (TableName, RecordKey);
+END
+GO
+
+IF OBJECT_ID('dbo.MenuOptions', 'U') IS NOT NULL
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM dbo.MenuOptions WHERE OptionID = 'SetupAuditLog')
+    BEGIN
+        INSERT INTO dbo.MenuOptions (OptionID, OptionName, ModuleName, FormName)
+        VALUES ('SetupAuditLog', 'System Audit Trail', 'Setup', NULL);
+    END
+END
+GO

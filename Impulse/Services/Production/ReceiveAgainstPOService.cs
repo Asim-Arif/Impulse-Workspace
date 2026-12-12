@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Production;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Services.Setup;
 using Microsoft.Extensions.Logging;
 
 namespace Impulse.Services.Production
@@ -12,15 +13,18 @@ namespace Impulse.Services.Production
     {
         private readonly IReceiveAgainstPODataAccess _dataAccess;
         private readonly IHubWorkflowOrchestrator _hubOrchestrator;
+        private readonly IAuditLogService _auditLog;
         private readonly ILogger<ReceiveAgainstPOService> _logger;
 
         public ReceiveAgainstPOService(
             IReceiveAgainstPODataAccess dataAccess,
             IHubWorkflowOrchestrator hubOrchestrator,
+            IAuditLogService auditLog,
             ILogger<ReceiveAgainstPOService> logger)
         {
             _dataAccess = dataAccess;
             _hubOrchestrator = hubOrchestrator;
+            _auditLog = auditLog;
             _logger = logger;
         }
 
@@ -40,6 +44,9 @@ namespace Impulse.Services.Production
 
             if (receivingHeaderId > 0 && lines != null && lines.Any())
             {
+                decimal totalRcvd = lines.Sum(l => l.RcvdQty);
+                await _auditLog.LogCreateAsync("Production", "VendReceived", $"PORcv-#{receivingHeaderId}", header,
+                    $"Received Against PO ({lines.Count} line(s), Total Rcvd: {totalRcvd:N0})");
                 try
                 {
                     var distinctLots = lines

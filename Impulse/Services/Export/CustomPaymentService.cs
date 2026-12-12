@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Export;
 using DataAccessLibrary.Models.ViewModels.Export;
 using DataAccessLibrary.Models.ViewModels;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services.Export
 {
@@ -10,11 +11,13 @@ namespace Impulse.Services.Export
     {
         private readonly ICustomPaymentDataAccess _dataAccess;
         private readonly IAuditService _auditService;
+        private readonly IAuditLogService _auditLog;
 
-        public CustomPaymentService(ICustomPaymentDataAccess dataAccess, IAuditService auditService)
+        public CustomPaymentService(ICustomPaymentDataAccess dataAccess, IAuditService auditService, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
             _auditService = auditService;
+            _auditLog = auditLog;
         }
 
         public async Task<List<CustomPaymentStatusModel>> GetCustomPaymentStatusesAsync(string? custCode, int statusIndex)
@@ -54,7 +57,15 @@ namespace Impulse.Services.Export
 
         public async Task<bool> SaveReceivePaymentAsync(ReceivePaymentModel payment)
         {
-            return await _dataAccess.SaveReceivePaymentAsync(payment);
+            bool ok = await _dataAccess.SaveReceivePaymentAsync(payment);
+            if (ok)
+            {
+                await _auditLog.LogCreateAsync("Export", "CustomerPayments",
+                    !string.IsNullOrWhiteSpace(payment.CustomInvoice) ? payment.CustomInvoice : payment.CustCode,
+                    payment,
+                    $"Received payment of {payment.Amount:N2} {payment.Currency} from {payment.CustCode} (Invoice: {payment.CustomInvoice})");
+            }
+            return ok;
         }
 
         public async Task<PostPrcModel> GetPrcDetailsAsync(int entryId)
@@ -70,7 +81,15 @@ namespace Impulse.Services.Export
         {
             model.UserName = _auditService.GetCurrentUserName();
             model.MachineName = _auditService.GetClientIpAddress();
-            return await _dataAccess.PostPrcAsync(model);
+            string vchrNo = await _dataAccess.PostPrcAsync(model);
+            if (!string.IsNullOrWhiteSpace(vchrNo))
+            {
+                await _auditLog.LogCreateAsync("Export", "PRC_Post",
+                    !string.IsNullOrWhiteSpace(model.CustomInvoice) ? model.CustomInvoice : $"#{model.EntryID}",
+                    model,
+                    $"Posted PRC for Invoice '{model.CustomInvoice}' ({model.CustCode}) [Voucher: {vchrNo}]");
+            }
+            return vchrNo;
         }
     }
 }

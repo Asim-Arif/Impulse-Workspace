@@ -1,5 +1,6 @@
 using DataAccessLibrary.Interface.Company;
 using DataAccessLibrary.Models.ViewModels.Company;
+using Impulse.Services.Setup;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -8,10 +9,12 @@ namespace Impulse.Services.Company
     public class StoresService : IStoresService
     {
         private readonly IStoresDataAccess _dataAccess;
+        private readonly IAuditLogService _auditLog;
 
-        public StoresService(IStoresDataAccess dataAccess)
+        public StoresService(IStoresDataAccess dataAccess, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
+            _auditLog = auditLog;
         }
 
         public Task<List<StoreNodeModel>> GetFullTreeAsync()
@@ -19,49 +22,67 @@ namespace Impulse.Services.Company
             return _dataAccess.GetFullTreeAsync();
         }
 
-        public Task<bool> InsertStoreAsync(string storeName)
+        public async Task<bool> InsertStoreAsync(string storeName)
         {
-            return _dataAccess.InsertStoreAsync(storeName);
+            bool ok = await _dataAccess.InsertStoreAsync(storeName);
+            if (ok) await _auditLog.LogCreateAsync("Company", "Store", storeName, new { StoreName = storeName }, $"Created Store '{storeName}'");
+            return ok;
         }
 
-        public Task<bool> UpdateStoreAsync(int storeId, string storeName)
+        public async Task<bool> UpdateStoreAsync(int storeId, string storeName)
         {
-            return _dataAccess.UpdateStoreAsync(storeId, storeName);
+            bool ok = await _dataAccess.UpdateStoreAsync(storeId, storeName);
+            if (ok) await _auditLog.LogUpdateAsync("Company", "Store", storeId.ToString(), null, new { StoreID = storeId, StoreName = storeName }, $"Updated Store #{storeId} to '{storeName}'");
+            return ok;
         }
 
-        public Task<bool> DeleteStoreAsync(int storeId)
+        public async Task<bool> DeleteStoreAsync(int storeId)
         {
-            return _dataAccess.DeleteStoreAsync(storeId);
+            bool ok = await _dataAccess.DeleteStoreAsync(storeId);
+            if (ok) await _auditLog.LogDeleteAsync("Company", "Store", storeId.ToString(), new { StoreID = storeId }, $"Deleted Store #{storeId}");
+            return ok;
         }
 
-        public Task<bool> InsertRackAsync(int storeId, string rackNo)
+        public async Task<bool> InsertRackAsync(int storeId, string rackNo)
         {
-            return _dataAccess.InsertRackAsync(storeId, rackNo);
+            bool ok = await _dataAccess.InsertRackAsync(storeId, rackNo);
+            if (ok) await _auditLog.LogCreateAsync("Company", "StoreRack", $"{storeId}:{rackNo}", new { StoreID = storeId, RackNo = rackNo }, $"Created Rack '{rackNo}' in Store #{storeId}");
+            return ok;
         }
 
-        public Task<bool> UpdateRackAsync(int rackId, string rackNo)
+        public async Task<bool> UpdateRackAsync(int rackId, string rackNo)
         {
-            return _dataAccess.UpdateRackAsync(rackId, rackNo);
+            bool ok = await _dataAccess.UpdateRackAsync(rackId, rackNo);
+            if (ok) await _auditLog.LogUpdateAsync("Company", "StoreRack", rackId.ToString(), null, new { RackID = rackId, RackNo = rackNo }, $"Updated Rack #{rackId} to '{rackNo}'");
+            return ok;
         }
 
-        public Task<bool> DeleteRackAsync(int rackId)
+        public async Task<bool> DeleteRackAsync(int rackId)
         {
-            return _dataAccess.DeleteRackAsync(rackId);
+            bool ok = await _dataAccess.DeleteRackAsync(rackId);
+            if (ok) await _auditLog.LogDeleteAsync("Company", "StoreRack", rackId.ToString(), new { RackID = rackId }, $"Deleted Rack #{rackId}");
+            return ok;
         }
 
-        public Task<bool> InsertBinAsync(int rackId, string shelfNo)
+        public async Task<bool> InsertBinAsync(int rackId, string shelfNo)
         {
-            return _dataAccess.InsertBinAsync(rackId, shelfNo);
+            bool ok = await _dataAccess.InsertBinAsync(rackId, shelfNo);
+            if (ok) await _auditLog.LogCreateAsync("Company", "StoreBin", $"{rackId}:{shelfNo}", new { RackID = rackId, ShelfNo = shelfNo }, $"Created Bin '{shelfNo}' in Rack #{rackId}");
+            return ok;
         }
 
-        public Task<bool> UpdateBinAsync(int binId, string shelfNo)
+        public async Task<bool> UpdateBinAsync(int binId, string shelfNo)
         {
-            return _dataAccess.UpdateBinAsync(binId, shelfNo);
+            bool ok = await _dataAccess.UpdateBinAsync(binId, shelfNo);
+            if (ok) await _auditLog.LogUpdateAsync("Company", "StoreBin", binId.ToString(), null, new { BinID = binId, ShelfNo = shelfNo }, $"Updated Bin #{binId} to '{shelfNo}'");
+            return ok;
         }
 
-        public Task<bool> DeleteBinAsync(int binId)
+        public async Task<bool> DeleteBinAsync(int binId)
         {
-            return _dataAccess.DeleteBinAsync(binId);
+            bool ok = await _dataAccess.DeleteBinAsync(binId);
+            if (ok) await _auditLog.LogDeleteAsync("Company", "StoreBin", binId.ToString(), new { BinID = binId }, $"Deleted Bin #{binId}");
+            return ok;
         }
     }
 }

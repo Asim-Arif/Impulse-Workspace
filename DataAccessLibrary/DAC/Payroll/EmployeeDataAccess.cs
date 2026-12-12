@@ -368,7 +368,7 @@ namespace DataAccessLibrary.DAC.Payroll
                         refAddress = @RefAddress, TempAddress = @TempAddress, IdentityMark = @IdentityMark,
                         lastEmpFirm = @LastEmpFirm, lastEmpDesig = @LastEmpDesig, lastempReason = @LastEmpReason,
                         JoinDate = @JoinDate, retirement = @Retirement, Salary = @Salary, PProfit = @PProfit,
-                        StartingSalary = @StartingSalary, oldage = @OldAge, social = @Social, taxPayee = @TaxPayee,
+                        oldage = @OldAge, social = @Social, taxPayee = @TaxPayee,
                         remarks = @Remarks, GInfo = @GInfo, SocialNo = @SocialNo, SocialSal = @SocialSal,
                         OldAgeNo = @OldAgeNo, OldAgeSal = @OldAgeSal, Status = @Status, Active = @Active,
                         EmpPic = @EmpPic, Bonus = @Bonus, ThumbExp = @ThumbExp, Transport = @Transport,

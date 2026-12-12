@@ -1,5 +1,6 @@
 using DataAccessLibrary.Interface.Production;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Services.Setup;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -8,10 +9,12 @@ namespace Impulse.Services.Production
     public class MakerPOService : IMakerPOService
     {
         private readonly IMakerPODataAccess _dataAccess;
+        private readonly IAuditLogService _auditLog;
 
-        public MakerPOService(IMakerPODataAccess dataAccess)
+        public MakerPOService(IMakerPODataAccess dataAccess, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
+            _auditLog = auditLog;
         }
 
         public Task<List<ProcessPOLookupModel>> GetPurchaseProcessesAsync()
@@ -64,9 +67,16 @@ namespace Impulse.Services.Production
             return _dataAccess.GetNextBatchNoAsync();
         }
 
-        public Task<long> SaveMakerPOAsync(CreateMakerPOHeaderModel header, List<CreateMakerPOLineModel> lines, string userName, int userId, string machineName)
+        public async Task<long> SaveMakerPOAsync(CreateMakerPOHeaderModel header, List<CreateMakerPOLineModel> lines, string userName, int userId, string machineName)
         {
-            return _dataAccess.SaveMakerPOAsync(header, lines, userName, userId, machineName);
+            long entryId = await _dataAccess.SaveMakerPOAsync(header, lines, userName, userId, machineName);
+            if (entryId > 0)
+            {
+                string key = !string.IsNullOrWhiteSpace(header.MasterPONo) ? $"{header.MasterPONo} (#{entryId})" : $"#{entryId}";
+                await _auditLog.LogCreateAsync("Production", "VendIssued", key, header,
+                    $"Created Maker PO '{header.MasterPONo}' for Maker #{header.VendID} ({lines?.Count ?? 0} line(s))");
+            }
+            return entryId;
         }
     }
 }

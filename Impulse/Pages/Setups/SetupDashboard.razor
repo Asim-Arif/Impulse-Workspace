@@ -153,6 +153,37 @@
                                     </div>
                                 }
 
+                                @if (PermissionService.HasOptionAccess("SetupAuditLog"))
+                                {
+                                    <a href="/setup/audit-log" class="list-group-item list-group-item-action border rounded-3 p-3 d-flex align-items-center justify-content-between transition-hover">
+                                        <div class="d-flex align-items-center gap-3">
+                                            <div class="p-2 bg-light rounded-circle text-primary">
+                                                <i class="fas fa-history fa-fw"></i>
+                                            </div>
+                                            <div>
+                                                <div class="fw-bold text-dark">System Audit Trail</div>
+                                                <small class="text-secondary">View who created, updated, or deleted records with field-level diffs</small>
+                                            </div>
+                                        </div>
+                                        <i class="fas fa-chevron-right text-muted"></i>
+                                    </a>
+                                }
+                                else if (!PermissionService.HideUnauthorizedMenuLinks)
+                                {
+                                    <div class="list-group-item border rounded-3 p-3 d-flex align-items-center justify-content-between" style="opacity: 0.45; cursor: not-allowed; background: #f8f9fa;">
+                                        <div class="d-flex align-items-center gap-3">
+                                            <div class="p-2 bg-light rounded-circle text-muted">
+                                                <i class="fas fa-history fa-fw"></i>
+                                            </div>
+                                            <div>
+                                                <div class="fw-bold text-muted">System Audit Trail</div>
+                                                <small class="text-muted">View who created, updated, or deleted records with field-level diffs</small>
+                                            </div>
+                                        </div>
+                                        <i class="fas fa-lock text-muted"></i>
+                                    </div>
+                                }
+
                                 @if (PermissionService.HasOptionAccess("IntraOfficeHealth"))
                                 {
                                     <a href="/intraoffice/health" class="list-group-item list-group-item-action border rounded-3 p-3 d-flex align-items-center justify-content-between transition-hover">

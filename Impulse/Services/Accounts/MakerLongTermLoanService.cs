@@ -1,6 +1,7 @@
 using DataAccessLibrary.Interface.Accounts;
 using DataAccessLibrary.Models.ViewModels.Accounts;
 using Impulse.Services;
+using Impulse.Services.Setup;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -13,17 +14,20 @@ namespace Impulse.Services.Accounts
         private readonly IVoucherService _voucherService;
         private readonly IDBHelperService _dbHelperService;
         private readonly IAuditService _auditService;
+        private readonly IAuditLogService _auditLog;
 
         public MakerLongTermLoanService(
             IMakerLongTermLoanDataAccess dataAccess,
             IVoucherService voucherService,
             IDBHelperService dbHelperService,
-            IAuditService auditService)
+            IAuditService auditService,
+            IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
             _voucherService = voucherService;
             _dbHelperService = dbHelperService;
             _auditService = auditService;
+            _auditLog = auditLog;
         }
 
         public Task<List<MakerAccountModel>> GetMakerAccountsAsync()
@@ -127,7 +131,12 @@ namespace Impulse.Services.Accounts
             }
 
             // Atomic SQL transaction: saves voucher (if any) + MakerAdvances using the locked VchrNo
-            return await _dataAccess.SaveMakerLongTermLoanAsync(dto, voucher);
+            string resultVchr = await _dataAccess.SaveMakerLongTermLoanAsync(dto, voucher);
+            await _auditLog.LogCreateAsync("Accounts", "MakerAdvances",
+                !string.IsNullOrWhiteSpace(resultVchr) ? resultVchr : dto.AccNo,
+                dto,
+                $"Issued Long-Term Loan of {dto.Amount:N2} (Ded: {dto.DAmount:N2}) to {dto.MakerName} ({dto.AccNo})" + (!string.IsNullOrWhiteSpace(resultVchr) ? $" [Voucher: {resultVchr}]" : ""));
+            return resultVchr;
         }
     }
 }

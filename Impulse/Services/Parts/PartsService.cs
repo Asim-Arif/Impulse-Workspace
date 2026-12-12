@@ -1,18 +1,22 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Parts;
 using DataAccessLibrary.Models.ViewModels.Parts;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services.Parts
 {
     public class PartsService : IPartsService
     {
         private readonly IPartsDataAccess _da;
+        private readonly IAuditLogService _auditLog;
 
-        public PartsService(IPartsDataAccess da)
+        public PartsService(IPartsDataAccess da, IAuditLogService auditLog)
         {
             _da = da;
+            _auditLog = auditLog;
         }
 
         public Task<List<PartsVariableGroupDto>> GetVariableGroupsAsync() => _da.GetVariableGroupsAsync();
@@ -34,8 +38,31 @@ namespace Impulse.Services.Parts
         public Task<List<PartsWorkOrderItemPartDto>> GetWorkOrderPartsStatusAsync(int workOrderId) => _da.GetWorkOrderPartsStatusAsync(workOrderId);
         public Task<List<PartsOrderItemForWoDto>> GetOrderItemsForWorkOrderAsync(string orderNo) => _da.GetOrderItemsForWorkOrderAsync(orderNo);
         public Task<List<PartsWorkOrderItemPartDto>> ExplodeMainItemBomAsync(string mainItemId, int mainQty) => _da.ExplodeMainItemBomAsync(mainItemId, mainQty);
-        public Task<int> SaveWorkOrderAsync(PartsWorkOrderDto dto) => _da.SaveWorkOrderAsync(dto);
-        public Task<(bool Success, string Message)> DeleteWorkOrderAsync(int workOrderId) => _da.DeleteWorkOrderAsync(workOrderId);
+        public async Task<int> SaveWorkOrderAsync(PartsWorkOrderDto dto)
+        {
+            bool isEdit = dto.EntryID > 0;
+            PartsWorkOrderDto? before = isEdit ? await _da.GetWorkOrderByIdAsync(dto.EntryID) : null;
+            int id = await _da.SaveWorkOrderAsync(dto);
+            if (id > 0)
+            {
+                string key = $"WO-#{id}";
+                if (isEdit)
+                    await _auditLog.LogUpdateAsync("Parts", "Parts_Work_Orders", key, before, dto, $"Updated Parts Work Order {key} (Order: {dto.OrderNo})");
+                else
+                    await _auditLog.LogCreateAsync("Parts", "Parts_Work_Orders", key, dto, $"Created Parts Work Order {key} (Order: {dto.OrderNo})");
+            }
+            return id;
+        }
+        public async Task<(bool Success, string Message)> DeleteWorkOrderAsync(int workOrderId)
+        {
+            var before = await _da.GetWorkOrderByIdAsync(workOrderId);
+            var res = await _da.DeleteWorkOrderAsync(workOrderId);
+            if (res.Success)
+            {
+                await _auditLog.LogDeleteAsync("Parts", "Parts_Work_Orders", $"WO-#{workOrderId}", before, $"Deleted Parts Work Order WO-#{workOrderId}");
+            }
+            return res;
+        }
 
         // Phase 4: Shop-Floor Parts Production, QC, Semi-Finish & Assembly
         public Task<List<PartsProductionWorkOrderPartRow>> GetWorkOrderPartsReadyForProductionAsync(string? custCode = null, string? orderNo = null)
@@ -93,8 +120,17 @@ namespace Impulse.Services.Parts
 
         public Task<List<PartsAssemblyReadyRow>> GetAssemblyReadyPartsAsync(string? custCode = null, string? orderNo = null)
             => _da.GetAssemblyReadyPartsAsync(custCode, orderNo);
-        public Task<(bool Success, string Message)> AssembleMainItemAsync(int pwoiRefId, string mainItemId, int mainQty, DateTime assemblyDate, string? remarks, List<(int PpaRefId, int ConsumeQty)> consumedParts, string userName, string machineName)
-            => _da.AssembleMainItemAsync(pwoiRefId, mainItemId, mainQty, assemblyDate, remarks, consumedParts, userName, machineName);
+        public async Task<(bool Success, string Message)> AssembleMainItemAsync(int pwoiRefId, string mainItemId, int mainQty, DateTime assemblyDate, string? remarks, List<(int PpaRefId, int ConsumeQty)> consumedParts, string userName, string machineName)
+        {
+            var res = await _da.AssembleMainItemAsync(pwoiRefId, mainItemId, mainQty, assemblyDate, remarks, consumedParts, userName, machineName);
+            if (res.Success)
+            {
+                await _auditLog.LogCreateAsync("Parts", "Parts_Main_Items_Assembled", mainItemId,
+                    new Dictionary<string, object?> { ["PWOI_RefID"] = pwoiRefId, ["MainItemID"] = mainItemId, ["MainQty"] = mainQty, ["AssemblyDate"] = assemblyDate, ["PartsConsumed"] = consumedParts?.Count ?? 0, ["Remarks"] = remarks },
+                    $"Assembled {mainQty:N0} pcs of Main Item '{mainItemId}' (WO Item #{pwoiRefId})");
+            }
+            return res;
+        }
         public Task<List<PartsMainItemLedgerRow>> GetAssembledMainItemsLedgerAsync(DateTime? fromDate = null, DateTime? toDate = null)
             => _da.GetAssembledMainItemsLedgerAsync(fromDate, toDate);
         public Task<List<PartsFinishStockRow>> GetPartsFinishStockAsync()
@@ -108,8 +144,17 @@ namespace Impulse.Services.Parts
         public Task<(bool Success, string Message)> StartPartProductionBatchDetailedAsync(
             int pwoipRefId, int qty, DateTime prodDate, int? faRefId, string? empId, int? rmId, int qtyRm, string userName, string machineName)
             => _da.StartPartProductionBatchDetailedAsync(pwoipRefId, qty, prodDate, faRefId, empId, rmId, qtyRm, userName, machineName);
-        public Task<(bool Success, string Message)> SkipProcesswiseStepAsync(int pppEntryId, int newProcessId, string userName, string machineName)
-            => _da.SkipProcesswiseStepAsync(pppEntryId, newProcessId, userName, machineName);
+        public async Task<(bool Success, string Message)> SkipProcesswiseStepAsync(int pppEntryId, int newProcessId, string userName, string machineName)
+        {
+            var res = await _da.SkipProcesswiseStepAsync(pppEntryId, newProcessId, userName, machineName);
+            if (res.Success)
+            {
+                await _auditLog.LogActionAsync("Parts", "Parts_Production_Processwise", $"#{pppEntryId}", "Update",
+                    $"Skipped process on Parts batch #{pppEntryId} to Process #{newProcessId}",
+                    null, new Dictionary<string, object?> { ["EntryID"] = pppEntryId, ["NewProcessID"] = newProcessId });
+            }
+            return res;
+        }
         public Task<List<PartsSfPlacementAvailableRow>> GetAvailableSfPlacementsForPartAsync(string? partId = null)
             => _da.GetAvailableSfPlacementsForPartAsync(partId);
         public Task<List<(int ProcessID, string ProcessName)>> GetPartProcessesLookupAsync(string partId)
@@ -118,9 +163,19 @@ namespace Impulse.Services.Parts
             => _da.GetMainItemsForPartLookupAsync(partId);
         public Task<Dictionary<string, int>> GetMainItemPartBomRatiosAsync(string mainItemId)
             => _da.GetMainItemPartBomRatiosAsync(mainItemId);
-        public Task<(bool Success, string Message)> SaveSfToProductionAdjustmentAsync(
+        public async Task<(bool Success, string Message)> SaveSfToProductionAdjustmentAsync(
             int pwoipRefId, List<(int MtsfpRefId, int Qty)> shelfAllocations, string userName, string machineName, int targetProcessId = 0)
-            => _da.SaveSfToProductionAdjustmentAsync(pwoipRefId, shelfAllocations, userName, machineName, targetProcessId);
+        {
+            var res = await _da.SaveSfToProductionAdjustmentAsync(pwoipRefId, shelfAllocations, userName, machineName, targetProcessId);
+            if (res.Success)
+            {
+                int totalQty = shelfAllocations?.Sum(x => x.Qty) ?? 0;
+                await _auditLog.LogCreateAsync("Parts", "Parts_SF_Adjustment", $"PWOIP-#{pwoipRefId}",
+                    new Dictionary<string, object?> { ["PWOIP_RefID"] = pwoipRefId, ["TotalQty"] = totalQty, ["TargetProcessID"] = targetProcessId },
+                    $"Adjusted {totalQty:N0} pcs from Parts SF Stock into Production (WO Part #{pwoipRefId})");
+            }
+            return res;
+        }
         public Task<List<PartsSfAdjustmentHistoryRow>> GetSfAdjustmentHistoryAsync()
             => _da.GetSfAdjustmentHistoryAsync();
         public Task<List<PartsMainItemForAdjustmentRow>> GetMainItemsForAdjustmentAsync(string? search = null)
@@ -150,9 +205,19 @@ namespace Impulse.Services.Parts
             => _da.GetFinishStockShelfwiseAsync(mainItemId);
         public Task<List<PartsWorkOrderItemForFinishAdjRow>> GetWorkOrderItemsForFinishAdjustmentAsync(string? search = null)
             => _da.GetWorkOrderItemsForFinishAdjustmentAsync(search);
-        public Task<(bool Success, string Message)> SaveFinishToWorkOrderAdjustmentAsync(
+        public async Task<(bool Success, string Message)> SaveFinishToWorkOrderAdjustmentAsync(
             int pwoiRefId, List<(int PmiaspRefId, int Qty)> shelfAllocations, string userName, string machineName)
-            => _da.SaveFinishToWorkOrderAdjustmentAsync(pwoiRefId, shelfAllocations, userName, machineName);
+        {
+            var res = await _da.SaveFinishToWorkOrderAdjustmentAsync(pwoiRefId, shelfAllocations, userName, machineName);
+            if (res.Success)
+            {
+                int totalQty = shelfAllocations?.Sum(x => x.Qty) ?? 0;
+                await _auditLog.LogCreateAsync("Parts", "P_M_I_W_O_I_Adjustment", $"PWOI-#{pwoiRefId}",
+                    new Dictionary<string, object?> { ["PWOI_RefID"] = pwoiRefId, ["TotalQty"] = totalQty },
+                    $"Pulled {totalQty:N0} pcs from Parts Finish Stock to Work Order Item #{pwoiRefId}");
+            }
+            return res;
+        }
         public Task<List<PartsWoFinishAdjHistoryRow>> GetWoFinishAdjustmentHistoryAsync()
             => _da.GetWoFinishAdjustmentHistoryAsync();
     }

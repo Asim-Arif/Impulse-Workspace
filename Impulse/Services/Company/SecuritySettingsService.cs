@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Company;
 using DataAccessLibrary.Models.ViewModels.Company;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services.Company
 {
@@ -14,10 +15,12 @@ namespace Impulse.Services.Company
     public class SecuritySettingsService : ISecuritySettingsService
     {
         private readonly ISecuritySettingsDataAccess _dataAccess;
+        private readonly IAuditLogService _auditLog;
 
-        public SecuritySettingsService(ISecuritySettingsDataAccess dataAccess)
+        public SecuritySettingsService(ISecuritySettingsDataAccess dataAccess, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
+            _auditLog = auditLog;
         }
 
         public async Task<List<SecuritySettingItem>> GetAllAsync()
@@ -33,6 +36,8 @@ namespace Impulse.Services.Company
         public async Task UpdatePasswordAsync(int entryId, string plainPassword)
         {
             await _dataAccess.UpdatePasswordAsync(entryId, plainPassword ?? string.Empty, isEncrypted: false);
+            await _auditLog.LogActionAsync("Company", "SecuritySettings", entryId.ToString(), "Update",
+                $"Updated Security Setting password for Entry #{entryId}");
         }
     }
 }

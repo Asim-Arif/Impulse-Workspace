@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Stock;
 using DataAccessLibrary.Models.ViewModels.Stock;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services.Stock
 {
@@ -9,13 +10,16 @@ namespace Impulse.Services.Stock
     {
         private readonly IVendGateRcvdDataAccess _dataAccess;
         private readonly IStockNotificationService _stockNotificationService;
+        private readonly IAuditLogService _auditLog;
 
         public VendGateRcvdService(
             IVendGateRcvdDataAccess dataAccess,
-            IStockNotificationService stockNotificationService)
+            IStockNotificationService stockNotificationService,
+            IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
             _stockNotificationService = stockNotificationService;
+            _auditLog = auditLog;
         }
 
         public async Task<List<object>> GetVendorsWithPendingOrdersAsync(int catalogType = 0)
@@ -41,6 +45,12 @@ namespace Impulse.Services.Stock
         public async Task<string> SaveVendorReceivingAsync(VendGateRcvdSaveRequest request, string currentUser)
         {
             var rcvNo = await _dataAccess.SaveVendorReceivingAsync(request, currentUser);
+
+            if (!string.IsNullOrWhiteSpace(rcvNo))
+            {
+                await _auditLog.LogCreateAsync("Stock", "VendGateRcvd", rcvNo, request,
+                    $"Recorded Vendor Gate Receiving '{rcvNo}' ({request?.ReceivedItems?.Count ?? 0} item(s))");
+            }
 
             if (!string.IsNullOrWhiteSpace(rcvNo) && request?.ReceivedItems != null)
             {

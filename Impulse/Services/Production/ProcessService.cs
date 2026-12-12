@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Production;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services.Production
 {
@@ -10,11 +11,13 @@ namespace Impulse.Services.Production
     {
         private readonly IProcessDataAccess _dataAccess;
         private readonly IAuditService _auditService;
+        private readonly IAuditLogService _auditLog;
 
-        public ProcessService(IProcessDataAccess dataAccess, IAuditService auditService)
+        public ProcessService(IProcessDataAccess dataAccess, IAuditService auditService, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
             _auditService = auditService;
+            _auditLog = auditLog;
         }
 
         public Task<List<ProcessListItem>> GetProcessesAsync(bool isInspectionProcess = false, int? catalogType = null) => _dataAccess.GetProcessesAsync(isInspectionProcess, catalogType);
@@ -28,7 +31,12 @@ namespace Impulse.Services.Production
             if (string.IsNullOrWhiteSpace(model.Description))
                 throw new InvalidOperationException("Please enter a valid Process Name.");
 
-            return await _dataAccess.SaveProcessAsync(model);
+            int id = await _dataAccess.SaveProcessAsync(model);
+            if (id > 0)
+            {
+                await _auditLog.LogCreateAsync("Production", "Processes", $"#{id}", model, $"Created Process '{model.Description}' (#{id})");
+            }
+            return id;
         }
 
         public async Task<bool> UpdateProcessAsync(ProcessModel model)
@@ -36,12 +44,27 @@ namespace Impulse.Services.Production
             if (string.IsNullOrWhiteSpace(model.Description))
                 throw new InvalidOperationException("Please enter a valid Process Name.");
 
-            return await _dataAccess.UpdateProcessAsync(model);
+            var before = await _dataAccess.GetProcessByIdAsync(model.ProcessID);
+            bool ok = await _dataAccess.UpdateProcessAsync(model);
+            if (ok)
+            {
+                await _auditLog.LogUpdateAsync("Production", "Processes", $"#{model.ProcessID}", before, model, $"Updated Process '{model.Description}' (#{model.ProcessID})");
+            }
+            return ok;
         }
 
         public Task<(bool CanDelete, string Reason)> CanDeleteProcessAsync(int processId) => _dataAccess.CanDeleteProcessAsync(processId);
 
-        public Task<bool> DeleteProcessAsync(int processId) => _dataAccess.DeleteProcessAsync(processId);
+        public async Task<bool> DeleteProcessAsync(int processId)
+        {
+            var before = await _dataAccess.GetProcessByIdAsync(processId);
+            bool ok = await _dataAccess.DeleteProcessAsync(processId);
+            if (ok)
+            {
+                await _auditLog.LogDeleteAsync("Production", "Processes", $"#{processId}", before, $"Deleted Process '{before?.Description}' (#{processId})");
+            }
+            return ok;
+        }
 
         public Task<List<ProcessInspectionPointModel>> GetInspectionPointsAsync(int processId) => _dataAccess.GetInspectionPointsAsync(processId);
 

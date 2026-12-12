@@ -75,7 +75,12 @@
 
     <div class="col-md-4">
         <label class="form-label fw-bold text-secondary mb-1">Salary</label>
-        <input type="number" class="form-control" @bind="Employee.StartingSalary" step="0.01" />
+        <input type="number"
+               class="form-control @(IsEditMode ? "bg-light text-muted" : "")"
+               @bind="Employee.StartingSalary"
+               step="0.01"
+               readonly="@IsEditMode"
+               title="@(IsEditMode ? "Salary cannot be edited directly here. Use Salary History to update salary." : "")" />
     </div>
 
     <div class="col-md-4">
@@ -263,6 +268,9 @@
 
     [Parameter]
     public List<string> Designations { get; set; } = new();
+
+    [Parameter]
+    public bool IsEditMode { get; set; }
 
     public class EmpTypeLookup
     {

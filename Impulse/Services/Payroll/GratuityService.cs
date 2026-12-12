@@ -1,6 +1,7 @@
 using System.Threading.Tasks;
 using DataAccessLibrary.DAC.Payroll;
 using DataAccessLibrary.Models.ViewModels.Payroll;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services.Payroll
 {
@@ -8,11 +9,13 @@ namespace Impulse.Services.Payroll
     {
         private readonly IGratuityDataAccess _dac;
         private readonly IAuditService _auditService;
+        private readonly IAuditLogService _auditLog;
 
-        public GratuityService(IGratuityDataAccess dac, IAuditService auditService)
+        public GratuityService(IGratuityDataAccess dac, IAuditService auditService, IAuditLogService auditLog)
         {
             _dac = dac;
             _auditService = auditService;
+            _auditLog = auditLog;
         }
 
         public async Task<GratuitySheetModel> GetGratuitySheetAsync(int year, string? deptId)
@@ -31,7 +34,13 @@ namespace Impulse.Services.Payroll
                 dto.MachineName = System.Environment.MachineName;
             }
 
-            return await _dac.SaveGratuitySheetAsync(dto);
+            bool ok = await _dac.SaveGratuitySheetAsync(dto);
+            if (ok)
+            {
+                await _auditLog.LogActionAsync("Payroll", "GratuitySheet", dto.Year.ToString(), "Update",
+                    $"Saved Gratuity Sheet for year {dto.Year} ({dto.Rows?.Count ?? 0} employee(s))");
+            }
+            return ok;
         }
     }
 }

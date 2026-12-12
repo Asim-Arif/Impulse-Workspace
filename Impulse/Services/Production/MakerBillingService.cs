@@ -14,15 +14,18 @@ namespace Impulse.Services.Production
         private readonly IMakerBillingDataAccess _dataAccess;
         private readonly IAuditService _auditService;
         private readonly IUserPermissionService _permissionService;
+        private readonly IAuditLogService _auditLog;
 
         public MakerBillingService(
             IMakerBillingDataAccess dataAccess,
             IAuditService auditService,
-            IUserPermissionService permissionService)
+            IUserPermissionService permissionService,
+            IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
             _auditService = auditService;
             _permissionService = permissionService;
+            _auditLog = auditLog;
         }
 
         public async Task<MakerBillingLookups> GetLookupsAsync()
@@ -56,9 +59,18 @@ namespace Impulse.Services.Production
                 throw new UnauthorizedAccessException("You do not have permission to edit rates in Maker Billing.");
             }
             await _dataAccess.UpdateLotRateAsync(refId, rate);
+            await _auditLog.LogActionAsync("Production", "VendRcvdDetail", $"#{refId}", "Update",
+                $"Updated Maker Billing lot rate on VRD #{refId} to {rate:N2}",
+                null, new Dictionary<string, object?> { ["RefID"] = refId, ["Rate"] = rate });
         }
 
-        public Task UpdateMaterialPriceAsync(long entryId, decimal price) => _dataAccess.UpdateMaterialPriceAsync(entryId, price);
+        public async Task UpdateMaterialPriceAsync(long entryId, decimal price)
+        {
+            await _dataAccess.UpdateMaterialPriceAsync(entryId, price);
+            await _auditLog.LogActionAsync("Production", "MakerBilling_RM", $"#{entryId}", "Update",
+                $"Updated Maker Billing material price on #{entryId} to {price:N2}",
+                null, new Dictionary<string, object?> { ["EntryID"] = entryId, ["Price"] = price });
+        }
         public Task MarkLotsAsAuditedAsync(List<long> vrdEntryIds, bool audited) => _dataAccess.MarkLotsAsAuditedAsync(vrdEntryIds, audited);
 
         public Task HideLotFromBillingAsync(long vrdEntryId)
@@ -148,7 +160,25 @@ namespace Impulse.Services.Production
             request.MachineName = _auditService.GetClientIpAddress();
 
             // Atomic JV + MakerPostedBills + Repair/Wastage + ST/LT Loan clearing transaction
-            return await _dataAccess.SaveMakerPostedBillTransactionAsync(request, makerCode);
+            var res = await _dataAccess.SaveMakerPostedBillTransactionAsync(request, makerCode);
+            if (res.Success)
+            {
+                await _auditLog.LogCreateAsync("Production", "MakerPostedBills",
+                    !string.IsNullOrWhiteSpace(res.VoucherNo) ? res.VoucherNo : $"Maker-{makerCode}",
+                    new Dictionary<string, object?>
+                    {
+                        ["VendID"] = request.VendID,
+                        ["MakerCode"] = makerCode,
+                        ["VoucherNo"] = res.VoucherNo,
+                        ["LotCount"] = request.SelectedLots?.Count ?? 0,
+                        ["TotalValue"] = totalValue,
+                        ["NetPostedAmount"] = dAmtToPost,
+                        ["ShortTermDeduction"] = request.ShortTermDeduction,
+                        ["LongTermDeduction"] = request.LongTermDeduction
+                    },
+                    $"Posted Maker Bill for {makerCode} ({request.SelectedLots?.Count ?? 0} lot(s), Net: {dAmtToPost:N2}, Voucher: {res.VoucherNo})");
+            }
+            return res;
         }
     }
 }

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Production;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services.Production
 {
@@ -11,11 +12,13 @@ namespace Impulse.Services.Production
     {
         private readonly IProcessGroupDataAccess _dataAccess;
         private readonly IAuditService _auditService;
+        private readonly IAuditLogService _auditLog;
 
-        public ProcessGroupService(IProcessGroupDataAccess dataAccess, IAuditService auditService)
+        public ProcessGroupService(IProcessGroupDataAccess dataAccess, IAuditService auditService, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
             _auditService = auditService;
+            _auditLog = auditLog;
         }
 
         public Task<List<ProcessGroupListItem>> GetProcessGroupsAsync(int? catalogType = null) => _dataAccess.GetProcessGroupsAsync(catalogType);
@@ -30,7 +33,12 @@ namespace Impulse.Services.Production
             if (model.Processes == null || !model.Processes.Any())
                 throw new InvalidOperationException("Please add at least one Process to this Group sequence.");
 
-            return await _dataAccess.SaveProcessGroupAsync(model);
+            int id = await _dataAccess.SaveProcessGroupAsync(model);
+            if (id > 0)
+            {
+                await _auditLog.LogCreateAsync("Production", "ProcessGroups", $"#{id}", model, $"Created Process Group '{model.GroupName}' ({model.Processes.Count} process(es))");
+            }
+            return id;
         }
 
         public async Task<bool> UpdateProcessGroupAsync(ProcessGroupDto model)
@@ -41,12 +49,27 @@ namespace Impulse.Services.Production
             if (model.Processes == null || !model.Processes.Any())
                 throw new InvalidOperationException("Please add at least one Process to this Group sequence.");
 
-            return await _dataAccess.UpdateProcessGroupAsync(model);
+            var before = await _dataAccess.GetProcessGroupByIdAsync(model.EntryID);
+            bool ok = await _dataAccess.UpdateProcessGroupAsync(model);
+            if (ok)
+            {
+                await _auditLog.LogUpdateAsync("Production", "ProcessGroups", $"#{model.EntryID}", before, model, $"Updated Process Group '{model.GroupName}' ({model.Processes.Count} process(es))");
+            }
+            return ok;
         }
 
         public Task<(bool CanDelete, string Reason)> CanDeleteProcessGroupAsync(int entryId) => _dataAccess.CanDeleteProcessGroupAsync(entryId);
 
-        public Task<bool> DeleteProcessGroupAsync(int entryId) => _dataAccess.DeleteProcessGroupAsync(entryId);
+        public async Task<bool> DeleteProcessGroupAsync(int entryId)
+        {
+            var before = await _dataAccess.GetProcessGroupByIdAsync(entryId);
+            bool ok = await _dataAccess.DeleteProcessGroupAsync(entryId);
+            if (ok)
+            {
+                await _auditLog.LogDeleteAsync("Production", "ProcessGroups", $"#{entryId}", before, $"Deleted Process Group '{before?.GroupName}' (#{entryId})");
+            }
+            return ok;
+        }
 
         public Task<bool> UpdateItemProcessesFromProcessGroupAsync(int entryId) => _dataAccess.UpdateItemProcessesFromProcessGroupAsync(entryId);
 

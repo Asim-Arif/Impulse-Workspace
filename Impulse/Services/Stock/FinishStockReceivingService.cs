@@ -1,6 +1,7 @@
 using DataAccessLibrary.Interface.Stock;
 using DataAccessLibrary.Models.ViewModels.Company;
 using DataAccessLibrary.Models.ViewModels.Stock;
+using Impulse.Services.Setup;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -10,10 +11,12 @@ namespace Impulse.Services.Stock
     public class FinishStockReceivingService : IFinishStockReceivingService
     {
         private readonly IFinishStockReceivingDataAccess _dataAccess;
+        private readonly IAuditLogService _auditLog;
 
-        public FinishStockReceivingService(IFinishStockReceivingDataAccess dataAccess)
+        public FinishStockReceivingService(IFinishStockReceivingDataAccess dataAccess, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
+            _auditLog = auditLog;
         }
 
         public Task<string> GetNextReceivingNoAsync(DateTime date) => _dataAccess.GetNextReceivingNoAsync(date);
@@ -32,6 +35,15 @@ namespace Impulse.Services.Stock
 
         public Task<bool> IsBatchNoExistsAsync(string batchNo) => _dataAccess.IsBatchNoExistsAsync(batchNo);
 
-        public Task<bool> SaveReceivingAsync(FinishStockReceivingMasterModel master, List<FinishStockReceivingItemModel> items) => _dataAccess.SaveReceivingAsync(master, items);
+        public async Task<bool> SaveReceivingAsync(FinishStockReceivingMasterModel master, List<FinishStockReceivingItemModel> items)
+        {
+            bool ok = await _dataAccess.SaveReceivingAsync(master, items);
+            if (ok)
+            {
+                await _auditLog.LogCreateAsync("Stock", "FinishStockReceiving", master.RcvNo ?? "Receiving", master,
+                    $"Saved Finish Stock Receiving '{master.RcvNo}' ({items?.Count ?? 0} item(s))");
+            }
+            return ok;
+        }
     }
 }

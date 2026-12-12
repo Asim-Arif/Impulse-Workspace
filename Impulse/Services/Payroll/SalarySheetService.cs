@@ -2,6 +2,7 @@ using DataAccessLibrary.Interface.Payroll;
 using DataAccessLibrary.Models.ViewModels.Payroll;
 using DataAccessLibrary.Models.ViewModels.Accounts;
 using Impulse.Services;
+using Impulse.Services.Setup;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,15 +15,18 @@ namespace Impulse.Services.Payroll
         private readonly ISalarySheetDataAccess _dataAccess;
         private readonly IAuditService           _auditService;
         private readonly IVoucherService         _voucherService;
+        private readonly IAuditLogService        _auditLog;
 
         public SalarySheetService(
             ISalarySheetDataAccess dataAccess,
             IAuditService auditService,
-            IVoucherService voucherService)
+            IVoucherService voucherService,
+            IAuditLogService auditLog)
         {
             _dataAccess     = dataAccess;
             _auditService   = auditService;
             _voucherService = voucherService;
+            _auditLog       = auditLog;
         }
 
         public async Task<(List<SalarySheetRowModel> Rows, SalarySheetKpiSummaryModel Kpi, bool IsFinalized)> GetSalarySheetDataAsync(SalarySheetFilterDto filter)
@@ -65,6 +69,8 @@ namespace Impulse.Services.Payroll
 
             // Finalizes MonthlySalaries, AmtCleared, Advances, and Department JVs in one atomic SQL transaction
             await _dataAccess.FinalizeSalarySheetAsync(year, month, isExternal, rows, userName, machineName);
+            await _auditLog.LogActionAsync("Payroll", "SalarySheet", $"{year}-{month:D2}", "Approve",
+                $"Finalized {(isExternal ? "External " : "")}Salary Sheet for {year}-{month:D2} ({rows.Count} employee(s))");
         }
 
         public async Task UpdateSalaryPaidStatusAsync(string empId, int year, int month, bool isPaid)
@@ -73,6 +79,10 @@ namespace Impulse.Services.Payroll
             string machineName = _auditService.GetClientIpAddress();
 
             await _dataAccess.UpdateSalaryPaidStatusAsync(empId, year, month, isPaid, userName, machineName);
+            await _auditLog.LogUpdateAsync("Payroll", "SalaryPaidStatus", $"{empId}:{year}-{month:D2}",
+                new { IsPaid = !isPaid },
+                new { IsPaid = isPaid },
+                $"Marked Salary {(isPaid ? "Paid" : "Unpaid")} for '{empId}' ({year}-{month:D2})");
         }
 
         public async Task UpdateLongTermDeductionOverrideAsync(string empId, DateTime monthDate, decimal amount)
@@ -81,11 +91,16 @@ namespace Impulse.Services.Payroll
             string machineName = _auditService.GetClientIpAddress();
 
             await _dataAccess.UpdateLongTermDeductionOverrideAsync(empId, monthDate, amount, userName, machineName);
+            await _auditLog.LogUpdateAsync("Payroll", "SalaryDeductionOverride", $"{empId}:{monthDate:yyyy-MM}", null,
+                new { EmpID = empId, Month = monthDate.ToString("yyyy-MM"), Amount = amount },
+                $"Updated Long-Term Deduction Override for '{empId}' ({monthDate:MMM-yyyy}) to {amount:N2}");
         }
 
         public async Task TransferNegativeSalaryAsync(string empId, decimal amountToAdjust, DateTime monthDate)
         {
             await _dataAccess.TransferNegativeSalaryAsync(empId, amountToAdjust, monthDate);
+            await _auditLog.LogActionAsync("Payroll", "NegativeSalaryTransfer", $"{empId}:{monthDate:yyyy-MM}", "Update",
+                $"Transferred Negative Salary for '{empId}' ({monthDate:MMM-yyyy}, Amount: {amountToAdjust:N2})");
         }
 
         public async Task<int> AddSalaryVouchersAsync(int year, int month)

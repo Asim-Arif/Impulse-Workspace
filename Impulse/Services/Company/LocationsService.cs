@@ -1,5 +1,6 @@
 using DataAccessLibrary.Interface.Company;
 using DataAccessLibrary.Models.ViewModels.Company;
+using Impulse.Services.Setup;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -8,10 +9,12 @@ namespace Impulse.Services.Company
     public class LocationsService : ILocationsService
     {
         private readonly ILocationsDataAccess _dataAccess;
+        private readonly IAuditLogService _auditLog;
 
-        public LocationsService(ILocationsDataAccess dataAccess)
+        public LocationsService(ILocationsDataAccess dataAccess, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
+            _auditLog = auditLog;
         }
 
         public Task<List<CountryNodeModel>> GetFullTreeAsync()
@@ -19,49 +22,67 @@ namespace Impulse.Services.Company
             return _dataAccess.GetFullTreeAsync();
         }
 
-        public Task<bool> InsertCountryAsync(string countryName)
+        public async Task<bool> InsertCountryAsync(string countryName)
         {
-            return _dataAccess.InsertCountryAsync(countryName);
+            bool ok = await _dataAccess.InsertCountryAsync(countryName);
+            if (ok) await _auditLog.LogCreateAsync("Company", "Country", countryName, new { Country = countryName }, $"Created Country '{countryName}'");
+            return ok;
         }
 
-        public Task<bool> UpdateCountryAsync(string oldCountryName, string newCountryName)
+        public async Task<bool> UpdateCountryAsync(string oldCountryName, string newCountryName)
         {
-            return _dataAccess.UpdateCountryAsync(oldCountryName, newCountryName);
+            bool ok = await _dataAccess.UpdateCountryAsync(oldCountryName, newCountryName);
+            if (ok) await _auditLog.LogUpdateAsync("Company", "Country", oldCountryName, new { Country = oldCountryName }, new { Country = newCountryName }, $"Renamed Country '{oldCountryName}' to '{newCountryName}'");
+            return ok;
         }
 
-        public Task<bool> DeleteCountryAsync(string countryName)
+        public async Task<bool> DeleteCountryAsync(string countryName)
         {
-            return _dataAccess.DeleteCountryAsync(countryName);
+            bool ok = await _dataAccess.DeleteCountryAsync(countryName);
+            if (ok) await _auditLog.LogDeleteAsync("Company", "Country", countryName, new { Country = countryName }, $"Deleted Country '{countryName}'");
+            return ok;
         }
 
-        public Task<bool> InsertCityAsync(string countryName, string cityName)
+        public async Task<bool> InsertCityAsync(string countryName, string cityName)
         {
-            return _dataAccess.InsertCityAsync(countryName, cityName);
+            bool ok = await _dataAccess.InsertCityAsync(countryName, cityName);
+            if (ok) await _auditLog.LogCreateAsync("Company", "City", $"{countryName}:{cityName}", new { Country = countryName, City = cityName }, $"Created City '{cityName}' in '{countryName}'");
+            return ok;
         }
 
-        public Task<bool> UpdateCityAsync(int cityId, string cityName)
+        public async Task<bool> UpdateCityAsync(int cityId, string cityName)
         {
-            return _dataAccess.UpdateCityAsync(cityId, cityName);
+            bool ok = await _dataAccess.UpdateCityAsync(cityId, cityName);
+            if (ok) await _auditLog.LogUpdateAsync("Company", "City", cityId.ToString(), null, new { CityID = cityId, City = cityName }, $"Updated City #{cityId} to '{cityName}'");
+            return ok;
         }
 
-        public Task<bool> DeleteCityAsync(int cityId)
+        public async Task<bool> DeleteCityAsync(int cityId)
         {
-            return _dataAccess.DeleteCityAsync(cityId);
+            bool ok = await _dataAccess.DeleteCityAsync(cityId);
+            if (ok) await _auditLog.LogDeleteAsync("Company", "City", cityId.ToString(), new { CityID = cityId }, $"Deleted City #{cityId}");
+            return ok;
         }
 
-        public Task<bool> InsertPortAsync(int cityId, string portName)
+        public async Task<bool> InsertPortAsync(int cityId, string portName)
         {
-            return _dataAccess.InsertPortAsync(cityId, portName);
+            bool ok = await _dataAccess.InsertPortAsync(cityId, portName);
+            if (ok) await _auditLog.LogCreateAsync("Company", "Port", $"{cityId}:{portName}", new { CityID = cityId, Port = portName }, $"Created Port '{portName}' in City #{cityId}");
+            return ok;
         }
 
-        public Task<bool> UpdatePortAsync(int portId, string portName)
+        public async Task<bool> UpdatePortAsync(int portId, string portName)
         {
-            return _dataAccess.UpdatePortAsync(portId, portName);
+            bool ok = await _dataAccess.UpdatePortAsync(portId, portName);
+            if (ok) await _auditLog.LogUpdateAsync("Company", "Port", portId.ToString(), null, new { PortID = portId, Port = portName }, $"Updated Port #{portId} to '{portName}'");
+            return ok;
         }
 
-        public Task<bool> DeletePortAsync(int portId)
+        public async Task<bool> DeletePortAsync(int portId)
         {
-            return _dataAccess.DeletePortAsync(portId);
+            bool ok = await _dataAccess.DeletePortAsync(portId);
+            if (ok) await _auditLog.LogDeleteAsync("Company", "Port", portId.ToString(), new { PortID = portId }, $"Deleted Port #{portId}");
+            return ok;
         }
     }
 }

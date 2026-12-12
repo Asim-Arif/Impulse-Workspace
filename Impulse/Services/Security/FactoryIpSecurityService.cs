@@ -8,6 +8,7 @@ using DataAccessLibrary.Interface.Setup;
 using DataAccessLibrary.Models.Setup;
 using Impulse.Services.IntraOffice;
 using Impulse.Services.Notifications;
+using Impulse.Services.Setup;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -23,6 +24,7 @@ namespace Impulse.Services.Security
         private readonly IWebPushNotificationService _webPush;
         private readonly IWhatsAppNotificationService _whatsApp;
         private readonly ILogger<FactoryIpSecurityService> _logger;
+        private readonly IAuditLogService _auditLog;
 
         private readonly bool _enabled;
         private readonly bool _allowLoopback;
@@ -36,7 +38,8 @@ namespace Impulse.Services.Security
             IAppNotificationService appNotification,
             IWebPushNotificationService webPush,
             IWhatsAppNotificationService whatsApp,
-            ILogger<FactoryIpSecurityService> logger)
+            ILogger<FactoryIpSecurityService> logger,
+            IAuditLogService auditLog)
         {
             _configuration = configuration;
             _remoteAccessData = remoteAccessData;
@@ -45,6 +48,7 @@ namespace Impulse.Services.Security
             _webPush = webPush;
             _whatsApp = whatsApp;
             _logger = logger;
+            _auditLog = auditLog;
 
             var section = _configuration.GetSection("SecuritySettings:FactoryIPRestriction");
             _enabled = section.GetValue<bool>("Enabled", false);
@@ -174,6 +178,10 @@ namespace Impulse.Services.Security
 
             var entryId = await _remoteAccessData.CreateRequestAsync(request);
             request.EntryID = entryId;
+
+            await _auditLog.LogCreateAsync("Setup", "RemoteAccessRequest", entryId.ToString(),
+                new { UserID = userId, UserName = userName, ClientIP = clientIp, Reason = request.Reason },
+                $"User '{userName}' requested temporary remote access from IP {clientIp}");
 
             // Dispatch admin notifications in background
             _ = Task.Run(async () =>

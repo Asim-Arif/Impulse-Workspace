@@ -194,7 +194,7 @@
                                 <PersonalInfoTab Employee="Employee" />
                             </div>
                             <div class="tab-pane fade @(ActiveTab == "GeneralInfo" ? "show active" : "")" role="tabpanel">
-                                <GeneralInfoTab Employee="Employee" Designations="Designations" />
+                                <GeneralInfoTab Employee="Employee" Designations="Designations" IsEditMode="@(!string.IsNullOrWhiteSpace(EmployeeId))" />
                             </div>
                             <div class="tab-pane fade @(ActiveTab == "EmergencyContact" ? "show active" : "")" role="tabpanel">
                                 <EmergencyContactTab Employee="Employee" />

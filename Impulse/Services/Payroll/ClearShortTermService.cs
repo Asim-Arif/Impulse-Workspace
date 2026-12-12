@@ -2,6 +2,7 @@ using DataAccessLibrary.Interface.Payroll;
 using DataAccessLibrary.Models.ViewModels.Accounts;
 using DataAccessLibrary.Models.ViewModels.Payroll;
 using Impulse.Services;
+using Impulse.Services.Setup;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,17 +16,20 @@ namespace Impulse.Services.Payroll
         private readonly IVoucherService           _voucherService;
         private readonly IDBHelperService          _dbHelperService;
         private readonly IAuditService             _auditService;
+        private readonly IAuditLogService          _auditLog;
 
         public ClearShortTermService(
             IClearShortTermDataAccess dataAccess,
             IVoucherService           voucherService,
             IDBHelperService          dbHelperService,
-            IAuditService             auditService)
+            IAuditService             auditService,
+            IAuditLogService          auditLog)
         {
             _dataAccess      = dataAccess;
             _voucherService  = voucherService;
             _dbHelperService = dbHelperService;
             _auditService    = auditService;
+            _auditLog        = auditLog;
         }
 
         // ── Public API ───────────────────────────────────────────────────────
@@ -108,6 +112,9 @@ namespace Impulse.Services.Payroll
                 dto, vchrNo,
                 _auditService.GetCurrentUserName(),
                 _auditService.GetClientIpAddress());
+
+            await _auditLog.LogCreateAsync("Payroll", "ClearShortTerm", $"{dto.EmpID}:{vchrNo}", dto,
+                $"Cleared Short-Term Advance for '{dto.EmpID}' (Total: {totalAmount:N2}, Voucher: {vchrNo})");
 
             return vchrNo;
         }

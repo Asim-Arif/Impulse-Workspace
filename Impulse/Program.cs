@@ -560,10 +560,12 @@ builder.Services.AddScoped<DataAccessLibrary.Interface.Setup.IUserDataAccess, Da
 builder.Services.AddScoped<DataAccessLibrary.Interface.Setup.IUserRoleDataAccess, DataAccessLibrary.DAC.Setup.UserRoleDataAccess>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Setup.IWorkflowConfigurationDataAccess, DataAccessLibrary.DAC.Setup.WorkflowConfigurationDataAccess>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Setup.IRemoteAccessDataAccess, DataAccessLibrary.DAC.Setup.RemoteAccessDataAccess>();
+builder.Services.AddScoped<DataAccessLibrary.Interface.Setup.IAuditLogDataAccess, DataAccessLibrary.DAC.Setup.AuditLogDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Security.IFactoryIpSecurityService, Impulse.Services.Security.FactoryIpSecurityService>();
 builder.Services.AddSingleton<Impulse.Services.Security.ISystemLockdownService, Impulse.Services.Security.SystemLockdownService>();
 builder.Services.AddScoped<Impulse.Services.Security.IUserLoginHistoryService, Impulse.Services.Security.UserLoginHistoryService>();
 builder.Services.AddScoped<Impulse.Services.Setup.IUserService, Impulse.Services.Setup.UserService>();
+builder.Services.AddScoped<Impulse.Services.Setup.IAuditLogService, Impulse.Services.Setup.AuditLogService>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Setup.IUserPermissionDataAccess, DataAccessLibrary.DAC.Setup.UserPermissionDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Setup.IUserPermissionService, Impulse.Services.Setup.UserPermissionService>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Setup.IFavouriteDataAccess, DataAccessLibrary.DAC.Setup.FavouriteDataAccess>();

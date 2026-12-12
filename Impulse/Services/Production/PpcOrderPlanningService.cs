@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Production;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Services.Setup;
 using Impulse.Services.WorkflowTasks;
 using Microsoft.Extensions.Logging;
 
@@ -13,15 +14,18 @@ namespace Impulse.Services.Production
     {
         private readonly IPpcOrderPlanningDataAccess _dataAccess;
         private readonly IWorkflowTaskEngine _workflowTaskEngine;
+        private readonly IAuditLogService _auditLog;
         private readonly ILogger<PpcOrderPlanningService> _logger;
 
         public PpcOrderPlanningService(
             IPpcOrderPlanningDataAccess dataAccess,
             IWorkflowTaskEngine workflowTaskEngine,
+            IAuditLogService auditLog,
             ILogger<PpcOrderPlanningService> logger)
         {
             _dataAccess = dataAccess;
             _workflowTaskEngine = workflowTaskEngine;
+            _auditLog = auditLog;
             _logger = logger;
         }
 
@@ -52,6 +56,17 @@ namespace Impulse.Services.Production
             bool ok = await _dataAccess.SavePpcPlanAsync(request);
             if (!ok) return false;
 
+            await _auditLog.LogActionAsync("Production", "PPC_Order_Item_Planning", request.OrderNo, "Update",
+                $"Saved PPC Order Plan for Order '{request.OrderNo}' ({request.Items?.Count ?? 0} item(s))",
+                null,
+                new Dictionary<string, object?>
+                {
+                    ["OrderNo"] = request.OrderNo,
+                    ["ItemCount"] = request.Items?.Count ?? 0,
+                    ["TotalStockQty"] = request.Items?.Sum(i => i.StockQty) ?? 0,
+                    ["Notes"] = request.Notes
+                });
+
             // Complete pending PPC workflow task for this customer order
             try
             {
@@ -77,7 +92,14 @@ namespace Impulse.Services.Production
 
         public async Task<PpcExceptionActionResult> ExecutePlanningExceptionAsync(PpcExceptionActionRequest request)
         {
-            return await _dataAccess.ExecutePlanningExceptionAsync(request);
+            var res = await _dataAccess.ExecutePlanningExceptionAsync(request);
+            if (res.Success)
+            {
+                await _auditLog.LogActionAsync("Production", "PPC_Order_Item_Planning", request.OrderNo, "Update",
+                    $"Executed PPC planning exception '{request.ExceptionType}' on Order '{request.OrderNo}' (Item: {request.ItemID}, Reason: {request.Reason})",
+                    null, request);
+            }
+            return res;
         }
 
         private static bool IsPendingUnissuedPurchase(PpcItemPurchaseAllocationDto p) =>

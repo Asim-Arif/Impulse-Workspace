@@ -2,16 +2,19 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Payroll;
 using DataAccessLibrary.Models.ViewModels.Payroll;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services.Payroll
 {
     public class DepartmentService : IDepartmentService
     {
         private readonly IDepartmentDataAccess _dataAccess;
+        private readonly IAuditLogService _auditLog;
 
-        public DepartmentService(IDepartmentDataAccess dataAccess)
+        public DepartmentService(IDepartmentDataAccess dataAccess, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
+            _auditLog = auditLog;
         }
 
         public async Task<List<DepartmentModel>> GetDepartmentsListAsync(bool showInactive)
@@ -26,7 +29,20 @@ namespace Impulse.Services.Payroll
 
         public async Task SaveDepartmentAsync(DepartmentModel department, bool isAdd)
         {
+            DepartmentModel? before = !isAdd && !string.IsNullOrWhiteSpace(department.DeptID)
+                ? await _dataAccess.GetDepartmentByIdAsync(department.DeptID)
+                : null;
             await _dataAccess.SaveDepartmentAsync(department, isAdd);
+            if (isAdd)
+            {
+                await _auditLog.LogCreateAsync("Payroll", "Department", department.DeptID, department,
+                    $"Created Department '{department.DeptID}' ({department.Name})");
+            }
+            else
+            {
+                await _auditLog.LogUpdateAsync("Payroll", "Department", department.DeptID, before, department,
+                    $"Updated Department '{department.DeptID}' ({department.Name})");
+            }
         }
 
         public async Task<string> GetNextDeptIdAsync()
@@ -37,6 +53,10 @@ namespace Impulse.Services.Payroll
         public async Task SetDepartmentActiveStateAsync(string deptId, bool active)
         {
             await _dataAccess.SetDepartmentActiveStateAsync(deptId, active);
+            await _auditLog.LogUpdateAsync("Payroll", "Department", deptId,
+                new { Active = !active },
+                new { Active = active },
+                $"{(active ? "Activated" : "Deactivated")} Department '{deptId}'");
         }
     }
 }

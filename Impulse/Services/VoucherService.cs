@@ -1,7 +1,9 @@
-﻿using DataAccessLibrary.Interface.Accounts;
+using DataAccessLibrary.Interface.Accounts;
 using DataAccessLibrary.Models.ViewModels;
 using DataAccessLibrary.Models.ViewModels.Accounts;
+using Impulse.Services.Setup;
 using System.Data;
+using System.Linq;
 
 namespace Impulse.Services
 {
@@ -9,10 +11,12 @@ namespace Impulse.Services
     {
         private readonly IVouchersDataAccess _dataAccess;
         private readonly IAuditService _auditService;
-        public VoucherService(IVouchersDataAccess dataAccess, IAuditService auditService)
+        private readonly IAuditLogService _auditLog;
+        public VoucherService(IVouchersDataAccess dataAccess, IAuditService auditService, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
             _auditService = auditService;
+            _auditLog = auditLog;
         }
         public async Task<string> GetNextVchrNo(DateTime OnDate, string VoucherType)
         { 
@@ -122,6 +126,22 @@ namespace Impulse.Services
                 }
             }
             string strVchrNo=await _dataAccess.ExecuteVoucherSave(voucher);
+            if (!string.IsNullOrWhiteSpace(strVchrNo))
+            {
+                decimal totalDebit = voucher.LineItems?.Sum(l => l.Debit) ?? 0;
+                int lineCount = voucher.LineItems?.Count ?? 0;
+                await _auditLog.LogCreateAsync("Accounts", "Vouchers", strVchrNo,
+                    new Dictionary<string, object?>
+                    {
+                        ["VchrNo"] = strVchrNo,
+                        ["DT"] = voucher.DT,
+                        ["TotalAmount"] = totalDebit,
+                        ["LineCount"] = lineCount,
+                        ["Notes"] = voucher.Notes,
+                        ["ChequeNo"] = voucher.ChequeDetails?.ChequeNo
+                    },
+                    $"Posted Voucher '{strVchrNo}' ({lineCount} line(s), Total: {totalDebit:N2})");
+            }
             return strVchrNo;
         }
         public async Task<Voucher_MainSaveResult> SaveVoucherMainAsync(Vouchers_MainViewModel voucher)
@@ -137,6 +157,20 @@ namespace Impulse.Services
                 line.CSNo = 0;                                
             }
             Voucher_MainSaveResult voucher_MainSaveResult = await _dataAccess.ExecuteVoucher_MainSave(voucher);
+            if (voucher_MainSaveResult != null && !string.IsNullOrWhiteSpace(voucher_MainSaveResult.VchrNo))
+            {
+                decimal totalDebit = voucher.LineItems?.Sum(l => l.Debit) ?? 0;
+                int lineCount = voucher.LineItems?.Count ?? 0;
+                await _auditLog.LogCreateAsync("Accounts", "Vouchers_Main", voucher_MainSaveResult.VchrNo,
+                    new Dictionary<string, object?>
+                    {
+                        ["VchrNo"] = voucher_MainSaveResult.VchrNo,
+                        ["DT"] = voucher.DT,
+                        ["TotalAmount"] = totalDebit,
+                        ["LineCount"] = lineCount
+                    },
+                    $"Saved Main/Approval Voucher '{voucher_MainSaveResult.VchrNo}' ({lineCount} line(s), Total: {totalDebit:N2})");
+            }
             return voucher_MainSaveResult;
         }
         public async Task<List<SIALDirectorViewModel>> GetDirectorsByBODMeetingDate(DateTime meetingDate)
@@ -146,11 +180,25 @@ namespace Impulse.Services
         
         public async Task<int> SaveOnlinePaymentVoucher(Online_PVModelView header, List<Online_PV_DetailsModelView> details) 
         {
-            return await _dataAccess.ExecuteOnlinePaymentVoucherSave(header, details);
+            int id = await _dataAccess.ExecuteOnlinePaymentVoucherSave(header, details);
+            if (id > 0)
+            {
+                await _auditLog.LogCreateAsync("Accounts", "Online_PV", $"#{id}", header,
+                    $"Saved Online Payment Voucher #{id} ({details?.Count ?? 0} line(s))");
+            }
+            return id;
         }
         public async Task<string> SaveBODMeetingPaymentVoucher(VoucherViewModel voucher, BOD_Meeting_Payment_List_ViewModel BODPLVM, double chqBookNo,double SNo_DebitLine ) 
         {
-            return await _dataAccess.ExecuteBODMeetingPaymentVoucherSave(voucher, BODPLVM, chqBookNo, SNo_DebitLine);
+            string strVchrNo = await _dataAccess.ExecuteBODMeetingPaymentVoucherSave(voucher, BODPLVM, chqBookNo, SNo_DebitLine);
+            if (!string.IsNullOrWhiteSpace(strVchrNo))
+            {
+                decimal totalDebit = voucher.LineItems?.Sum(l => l.Debit) ?? 0;
+                await _auditLog.LogCreateAsync("Accounts", "Vouchers", strVchrNo,
+                    new Dictionary<string, object?> { ["VchrNo"] = strVchrNo, ["DT"] = voucher.DT, ["TotalAmount"] = totalDebit, ["Notes"] = voucher.Notes },
+                    $"Posted BOD Meeting Payment Voucher '{strVchrNo}' (Total: {totalDebit:N2})");
+            }
+            return strVchrNo;
         }
     }
 }

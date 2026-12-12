@@ -1,5 +1,6 @@
 using DataAccessLibrary.Interface.Production;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Services.Setup;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -8,10 +9,12 @@ namespace Impulse.Services.Production
     public class MakerIssuanceFromSFService : IMakerIssuanceFromSFService
     {
         private readonly IMakerIssuanceFromSFDataAccess _dataAccess;
+        private readonly IAuditLogService _auditLog;
 
-        public MakerIssuanceFromSFService(IMakerIssuanceFromSFDataAccess dataAccess)
+        public MakerIssuanceFromSFService(IMakerIssuanceFromSFDataAccess dataAccess, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
+            _auditLog = auditLog;
         }
 
         public Task<List<ProcessPOLookupModel>> GetAllProcessesAsync()
@@ -54,9 +57,15 @@ namespace Impulse.Services.Production
             return _dataAccess.GetPlannedSFAllocationsForOrderAsync(orderNo);
         }
 
-        public Task<long> SaveSFIssuanceAsync(CreateSFIssuanceHeaderModel header, List<CreateSFIssuanceLineModel> lines, string userName, int userId, string machineName)
+        public async Task<long> SaveSFIssuanceAsync(CreateSFIssuanceHeaderModel header, List<CreateSFIssuanceLineModel> lines, string userName, int userId, string machineName)
         {
-            return _dataAccess.SaveSFIssuanceAsync(header, lines, userName, userId, machineName);
+            long id = await _dataAccess.SaveSFIssuanceAsync(header, lines, userName, userId, machineName);
+            if (id > 0)
+            {
+                await _auditLog.LogCreateAsync("Production", "VendIssued", $"SF-#{id}", header,
+                    $"Issued Semi-Finished Stock to Maker #{header.VendID} ({lines?.Count ?? 0} line(s))");
+            }
+            return id;
         }
     }
 }

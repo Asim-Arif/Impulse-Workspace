@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Production;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Services.Setup;
 using Impulse.Services.WorkflowTasks;
 using Microsoft.Extensions.Logging;
 
@@ -13,15 +14,18 @@ namespace Impulse.Services.Production
     {
         private readonly IPpcMakerOrderDataAccess _dataAccess;
         private readonly IWorkflowTaskEngine _workflowTaskEngine;
+        private readonly IAuditLogService _auditLog;
         private readonly ILogger<PpcMakerOrderService> _logger;
 
         public PpcMakerOrderService(
             IPpcMakerOrderDataAccess dataAccess,
             IWorkflowTaskEngine workflowTaskEngine,
+            IAuditLogService auditLog,
             ILogger<PpcMakerOrderService> logger)
         {
             _dataAccess = dataAccess;
             _workflowTaskEngine = workflowTaskEngine;
+            _auditLog = auditLog;
             _logger = logger;
         }
 
@@ -65,6 +69,15 @@ namespace Impulse.Services.Production
 
             if (result.Success && result.TotalRowsCreated > 0)
             {
+                var poListStrAudit = string.Join(", ", result.GeneratedMasterPoNumbers);
+                await _auditLog.LogCreateAsync("Production", "VendIssued", request.OrderNo,
+                    new Dictionary<string, object?>
+                    {
+                        ["OrderNo"] = request.OrderNo,
+                        ["GeneratedMasterPOs"] = poListStrAudit,
+                        ["RowsCreated"] = result.TotalRowsCreated
+                    },
+                    $"Generated {result.TotalRowsCreated} Maker PO line(s) from PPC for Order '{request.OrderNo}' [POs: {poListStrAudit}]");
                 try
                 {
                     // Check if all planned purchase items for this order are fulfilled

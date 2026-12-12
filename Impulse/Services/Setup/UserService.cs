@@ -10,11 +10,13 @@ namespace Impulse.Services.Setup
     public class UserService : IUserService
     {
         private readonly IUserDataAccess _userDataAccess;
+        private readonly IAuditLogService _auditLog;
         private readonly ILogger<UserService> _logger;
 
-        public UserService(IUserDataAccess userDataAccess, ILogger<UserService> logger)
+        public UserService(IUserDataAccess userDataAccess, IAuditLogService auditLog, ILogger<UserService> logger)
         {
             _userDataAccess = userDataAccess;
+            _auditLog = auditLog;
             _logger = logger;
         }
 
@@ -52,6 +54,8 @@ namespace Impulse.Services.Setup
                 }
 
                 var newId = await _userDataAccess.CreateUserAsync(user);
+                user.UserID = newId;
+                await _auditLog.LogCreateAsync("Setup", "Users", $"{user.UserName} (#{newId})", user, $"Created user account '{user.UserName}'");
                 return (true, "User created successfully.", newId);
             }
             catch (Exception ex)
@@ -79,7 +83,12 @@ namespace Impulse.Services.Setup
                     return (false, $"Username '{user.UserName}' is already assigned to another account.");
                 }
 
+                var before = await _userDataAccess.GetUserByIdAsync(user.UserID);
                 var success = await _userDataAccess.UpdateUserAsync(user);
+                if (success)
+                {
+                    await _auditLog.LogUpdateAsync("Setup", "Users", $"{user.UserName} (#{user.UserID})", before, user);
+                }
                 return success ? (true, "User updated successfully.") : (false, "No changes were recorded.");
             }
             catch (Exception ex)
@@ -91,7 +100,17 @@ namespace Impulse.Services.Setup
 
         public async Task<bool> ToggleUserStatusAsync(int userId, bool inActive)
         {
-            return await _userDataAccess.ToggleUserStatusAsync(userId, inActive);
+            var before = await _userDataAccess.GetUserByIdAsync(userId);
+            var ok = await _userDataAccess.ToggleUserStatusAsync(userId, inActive);
+            if (ok)
+            {
+                string key = before != null ? $"{before.UserName} (#{userId})" : $"#{userId}";
+                await _auditLog.LogActionAsync("Setup", "Users", key, "Update",
+                    inActive ? $"Deactivated user account {key}" : $"Activated user account {key}",
+                    new Dictionary<string, object?> { ["InActive"] = before?.InActive },
+                    new Dictionary<string, object?> { ["InActive"] = inActive });
+            }
+            return ok;
         }
 
         public async Task<(bool Success, string Message)> ResetPasswordAsync(int userId, string newPassword)
@@ -103,7 +122,13 @@ namespace Impulse.Services.Setup
                     return (false, "New password cannot be empty.");
                 }
 
+                var target = await _userDataAccess.GetUserByIdAsync(userId);
                 var success = await _userDataAccess.ResetPasswordAsync(userId, newPassword.Trim());
+                if (success)
+                {
+                    string key = target != null ? $"{target.UserName} (#{userId})" : $"#{userId}";
+                    await _auditLog.LogActionAsync("Setup", "Users", key, "Update", $"Password reset for user {key}");
+                }
                 return success ? (true, "Password updated successfully.") : (false, "Failed to update password.");
             }
             catch (Exception ex)
@@ -115,7 +140,14 @@ namespace Impulse.Services.Setup
 
         public async Task<bool> DeleteUserAsync(int userId)
         {
-            return await _userDataAccess.DeleteUserAsync(userId);
+            var before = await _userDataAccess.GetUserByIdAsync(userId);
+            var ok = await _userDataAccess.DeleteUserAsync(userId);
+            if (ok)
+            {
+                string key = before != null ? $"{before.UserName} (#{userId})" : $"#{userId}";
+                await _auditLog.LogDeleteAsync("Setup", "Users", key, before, $"Deleted user account {key}");
+            }
+            return ok;
         }
 
         public async Task<(int TotalUsers, int ActiveUsers, int InactiveUsers)> GetUserStatisticsAsync()

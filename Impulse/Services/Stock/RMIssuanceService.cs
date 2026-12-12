@@ -1,5 +1,6 @@
 using DataAccessLibrary.Interface.Stock;
 using DataAccessLibrary.Models.ViewModels.Stock;
+using Impulse.Services.Setup;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -10,13 +11,16 @@ namespace Impulse.Services.Stock
     {
         private readonly IRMIssuanceDataAccess _dataAccess;
         private readonly IStockNotificationService _stockNotificationService;
+        private readonly IAuditLogService _auditLog;
 
         public RMIssuanceService(
             IRMIssuanceDataAccess dataAccess,
-            IStockNotificationService stockNotificationService)
+            IStockNotificationService stockNotificationService,
+            IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
             _stockNotificationService = stockNotificationService;
+            _auditLog = auditLog;
         }
 
         public async Task<IEnumerable<MakerLookupModel>> GetMakersAsync()
@@ -69,6 +73,12 @@ namespace Impulse.Services.Stock
         public async Task<string> SaveIssuanceTransactionAsync(RMIssuanceSaveRequest request)
         {
             var issNo = await _dataAccess.SaveIssuanceTransactionAsync(request);
+
+            if (!string.IsNullOrWhiteSpace(issNo))
+            {
+                await _auditLog.LogCreateAsync("Stock", "RMIssuance", issNo, request,
+                    $"Issued Raw Material '{issNo}' ({request?.Rows?.Count ?? 0} row(s))");
+            }
 
             if (!string.IsNullOrWhiteSpace(issNo) && request?.Rows != null)
             {

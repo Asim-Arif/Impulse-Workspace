@@ -1,15 +1,18 @@
 using DataAccessLibrary.Interface.Company;
 using DataAccessLibrary.Models.ViewModels.Company;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services.Company
 {
     public class ItemService : IItemService
     {
         private readonly IItemDataAccess _dataAccess;
+        private readonly IAuditLogService _auditLog;
 
-        public ItemService(IItemDataAccess dataAccess)
+        public ItemService(IItemDataAccess dataAccess, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
+            _auditLog = auditLog;
         }
 
         public Task<List<ItemCategoryModel>> GetCategoriesAsync()       => _dataAccess.GetCategoriesAsync();
@@ -34,6 +37,27 @@ namespace Impulse.Services.Company
         public Task<List<MaterialLookupModel>> GetMaterialLookupsAsync()               => _dataAccess.GetMaterialLookupsAsync();
         public Task<List<ItemSearchLookupModel>> GetItemSearchLookupsAsync()           => _dataAccess.GetItemSearchLookupsAsync();
         public Task<List<ItemSetLookupModel>> GetItemSetLookupsAsync()                 => _dataAccess.GetItemSetLookupsAsync();
-        public Task<bool> SaveItemAsync(ItemDto item, bool isAdd)        => _dataAccess.SaveItemAsync(item, isAdd);
+        public async Task<bool> SaveItemAsync(ItemDto item, bool isAdd)
+        {
+            ItemDto? before = null;
+            if (!isAdd && !string.IsNullOrWhiteSpace(item.ItemID))
+            {
+                before = await _dataAccess.GetItemByIdAsync(item.ItemID);
+            }
+
+            bool ok = await _dataAccess.SaveItemAsync(item, isAdd);
+            if (ok)
+            {
+                if (isAdd)
+                {
+                    await _auditLog.LogCreateAsync("Company", "Items", item.ItemID, item, $"Created item '{item.ItemID}' ({item.ItemName})");
+                }
+                else
+                {
+                    await _auditLog.LogUpdateAsync("Company", "Items", item.ItemID, before, item, $"Updated item '{item.ItemID}' ({item.ItemName})");
+                }
+            }
+            return ok;
+        }
     }
 }

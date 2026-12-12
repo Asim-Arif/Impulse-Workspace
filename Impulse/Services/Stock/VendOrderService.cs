@@ -1,5 +1,6 @@
 using DataAccessLibrary.Interface.Stock;
 using DataAccessLibrary.Models.ViewModels.Stock;
+using Impulse.Services.Setup;
 using System.Threading.Tasks;
 
 namespace Impulse.Services.Stock
@@ -7,10 +8,12 @@ namespace Impulse.Services.Stock
     public class VendOrderService : IVendOrderService
     {
         private readonly IVendOrderDataAccess _vendOrderDataAccess;
+        private readonly IAuditLogService _auditLog;
 
-        public VendOrderService(IVendOrderDataAccess vendOrderDataAccess)
+        public VendOrderService(IVendOrderDataAccess vendOrderDataAccess, IAuditLogService auditLog)
         {
             _vendOrderDataAccess = vendOrderDataAccess;
+            _auditLog = auditLog;
         }
 
         public Task<IEnumerable<RMPOListViewModel>> GetRMPOListAsync(RMPOListSearchFilter filter)
@@ -32,19 +35,31 @@ namespace Impulse.Services.Stock
         {
             if (string.IsNullOrWhiteSpace(model.OrderNo))
             {
-                return await _vendOrderDataAccess.InsertVendOrderAsync(model);
+                string newOrderNo = await _vendOrderDataAccess.InsertVendOrderAsync(model);
+                if (!string.IsNullOrWhiteSpace(newOrderNo))
+                {
+                    await _auditLog.LogCreateAsync("Stock", "VendOrders", newOrderNo, model, $"Created RM Purchase Order '{newOrderNo}'");
+                }
+                return newOrderNo;
             }
             else
             {
-                // Check if it exists? We assume it exists if OrderNo is provided.
+                var before = await _vendOrderDataAccess.GetVendOrderAsync(model.OrderNo);
                 await _vendOrderDataAccess.UpdateVendOrderAsync(model);
+                await _auditLog.LogUpdateAsync("Stock", "VendOrders", model.OrderNo, before, model, $"Updated RM Purchase Order '{model.OrderNo}'");
                 return model.OrderNo;
             }
         }
 
-        public Task<bool> DeleteVendOrderAsync(string orderNo)
+        public async Task<bool> DeleteVendOrderAsync(string orderNo)
         {
-            return _vendOrderDataAccess.DeleteVendOrderAsync(orderNo);
+            var before = await _vendOrderDataAccess.GetVendOrderAsync(orderNo);
+            bool ok = await _vendOrderDataAccess.DeleteVendOrderAsync(orderNo);
+            if (ok)
+            {
+                await _auditLog.LogDeleteAsync("Stock", "VendOrders", orderNo, before, $"Deleted RM Purchase Order '{orderNo}'");
+            }
+            return ok;
         }
 
         public Task<string> GetNextOrderNoAsync()
