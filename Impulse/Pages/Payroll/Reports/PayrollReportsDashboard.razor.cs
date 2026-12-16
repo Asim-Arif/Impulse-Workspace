@@ -29,6 +29,9 @@ namespace Impulse.Pages.Payroll.Reports
         private string CriteriaModalTitle { get; set; } = "Report Filter Criteria";
         private PayrollReportCardItem? ActiveReportItem { get; set; }
 
+        // Monthly Attendance Register Modal State
+        private bool IsMonthlyRegisterModalOpen { get; set; } = false;
+
         // Shared Date Modals Reference
         private DateRangeModal DateRangeModalRef { get; set; } = default!;
         private DateSingleModal DateSingleModalRef { get; set; } = default!;
@@ -97,6 +100,29 @@ namespace Impulse.Pages.Payroll.Reports
                     BadgeClass = "bg-warning text-dark",
                     ReportName = ReportNames.Payroll.EmpSalaryLedger,
                     RequiresFilterModal = true
+                },
+                new PayrollReportCardItem
+                {
+                    Id = "daily-attendance",
+                    Title = "Daily Attendance",
+                    Description = "Daily employee attendance report for a selected date.",
+                    Category = "Attendance & Absents",
+                    Icon = "fas fa-clipboard-user",
+                    BadgeText = "DailyAttendance.rpt",
+                    BadgeClass = "bg-primary",
+                    ReportName = ReportNames.Payroll.DailyAttendanceByDate,
+                    RequiresSingleDateModal = true
+                },
+                new PayrollReportCardItem
+                {
+                    Id = "monthly-attendance-register",
+                    Title = "Monthly Attendance Register",
+                    Description = "Monthly attendance register by department, month, and year.",
+                    Category = "Attendance & Absents",
+                    Icon = "fas fa-calendar-alt",
+                    BadgeText = "MonthlyAttendanceRegister.rpt",
+                    BadgeClass = "bg-primary",
+                    ReportName = ReportNames.Payroll.MonthlyAttendanceRegister
                 },
                 new PayrollReportCardItem
                 {
@@ -236,6 +262,46 @@ namespace Impulse.Pages.Payroll.Reports
             if (!string.IsNullOrEmpty(item.NavigationUrl))
             {
                 NavigationManager.NavigateTo(item.NavigationUrl);
+                return;
+            }
+
+            if (item.Id == "monthly-attendance-register")
+            {
+                ActiveReportItem = item;
+                IsMonthlyRegisterModalOpen = true;
+                StateHasChanged();
+                return;
+            }
+
+            if (item.Id == "daily-attendance")
+            {
+                var res = await DateSingleModalRef.Show();
+                if (!res.Success) return;
+
+                try
+                {
+                    var request = new ReportRequest
+                    {
+                        ReportName = item.ReportName,
+                        SelectionFormula = string.Empty,
+                        Parameters = new Dictionary<string, object>
+                        {
+                            { "@DT", res.Date }
+                        }
+                    };
+
+                    await ReportNavigationService.PrintReportAsync(request);
+                }
+                catch (Exception ex)
+                {
+                    NotificationService.Notify(new NotificationMessage
+                    {
+                        Severity = NotificationSeverity.Error,
+                        Summary = "Report Execution Error",
+                        Detail = ex.Message,
+                        Duration = 5000
+                    });
+                }
                 return;
             }
 
@@ -521,6 +587,46 @@ namespace Impulse.Pages.Payroll.Reports
                     Detail = $"Generating '{ActiveReportItem.Title}'...",
                     Duration = 3000
                 });
+            }
+            catch (Exception ex)
+            {
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Error,
+                    Summary = "Report Execution Error",
+                    Detail = ex.Message,
+                    Duration = 5000
+                });
+            }
+        }
+
+        private async Task HandleMonthlyRegisterSubmitAsync(MonthlyAttendanceRegisterSelection selection)
+        {
+            try
+            {
+                var dtFrom = new DateTime(selection.Year, selection.Month, 1);
+                var dtTo = dtFrom.AddMonths(1).AddDays(-1);
+
+                var request = new ReportRequest
+                {
+                    ReportName = ReportNames.Payroll.MonthlyAttendanceRegister,
+                    SelectionFormula = string.Empty,
+                    Parameters = new Dictionary<string, object>
+                    {
+                        { "@DTFrom", dtFrom },
+                        { "@DTTo", dtTo },
+                        { "@DeptID", selection.DeptID }
+                    },
+                    FormulaValues = new Dictionary<string, object>
+                    {
+                        { "ForMonth", $"'{dtFrom:MMM, yyyy}'" }
+                    }
+                };
+
+                IsMonthlyRegisterModalOpen = false;
+                StateHasChanged();
+
+                await ReportNavigationService.PrintReportAsync(request);
             }
             catch (Exception ex)
             {

@@ -1,0 +1,451 @@
+@using DataAccessLibrary.Models.ViewModels.Export
+@using Impulse.Services.Export
+@using Microsoft.AspNetCore.Components.Forms
+
+@if (IsOpen)
+{
+    <div class="ai-po-backdrop" @onclick="CloseAsync">
+        <div class="ai-po-dialog" @onclick:stopPropagation="true">
+
+            <!-- Header -->
+            <div class="ai-po-header">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-primary text-white shadow-sm" style="width: 40px; height: 40px; flex-shrink: 0;">
+                        <i class="fas fa-magic"></i>
+                    </span>
+                    <div>
+                        <h5 class="fw-bold text-dark mb-0" style="font-size: 1.05rem;">Import Customer Purchase Order (AI)</h5>
+                        <small class="text-secondary">Upload a buyer PO (PDF / JPG / PNG) — review &amp; verify before applying to the order form</small>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-circle" style="width: 32px; height: 32px; padding: 0;" @onclick="CloseAsync" disabled="@IsExtracting" title="Close">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <!-- Scrollable Body -->
+            <div class="ai-po-body">
+
+                @if (!IsAiConfigured)
+                {
+                    <div class="alert alert-warning d-flex align-items-center gap-2 mb-3 py-2 px-3 small">
+                        <i class="fas fa-exclamation-triangle"></i>
+                        <span>Gemini API key is not configured under <code>AiAssistant:ApiKey</code> in <code>appsettings.json</code>.</span>
+                    </div>
+                }
+
+                <!-- Upload Bar -->
+                <div class="p-3 rounded-3 border bg-light mb-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div style="flex: 1 1 360px; min-width: 240px;">
+                        <label class="form-label small fw-bold text-secondary mb-1">
+                            <i class="fas fa-file-pdf text-danger me-1"></i> Select Customer Purchase Order (PDF, JPG, PNG — max 15 MB)
+                        </label>
+                        <InputFile OnChange="OnFileSelectedAsync" accept=".pdf,.png,.jpg,.jpeg" class="form-control form-control-sm ai-po-input" disabled="@(IsExtracting || !IsAiConfigured)" />
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        @if (!string.IsNullOrWhiteSpace(UploadedFileName))
+                        {
+                            <span class="badge bg-white text-dark border px-3 py-2" style="font-size: 0.8rem;">
+                                <i class="fas fa-file-alt text-primary me-1"></i>@UploadedFileName
+                            </span>
+                        }
+                        @if (IsExtracting)
+                        {
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2" style="font-size: 0.82rem;">
+                                <i class="fas fa-spinner fa-spin me-1"></i> Extracting with AI...
+                            </span>
+                        }
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+                {
+                    <div class="alert alert-danger py-2 px-3 small d-flex align-items-center gap-2 mb-3">
+                        <i class="fas fa-exclamation-circle"></i>
+                        <span>@ErrorMessage</span>
+                    </div>
+                }
+
+                @if (Extracted != null)
+                {
+                    <!-- Verification Badges Strip -->
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                        @if (IsDuplicateOrderNo)
+                        {
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2" style="font-size: 0.8rem;">
+                                <i class="fas fa-exclamation-triangle me-1"></i> Order # '@EditableOrderNo' already exists!
+                            </span>
+                        }
+
+                        @if (Extracted.GrandTotal.HasValue && Extracted.GrandTotal.Value > 0)
+                        {
+                            @if (Math.Abs(ExtractedLinesTotal - Extracted.GrandTotal.Value) <= 0.05m)
+                            {
+                                <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2" style="font-size: 0.8rem;">
+                                    <i class="fas fa-check-circle me-1"></i> Math Verified: @EditableCurrency @ExtractedLinesTotal.ToString("N2") matches PDF Total
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2" style="font-size: 0.8rem;">
+                                    <i class="fas fa-calculator me-1"></i> Total Mismatch: Lines = @ExtractedLinesTotal.ToString("N2") vs PDF = @Extracted.GrandTotal.Value.ToString("N2")
+                                </span>
+                            }
+                        }
+
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2" style="font-size: 0.8rem;">
+                            <i class="fas fa-list me-1"></i> Matched: @MatchedCount / @MatchedLines.Count
+                        </span>
+
+                        @if (UnmatchedCount > 0)
+                        {
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2" style="font-size: 0.8rem;">
+                                <i class="fas fa-question-circle me-1"></i> @UnmatchedCount Unmatched Item(s)
+                            </span>
+                        }
+
+                        @if (PriceMismatchCount > 0)
+                        {
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-3 py-2" style="font-size: 0.8rem;">
+                                <i class="fas fa-tag me-1"></i> @PriceMismatchCount Price Difference(s) vs Catalog
+                            </span>
+                        }
+                    </div>
+
+                    <!-- Extracted Header Fields (Clean CSS Grid) -->
+                    <div class="p-3 border rounded-3 mb-3" style="background: #f8fafc; position: relative !important; z-index: 9999 !important;">
+                        <div class="ai-po-header-grid">
+                            <div style="grid-column: span 2;">
+                                <label class="form-label small fw-bold text-secondary mb-1">
+                                    Customer
+                                    @if (!string.IsNullOrWhiteSpace(Extracted.CustomerName))
+                                    {
+                                        <span class="fw-normal text-muted"> — PO: @Extracted.CustomerName</span>
+                                    }
+                                </label>
+                                <BlazoredTypeahead SearchMethod="SearchCustomersAsync"
+                                                   EnableDropDown="true"
+                                                   TValue="CustomerLookupModel"
+                                                   TItem="CustomerLookupModel"
+                                                   Value="SelectedCustomer"
+                                                   ValueChanged="OnCustomerChangedAsync"
+                                                   ValueExpression="@(() => SelectedCustomer)"
+                                                   MaximumSuggestions="1000"
+                                                   Placeholder="Select Customer to match catalog...">
+                                    <SelectedTemplate Context="c">
+                                        @c?.CustCode — @c?.Name
+                                    </SelectedTemplate>
+                                    <ResultTemplate Context="c">
+                                        <strong>@c.CustCode</strong> <span class="text-muted small">@c.Name</span>
+                                    </ResultTemplate>
+                                </BlazoredTypeahead>
+                            </div>
+                            <div>
+                                <label class="form-label small fw-bold text-secondary mb-1">PO / Order No</label>
+                                <input type="text" class="form-control form-control-sm ai-po-input" @bind="EditableOrderNo" @bind:after="CheckDuplicateOrderAsync" />
+                            </div>
+                            <div>
+                                <label class="form-label small fw-bold text-secondary mb-1">Order Date</label>
+                                <input type="date" class="form-control form-control-sm ai-po-input" @bind="EditableOrderDate" />
+                            </div>
+                            <div>
+                                <label class="form-label small fw-bold text-secondary mb-1">Delivery Date</label>
+                                <input type="date" class="form-control form-control-sm ai-po-input" @bind="EditableDeliveryDate" />
+                            </div>
+                            <div>
+                                <label class="form-label small fw-bold text-secondary mb-1">Currency</label>
+                                <input type="text" class="form-control form-control-sm ai-po-input" @bind="EditableCurrency" />
+                            </div>
+                            <div>
+                                <label class="form-label small fw-bold text-secondary mb-1">Trade Terms</label>
+                                <input type="text" class="form-control form-control-sm ai-po-input" @bind="EditableTradeTerms" />
+                            </div>
+                            <div style="grid-column: span 2;">
+                                <label class="form-label small fw-bold text-secondary mb-1">Payment Terms</label>
+                                <input type="text" class="form-control form-control-sm ai-po-input" @bind="EditablePaymentTerms" />
+                            </div>
+                            <div>
+                                <label class="form-label small fw-bold text-secondary mb-1">Shipping Mode</label>
+                                <input type="text" class="form-control form-control-sm ai-po-input" @bind="EditableShippingMode" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Extracted Line Items Table -->
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-bold text-secondary">
+                            <i class="fas fa-boxes me-1 text-primary"></i> Extracted Line Items (@MatchedLines.Count(x => x.Include) of @MatchedLines.Count selected)
+                        </span>
+                        @if (PriceMismatchCount > 0)
+                        {
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" style="font-size: 0.76rem;" @onclick="() => SetAllUseCatalogPrice(false)">
+                                    Use All PO Prices
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2" style="font-size: 0.76rem;" @onclick="() => SetAllUseCatalogPrice(true)">
+                                    Use All Catalog Prices
+                                </button>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="table-responsive border rounded-3" style="min-height: 280px; max-height: 44vh; overflow-y: auto; position: relative !important; z-index: 1 !important;">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.85rem; min-width: 980px;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.75rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                <tr>
+                                    <th style="width: 36px;" class="text-center">
+                                        <input type="checkbox" class="form-check-input" checked="@AllIncluded" @onchange="ToggleAllIncluded" />
+                                    </th>
+                                    <th style="width: 36px;">#</th>
+                                    <th style="width: 145px;">PO Item Code</th>
+                                    <th style="width: 210px;">Matched Internal Item</th>
+                                    <th style="min-width: 180px;">Description</th>
+                                    <th style="width: 85px;" class="text-end">Qty</th>
+                                    <th style="width: 95px;" class="text-end">PO Price</th>
+                                    <th style="width: 105px;" class="text-end">Catalog</th>
+                                    <th style="width: 95px;" class="text-end">Total</th>
+                                    <th style="width: 105px;">Delivery</th>
+                                    <th style="width: 92px;">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in MatchedLines)
+                                {
+                                    var rowBg = row.MatchStatus == "Unmatched" ? "table-warning" : (row.HasPriceMismatch ? "table-info" : "");
+                                    <tr class="@rowBg">
+                                        <td class="text-center">
+                                            <input type="checkbox" class="form-check-input" @bind="row.Include" />
+                                        </td>
+                                        <td class="text-muted">@row.RowIndex</td>
+                                        <td class="fw-semibold font-monospace text-nowrap" style="font-size: 0.8rem;">@row.RawCustomerCode</td>
+                                        <td class="ai-po-table-typeahead">
+                                            @if (CurrentCatalog.Count > 0)
+                                            {
+                                                <BlazoredTypeahead SearchMethod="SearchCatalogItemsAsync"
+                                                                   EnableDropDown="true"
+                                                                   TValue="CustomerOrderItemViewModel"
+                                                                   TItem="CustomerOrderItemViewModel"
+                                                                   Value="row.SelectedCatalogItem"
+                                                                   ValueChanged="val => OnCatalogTypeaheadSelected(row, val)"
+                                                                   ValueExpression="@(() => row.SelectedCatalogItem)"
+                                                                   MaximumSuggestions="1000"
+                                                                   Placeholder="Search code or desc...">
+                                                    <SelectedTemplate Context="c">
+                                                        @c?.CompItemCode @(string.IsNullOrWhiteSpace(c?.ItemCode) ? "" : $"[{c.ItemCode}]")
+                                                    </SelectedTemplate>
+                                                    <ResultTemplate Context="c">
+                                                        <div style="line-height: 1.2;">
+                                                            <strong class="font-monospace">@c.CompItemCode</strong>
+                                                            @if (!string.IsNullOrWhiteSpace(c.ItemCode))
+                                                            {
+                                                                <span class="text-primary small ms-1">[@c.ItemCode]</span>
+                                                            }
+                                                            @if (!string.IsNullOrWhiteSpace(c.Description))
+                                                            {
+                                                                <div class="text-muted text-truncate" style="font-size: 0.72rem; max-width: 240px;">@c.Description</div>
+                                                            }
+                                                        </div>
+                                                    </ResultTemplate>
+                                                </BlazoredTypeahead>
+                                            }
+                                            else
+                                            {
+                                                <input type="text" class="form-control form-control-sm font-monospace ai-po-table-input" @bind="row.CompItemCode" placeholder="Internal Code" />
+                                            }
+                                        </td>
+                                        <td style="font-size: 0.8rem;">
+                                            <div class="fw-medium">@row.Description</div>
+                                            @if (!string.IsNullOrWhiteSpace(row.Remarks))
+                                            {
+                                                <small class="text-muted"><i class="fas fa-comment-alt me-1"></i>@row.Remarks</small>
+                                            }
+                                        </td>
+                                        <td>
+                                            <input type="number" step="1" class="form-control form-control-sm text-end ai-po-table-input" @bind="row.Qty" />
+                                        </td>
+                                        <td>
+                                            <input type="number" step="0.01" class="form-control form-control-sm text-end ai-po-table-input" @bind="row.PoPrice" />
+                                        </td>
+                                        <td class="text-end text-nowrap">
+                                            @if (row.CatalogPrice > 0)
+                                            {
+                                                <div class="d-flex align-items-center justify-content-end gap-1">
+                                                    <span class="@(row.HasPriceMismatch ? "fw-bold text-danger" : "text-muted")">@row.CatalogPrice.ToString("N2")</span>
+                                                    @if (row.HasPriceMismatch)
+                                                    {
+                                                        <input type="checkbox" class="form-check-input mt-0" title="Use Catalog Price instead of PO Price" @bind="row.UseCatalogPrice" />
+                                                    }
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">—</span>
+                                            }
+                                        </td>
+                                        <td class="text-end fw-semibold text-nowrap">@row.LineTotal.ToString("N2")</td>
+                                        <td class="text-nowrap" style="font-size: 0.78rem;">
+                                            @(row.DeliveryDT.Year > 1900 ? row.DeliveryDT.ToString("dd-MMM-yyyy") : "—")
+                                        </td>
+                                        <td>
+                                            @if (row.MatchStatus == "ExactCatalog" || row.MatchStatus == "NormalizedCatalog")
+                                            {
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle">Catalog</span>
+                                            }
+                                            else if (row.MatchStatus == "InternalItem" || row.MatchStatus == "Manual")
+                                            {
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle">@row.MatchStatus</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Unmatched</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            <!-- Footer -->
+            <div class="ai-po-footer">
+                <div>
+                    @if (ExistingItemCount > 0)
+                    {
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" id="chkReplaceOrderItems" @bind="ReplaceExistingItems" />
+                            <label class="form-check-label small text-secondary" for="chkReplaceOrderItems">
+                                Replace existing @ExistingItemCount item(s) in order grid
+                            </label>
+                        </div>
+                    }
+                    else
+                    {
+                        <small class="text-muted"><i class="fas fa-shield-alt me-1 text-success"></i>Original PDF is processed in memory only — never saved or attached.</small>
+                    }
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary px-3" @onclick="CloseAsync" disabled="@IsExtracting">
+                        <i class="fas fa-times me-1"></i> Cancel
+                    </button>
+                    <button type="button" class="btn btn-sm btn-primary px-4 fw-semibold"
+                            @onclick="ApplyAsync"
+                            disabled="@(Extracted == null || IsExtracting || !MatchedLines.Any(x => x.Include))">
+                        <i class="fas fa-check me-1"></i> Apply @MatchedLines.Count(x => x.Include) Item(s) to Order
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+}
+
+<style>
+    .ai-po-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.55);
+        backdrop-filter: blur(4px);
+        z-index: 10040;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        font-family: 'Calibri', 'Segoe UI', sans-serif;
+    }
+
+    .ai-po-dialog {
+        width: 95vw;
+        max-width: 1240px;
+        max-height: 92vh;
+        background: #ffffff;
+        border-radius: 14px;
+        box-shadow: 0 20px 50px rgba(15, 23, 42, 0.28);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .ai-po-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 20px;
+        border-bottom: 1px solid #e5e7eb;
+        background: linear-gradient(135deg, #f0f7ff 0%, #f8f5ff 100%);
+        flex-shrink: 0;
+    }
+
+    .ai-po-body {
+        padding: 18px 20px;
+        overflow-y: auto;
+        flex: 1 1 auto;
+    }
+
+    .ai-po-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 12px 20px;
+        border-top: 1px solid #e5e7eb;
+        background: #f8fafc;
+        flex-shrink: 0;
+    }
+
+    .ai-po-header-grid {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 12px;
+        align-items: end;
+    }
+
+    .ai-po-input {
+        height: 34px !important;
+        border-radius: 6px !important;
+        padding: 4px 10px !important;
+        font-size: 0.85rem !important;
+    }
+
+    .ai-po-table-input {
+        height: 29px !important;
+        border-radius: 5px !important;
+        padding: 2px 8px !important;
+        font-size: 0.8rem !important;
+    }
+
+    .ai-po-dialog .blazored-typeahead {
+        height: 34px !important;
+        padding: 0 !important;
+        border-radius: 6px !important;
+        box-sizing: border-box !important;
+        background: #fff;
+    }
+
+    .ai-po-dialog .blazored-typeahead__input,
+    .ai-po-dialog .blazored-typeahead__controls {
+        height: 32px !important;
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+        font-size: 0.85rem !important;
+    }
+
+    .ai-po-table-typeahead .blazored-typeahead {
+        height: 30px !important;
+        font-size: 0.8rem !important;
+    }
+
+    .ai-po-table-typeahead .blazored-typeahead__input,
+    .ai-po-table-typeahead .blazored-typeahead__controls {
+        height: 28px !important;
+        font-size: 0.78rem !important;
+    }
+
+    .ai-po-table-typeahead .blazored-typeahead__results {
+        max-height: 220px !important;
+        min-width: 260px !important;
+        z-index: 9999 !important;
+    }
+</style>

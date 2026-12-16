@@ -143,10 +143,19 @@
                                         {
                                             <small class="text-muted ms-1">@row.Rel @row.FName</small>
                                         }
+                                        @if (SelectedDepartment?.DeptID == "0" && !string.IsNullOrWhiteSpace(row.DeptName))
+                                        {
+                                            <span class="badge bg-light text-secondary border ms-2" style="font-weight: 500; font-size: 0.72rem;">@row.DeptName</span>
+                                        }
                                     </td>
                                     <td class="text-end fw-semibold text-secondary">@row.OtRate.ToString("N4")</td>
                                     <td class="text-center">
-                                        <input type="number" step="0.5" min="0" max="24" class="form-control form-control-sm text-center fw-bold d-inline-block" style="width: 100px; height: 32px;" @bind="row.OtHrs" disabled="@(!row.IsAuthorized)" />
+                                        <input type="number" step="any" min="0" max="24"
+                                               class="form-control form-control-sm text-center fw-bold d-inline-block"
+                                               style="width: 100px; height: 32px;"
+                                               value="@row.OtHrs"
+                                               @onchange="(e) => OnOtHoursChanged(row, e)"
+                                               disabled="@IsSaving" />
                                     </td>
                                     <td class="text-end fw-bold text-success" style="padding-right: 1.5rem;">
                                         @row.Amount.ToString("N2")

@@ -37,6 +37,15 @@ namespace Impulse.Services.WorkflowTasks
         Task<bool> RejectVoucherDeletionAsync(string vchrNo, string rejectedByDirectorUserName, string rejectionReason);
         Task<List<DataAccessLibrary.Models.IntraOffice.TaskItem>> GetPendingVoucherDeletionTasksAsync();
 
+        // Financial Voucher Creation Approval Workflow (BPV, BRV, CPV, CRV, JV, OPV, ADJ)
+        Task<int> RequestVoucherCreationAsync(DataAccessLibrary.Models.ViewModels.Accounts.VoucherViewModel model, string voucherType, string requestedByUserName);
+        Task<int> RequestAdjustmentVoucherCreationAsync(DataAccessLibrary.Models.ViewModels.Accounts.Vouchers_Main_Model model, string requestedByUserName);
+        Task<(bool Success, string? PostedVchrNo, string Message)> ApproveVoucherCreationAsync(int requestId, string approverUserName, string? remarks = null);
+        Task<bool> RejectVoucherCreationAsync(int requestId, string approverUserName, string rejectionReason);
+        Task<List<DataAccessLibrary.Models.ViewModels.Accounts.PendingVoucherApprovalModel>> GetPendingVoucherCreationRequestsAsync();
+        Task<List<DataAccessLibrary.Models.ViewModels.Accounts.PendingVoucherApprovalModel>> GetVoucherCreationHistoryAsync(int top = 100);
+        Task<DataAccessLibrary.Models.ViewModels.Accounts.PendingVoucherApprovalModel?> GetVoucherCreationRequestDetailsAsync(int requestId);
+
         // Attendance Approval Workflow
         Task<int> RequestAttendanceActionAsync(DataAccessLibrary.Models.ViewModels.Payroll.AttendanceWorkflowRequestDto request);
         Task<bool> ApproveAttendanceActionAsync(int taskId, string approvedByDirectorUserName, string? directorRemarks = null);

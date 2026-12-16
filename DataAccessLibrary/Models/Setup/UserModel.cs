@@ -22,6 +22,7 @@ namespace DataAccessLibrary.Models.Setup
         public bool UserManagement { get; set; }
         public bool ChangePassword { get; set; }
         public bool AllowOutsideAccess { get; set; }
+        public bool ExemptIdleTimeout { get; set; }
 
         // Module Access Flags
         public bool CompanyMainLink { get; set; }

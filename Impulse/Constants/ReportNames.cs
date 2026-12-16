@@ -73,7 +73,7 @@ namespace Impulse.Constants
             public const string EmpListPercentage      = Folder + "rptEmpListPercentage.rpt";
             public const string AppForm                = Folder + "rptAppForm.rpt";
             public const string EmpSalHistory          = Folder + "rptEmpSalHistory.rpt";
-            public const string EmpSalaryLedger        = Folder + "rptEmpSalLedger.rpt";
+            public const string EmpSalaryLedger        = Folder + "EmpSalaryLedger.rpt";
             public const string TerminatedEmployees        = Folder + "TerminatedEmployees.rpt";
             public const string NewHiredEmployees          = Folder + "NewHiredEmployees.rpt";
             public const string EmployeesTargetsPerformance = Folder + "Employees_Targets_Performance.rpt";
@@ -86,10 +86,12 @@ namespace Impulse.Constants
             public const string EmployeesGatePass      = Folder + "Employees_Gate_Pass.rpt";
 
             // Biometric Ledger / Daily Attendance Reports
-            public const string MonthlyAttendanceStatus = Folder + "MonthlyAttendanceStatus.rpt";
-            public const string MissingAttendance       = Folder + "MissingAttendance.rpt";
+            public const string MonthlyAttendanceStatus   = Folder + "MonthlyAttendanceStatus.rpt";
+            public const string MonthlyAttendanceRegister = Folder + "MonthlyAttendanceRegister.rpt";
+            public const string MissingAttendance         = Folder + "MissingAttendance.rpt";
             public const string LateAttReportDeptwise   = Folder + "LateAttReportDeptwise.rpt";
             public const string DailyAttendance        = Folder + "rptDailyAttendance.rpt";
+            public const string DailyAttendanceByDate  = Folder + "DailyAttendance.rpt";
 
 
             public const string AbsentLeaveSummary     = Folder + "rptAbsentLeaveSummary.rpt";

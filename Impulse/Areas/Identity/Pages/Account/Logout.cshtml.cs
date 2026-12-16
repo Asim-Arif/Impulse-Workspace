@@ -22,18 +22,25 @@ public class LogoutModel : PageModel
         _logger = logger;
         _loginHistory = loginHistory;
     }
-    public async Task<IActionResult> OnGetAsync(string? returnUrl = null)
+    public async Task<IActionResult> OnGetAsync(string? returnUrl = null, string? reason = null)
     {
         var sessionToken = User?.FindFirst("LoginSessionToken")?.Value;
         var userName = User?.Identity?.Name;
-        await _loginHistory.LogLogoutAsync(sessionToken, userName, "Manual");
+        var logoutReason = string.Equals(reason, "IdleTimeout", StringComparison.OrdinalIgnoreCase)
+            ? "IdleTimeout"
+            : "Manual";
+        await _loginHistory.LogLogoutAsync(sessionToken, userName, logoutReason);
 
         await HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-        _logger.LogInformation("User signed out.");
+        _logger.LogInformation("User signed out ({Reason}).", logoutReason);
         if (!string.IsNullOrEmpty(returnUrl))
         {
             return LocalRedirect(returnUrl);
+        }
+        if (logoutReason == "IdleTimeout")
+        {
+            return RedirectToPage("Login");
         }
         return Page();
     }

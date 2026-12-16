@@ -76,16 +76,19 @@
                 </div>
 
                 <!-- Country Dropdown -->
-                <div class="col-md-2 col-lg-2">
-                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.8rem;">Country</label>
-                    <select class="form-select form-select-sm" value="@selectedCountry" @onchange="OnCountryChanged">
-                        <option value="">&lt;All Countries&gt;</option>
-                        @foreach (var c in countries)
-                        {
-                            <option value="@c">@c</option>
-                        }
-                    </select>
-                </div>
+                @if (!HideCustomerName)
+                {
+                    <div class="col-md-2 col-lg-2">
+                        <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.8rem;">Country</label>
+                        <select class="form-select form-select-sm" value="@selectedCountry" @onchange="OnCountryChanged">
+                            <option value="">&lt;All Countries&gt;</option>
+                            @foreach (var c in countries)
+                            {
+                                <option value="@c">@c</option>
+                            }
+                        </select>
+                    </div>
+                }
 
                 <!-- Date Range Preset -->
                 <div class="col-md-2 col-lg-2">
@@ -191,7 +194,10 @@
                                 </th>
                                 <th class="text-center" style="width: 50px;">S. #</th>
                                 <th>Customer</th>
-                                <th>Country</th>
+                                @if (!HideCustomerName)
+                                {
+                                    <th>Country</th>
+                                }
                                 <th>Complaint #</th>
                                 <th>Type</th>
                                 <th>Date</th>
@@ -212,7 +218,10 @@
                                     </td>
                                     <td class="text-center text-secondary" style="font-size: 0.8rem;">@(sno++)</td>
                                     <td class="fw-bold text-dark">@item.CustCode</td>
-                                    <td>@item.Country</td>
+                                    @if (!HideCustomerName)
+                                    {
+                                        <td>@item.Country</td>
+                                    }
                                     <td class="fw-semibold text-primary" style="cursor: pointer;" @onclick="() => EditComplaint(item)" title="Edit @item.ComplaintNo">@item.ComplaintNo</td>
                                     <td>
                                         <span class="badge border @item.TypeBadgeClass px-2 py-1" style="font-size: 0.75rem;">

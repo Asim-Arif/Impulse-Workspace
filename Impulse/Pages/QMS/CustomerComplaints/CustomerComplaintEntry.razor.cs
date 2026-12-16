@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Common;
 using DataAccessLibrary.Interface.QMS;
 using DataAccessLibrary.Models.QMS;
+using Impulse.Services;
 using Impulse.Services.Setup;
 using Microsoft.AspNetCore.Components;
 using Radzen;
@@ -21,6 +22,9 @@ namespace Impulse.Pages.QMS.CustomerComplaints
         [Inject] private NavigationManager NavigationManager { get; set; } = null!;
         [Inject] private NotificationService NotificationServiceManager { get; set; } = null!;
         [Inject] private IUserPermissionService PermissionService { get; set; } = null!;
+        [Inject] private IDBHelperService DbHelper { get; set; } = null!;
+
+        private bool HideCustomerName { get; set; } = false;
 
         private bool IsEditMode => Id > 0;
         private string activeTab = "details";
@@ -53,6 +57,16 @@ namespace Impulse.Pages.QMS.CustomerComplaints
             try
             {
                 await PermissionService.InitializeAsync();
+                try
+                {
+                    string? hideVal = await DbHelper.getGeneralDataValueAsync("HideCustomerName");
+                    HideCustomerName = string.Equals(hideVal?.Trim(), "True", StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(hideVal?.Trim(), "1", StringComparison.Ordinal);
+                }
+                catch
+                {
+                    HideCustomerName = false;
+                }
                 await LoadInitialLookupsAsync();
 
                 if (IsEditMode)

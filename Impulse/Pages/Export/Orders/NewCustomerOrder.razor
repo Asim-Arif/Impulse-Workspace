@@ -3,6 +3,7 @@
 @page "/export/new-customer-order/{*OrderNo}"
 @attribute [Authorize]
 @using DataAccessLibrary.Models.ViewModels.Export
+@using Impulse.Components.Export
 @using Impulse.Components.Export.NewCustomerOrderTabs
 
 <PageTitle>New Customer Order</PageTitle>
@@ -19,9 +20,15 @@
                         New Customer Order
                     </h5>
                 </div>
-                @if (IsAutoProformaEnabled)
-                {
-                    <div class="col-auto pb-1">
+                <div class="col-auto d-flex align-items-center gap-2 pb-1">
+                    @if (!IsUsedInProforma)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-primary fw-semibold shadow-sm" @onclick="() => IsAiPoModalOpen = true" title="Upload a buyer Purchase Order PDF/Image and auto-fill this order using AI">
+                            <i class="fas fa-magic me-1"></i> Import PO (AI)
+                        </button>
+                    }
+                    @if (IsAutoProformaEnabled)
+                    {
                         @if (string.Equals(Order.CustCode, "HICO", StringComparison.OrdinalIgnoreCase))
                         {
                             <span class="badge rounded-pill border px-3 py-1" style="background: #fff8e6; color: #9a6700; border-color: #ffe08a !important; font-size: 0.78rem; font-weight: 600;">
@@ -34,8 +41,8 @@
                                 <i class="fas fa-magic me-1"></i> Auto-Proforma Active (PI: @(string.IsNullOrWhiteSpace(Order.InternalRefNo) ? Order.OrderNo : Order.InternalRefNo))
                             </span>
                         }
-                    </div>
-                }
+                    }
+                </div>
             </div>
 
             <EditForm Model="Order">
@@ -394,6 +401,12 @@
         </div>
     </div>
 </div>
+
+<AiPoImportModal @bind-IsOpen="IsAiPoModalOpen"
+                 Customers="Customers"
+                 PreselectedCustomer="SelectedCustomer"
+                 ExistingItemCount="@Order.OrderItems.Count"
+                 OnApply="OnAiPoAppliedAsync" />
 
 <style>
     /* Material Design 3 style tabs */

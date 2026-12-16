@@ -81,6 +81,12 @@ namespace Impulse.Pages.Accounts
         private IReportNavigationService ReportNavigationService { get; set; }
 
         [Inject]
+        private Impulse.Services.WorkflowTasks.IWorkflowTaskEngine WorkflowTaskEngine { get; set; } = default!;
+
+        [Inject]
+        private Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider VoucherAuthStateProvider { get; set; } = default!;
+
+        [Inject]
         private IEntityAttachmentService AttachmentService { get; set; } = default!;
 
         [Parameter]
@@ -214,6 +220,18 @@ namespace Impulse.Pages.Accounts
                     return;
                 }
                 
+                var authState = await VoucherAuthStateProvider.GetAuthenticationStateAsync();
+                string curUser = authState?.User?.Identity?.Name ?? voucherViewModel.UserName ?? "System";
+                if (await WorkflowTaskEngine.IsApprovalRequiredAsync("VoucherCreation", curUser, authState?.User))
+                {
+                    int reqId = await WorkflowTaskEngine.RequestVoucherCreationAsync(voucherViewModel, "BRV", curUser);
+                    isError = false;
+                    NotificationServiceManager.ShowInformation("Submitted for Approval", $"Bank Receipt Voucher submitted for approval (#REQ-{reqId}).");
+                    await ResetForm();
+                    isSaving = false;
+                    return;
+                }
+
                 string strReturnVchrNo = await VoucherService.SaveVoucherAsync(voucherViewModel);
 
                 isError = false;

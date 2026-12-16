@@ -62,6 +62,10 @@
                         @bind-IsOpen="IsCriteriaModalOpen"
                         OnSubmit="HandleCriteriaModalSubmitAsync" />
 
+<MonthlyAttendanceRegisterModal Title="Monthly Attendance Register"
+                                @bind-IsOpen="IsMonthlyRegisterModalOpen"
+                                OnSubmit="HandleMonthlyRegisterSubmitAsync" />
+
 <DateRangeModal @ref="DateRangeModalRef" />
 
 <DateSingleModal @ref="DateSingleModalRef" />

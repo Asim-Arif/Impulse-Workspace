@@ -114,6 +114,21 @@ namespace DataAccessLibrary.DAC.Setup
                             user.AssignedRoles = roles;
                         }
                     }
+
+                    const string exemptListSql = @"
+                        IF COL_LENGTH('dbo.Users', 'ExemptIdleTimeout') IS NOT NULL
+                        BEGIN
+                            EXEC sp_executesql N'SELECT UserID, COALESCE(ExemptIdleTimeout, 0) AS ExemptIdleTimeout FROM dbo.Users';
+                        END";
+                    var exemptRows = await db.QueryAsync<(int UserID, bool ExemptIdleTimeout)>(exemptListSql);
+                    var exemptMap = exemptRows.ToDictionary(r => r.UserID, r => r.ExemptIdleTimeout);
+                    foreach (var user in users)
+                    {
+                        if (exemptMap.TryGetValue(user.UserID, out var exempt))
+                        {
+                            user.ExemptIdleTimeout = exempt;
+                        }
+                    }
                 }
 
                 return users;
@@ -210,6 +225,16 @@ namespace DataAccessLibrary.DAC.Setup
                     var partsFlags = await db.QueryFirstOrDefaultAsync<(bool PartsMainLink, bool PartsProductionMainLink)>(partsColsSql, new { UserID = userId });
                     user.PartsMainLink = partsFlags.PartsMainLink;
                     user.PartsProductionMainLink = partsFlags.PartsProductionMainLink;
+
+                    const string exemptSql = @"
+                        IF COL_LENGTH('dbo.Users', 'ExemptIdleTimeout') IS NOT NULL
+                        BEGIN
+                            EXEC sp_executesql
+                                N'SELECT COALESCE(ExemptIdleTimeout, 0) FROM dbo.Users WHERE UserID = @UserID',
+                                N'@UserID int',
+                                @UserID = @UserID;
+                        END";
+                    user.ExemptIdleTimeout = await db.QueryFirstOrDefaultAsync<bool>(exemptSql, new { UserID = userId });
                 }
                 return user;
             }
@@ -269,6 +294,7 @@ namespace DataAccessLibrary.DAC.Setup
                 if (newUserId > 0)
                 {
                     await SavePartsUserFlagsIfPresentAsync(db, newUserId, user.PartsMainLink, user.PartsProductionMainLink);
+                    await SaveExemptIdleTimeoutIfPresentAsync(db, newUserId, user.ExemptIdleTimeout);
                 }
                 return newUserId;
             }
@@ -341,6 +367,7 @@ namespace DataAccessLibrary.DAC.Setup
                 if (rows > 0)
                 {
                     await SavePartsUserFlagsIfPresentAsync(db, user.UserID, user.PartsMainLink, user.PartsProductionMainLink);
+                    await SaveExemptIdleTimeoutIfPresentAsync(db, user.UserID, user.ExemptIdleTimeout);
                 }
                 return rows > 0;
             }
@@ -362,6 +389,19 @@ namespace DataAccessLibrary.DAC.Setup
                         @PartsMainLink = @PartsMainLink, @PartsProductionMainLink = @PartsProductionMainLink, @UserID = @UserID;
                 END";
             await db.ExecuteAsync(partsUpdateSql, new { UserID = userId, PartsMainLink = partsMainLink, PartsProductionMainLink = partsProductionMainLink });
+        }
+
+        private static async Task SaveExemptIdleTimeoutIfPresentAsync(IDbConnection db, int userId, bool exemptIdleTimeout)
+        {
+            const string exemptUpdateSql = @"
+                IF COL_LENGTH('dbo.Users', 'ExemptIdleTimeout') IS NOT NULL
+                BEGIN
+                    EXEC sp_executesql
+                        N'UPDATE dbo.Users SET ExemptIdleTimeout = @ExemptIdleTimeout WHERE UserID = @UserID',
+                        N'@ExemptIdleTimeout bit, @UserID int',
+                        @ExemptIdleTimeout = @ExemptIdleTimeout, @UserID = @UserID;
+                END";
+            await db.ExecuteAsync(exemptUpdateSql, new { UserID = userId, ExemptIdleTimeout = exemptIdleTimeout });
         }
 
         public async Task<bool> ToggleUserStatusAsync(int userId, bool inActive)

@@ -272,6 +272,16 @@
                                             <div class="text-muted" style="font-size: 0.75rem;">Grants permanent access to sign in from external internet connections outside the factory premises.</div>
                                         </div>
                                     </div>
+
+                                    <div class="p-3 border rounded-3 bg-white">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" id="exemptIdleTimeoutSwitch" @bind="User.ExemptIdleTimeout" />
+                                            <label class="form-check-label small fw-bold text-dark" for="exemptIdleTimeoutSwitch">
+                                                <i class="fas fa-clock me-1 text-warning"></i> Exempt from Idle Auto-Logout
+                                            </label>
+                                            <div class="text-muted" style="font-size: 0.75rem;">Excludes this login from automatic sign-out after inactivity (recommended only for dedicated kiosk/monitor accounts).</div>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>

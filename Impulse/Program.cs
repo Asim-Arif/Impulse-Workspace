@@ -229,6 +229,8 @@ builder.Services.AddScoped<DataAccessLibrary.DAC.Payroll.IPayrollPoliciesDataAcc
 builder.Services.AddScoped<Impulse.Services.Payroll.IPayrollPoliciesService, Impulse.Services.Payroll.PayrollPoliciesService>();
 builder.Services.AddScoped<DataAccessLibrary.DAC.Payroll.IHolidayDataAccess, DataAccessLibrary.DAC.Payroll.HolidayDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Payroll.IHolidayService, Impulse.Services.Payroll.HolidayService>();
+builder.Services.AddScoped<DataAccessLibrary.Interface.Payroll.IEmployeeDashboardDataAccess, DataAccessLibrary.DAC.Payroll.EmployeeDashboardDataAccess>();
+builder.Services.AddScoped<Impulse.Services.Payroll.IEmployeeDashboardService, Impulse.Services.Payroll.EmployeeDashboardService>();
 
 //Stock Module Registrations
 builder.Services.AddScoped<DataAccessLibrary.Interface.Stock.IFinishMovementDataAccess, DataAccessLibrary.DAC.Stock.FinishMovementDataAccess>();
@@ -447,6 +449,7 @@ builder.Services.AddScoped<Impulse.Services.IForeignCustomerService, Impulse.Ser
 
 builder.Services.AddScoped<DataAccessLibrary.Interface.Export.ICustomerOrderDataAccess, DataAccessLibrary.DAC.Export.CustomerOrderDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Export.ICustomerOrderService, Impulse.Services.Export.CustomerOrderService>();
+builder.Services.AddScoped<Impulse.Services.Export.IAiPurchaseOrderImportService, Impulse.Services.Export.AiPurchaseOrderImportService>();
 
 builder.Services.AddScoped<DataAccessLibrary.Interface.Export.ICustomerQuotationDataAccess, DataAccessLibrary.DAC.Export.CustomerQuotationDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Export.ICustomerQuotationService, Impulse.Services.Export.CustomerQuotationService>();
@@ -584,6 +587,11 @@ builder.Services.AddScoped<Impulse.Services.WorkflowTasks.IWorkflowTaskEngine, I
 // Director's Daily WhatsApp Executive Morning Briefing
 builder.Services.AddScoped<Impulse.Services.IntraOffice.IExecutiveBriefingService, Impulse.Services.IntraOffice.ExecutiveBriefingService>();
 builder.Services.AddHostedService<Impulse.Services.IntraOffice.ExecutiveBriefingBackgroundService>();
+
+// Scheduled WhatsApp Report Alerts (15 Daily Reports)
+builder.Services.AddScoped<DataAccessLibrary.Interface.Setup.IScheduledWhatsAppAlertDataAccess, DataAccessLibrary.DAC.Setup.ScheduledWhatsAppAlertDataAccess>();
+builder.Services.AddScoped<Impulse.Services.Setup.IScheduledWhatsAppAlertService, Impulse.Services.Setup.ScheduledWhatsAppAlertService>();
+builder.Services.AddHostedService<Impulse.Services.Setup.ScheduledWhatsAppAlertBackgroundService>();
 
 // WhatsApp Gateway Microservice Process Supervisor
 // builder.Services.AddHostedService<Impulse.Services.IntraOffice.WhatsAppGatewayHostService>();

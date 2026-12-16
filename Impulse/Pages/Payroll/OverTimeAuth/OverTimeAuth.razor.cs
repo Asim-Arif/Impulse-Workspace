@@ -21,6 +21,8 @@ namespace Impulse.Pages.Payroll.OverTimeAuth
 
         private DateTime AttendanceDate { get; set; } = DateTime.Today;
 
+        private static readonly DepartmentListItemModel AllDepartmentsItem = new() { DeptID = "0", Name = "<All Departments>" };
+
         private List<DepartmentListItemModel> Departments = new();
         private DepartmentListItemModel? SelectedDepartment { get; set; }
 
@@ -37,7 +39,8 @@ namespace Impulse.Pages.Payroll.OverTimeAuth
                 return Rows.Where(r =>
                     r.EmpID.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
                     r.EmpName.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
-                    (r.FName != null && r.FName.Contains(SearchText, StringComparison.OrdinalIgnoreCase))
+                    (r.FName != null && r.FName.Contains(SearchText, StringComparison.OrdinalIgnoreCase)) ||
+                    (r.DeptName != null && r.DeptName.Contains(SearchText, StringComparison.OrdinalIgnoreCase))
                 ).ToList();
             }
         }
@@ -50,7 +53,9 @@ namespace Impulse.Pages.Payroll.OverTimeAuth
         {
             try
             {
-                Departments = await OverTimeAuthService.GetDepartmentsAsync();
+                var depts = await OverTimeAuthService.GetDepartmentsAsync();
+                Departments = new List<DepartmentListItemModel> { AllDepartmentsItem };
+                Departments.AddRange(depts);
             }
             catch (Exception ex)
             {
@@ -111,14 +116,30 @@ namespace Impulse.Pages.Payroll.OverTimeAuth
             }
         }
 
+        private void OnOtHoursChanged(OverTimeAuthRowDto row, ChangeEventArgs e)
+        {
+            if (double.TryParse(e?.Value?.ToString(), out double parsed))
+            {
+                row.OtHrs = Math.Clamp(Math.Round(parsed, 2), 0, 24);
+                if (row.OtHrs > 0)
+                {
+                    row.IsAuthorized = true;
+                }
+            }
+            else
+            {
+                row.OtHrs = 0;
+            }
+        }
+
         private void AuthorizeAll()
         {
+            bool anyWithOt = FilteredRows.Any(r => r.OtHrs > 0);
             foreach (var row in FilteredRows)
             {
-                row.IsAuthorized = true;
-                if (row.OtHrs <= 0)
+                if (!anyWithOt || row.OtHrs > 0)
                 {
-                    row.OtHrs = 2; // Default 2 hrs if 0
+                    row.IsAuthorized = true;
                 }
             }
         }

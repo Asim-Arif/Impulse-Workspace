@@ -846,9 +846,11 @@ namespace Impulse.Services.Setup
             ["company/stores-racks-bins"] = ("Company", "CmpStores"),
             ["dashboards/command-center"] = ("DashBoard", "DshCommandCenterGrid"),
             ["dashboards/command-center-analytics"] = ("DashBoard", "DshCommandCenter"),
+            ["dashboards/employee"] = ("DashBoard", "DasEmployeeDashBoard"),
             ["dashboards/executive"] = ("DashBoard", "DshExecutive"),
             ["dashboards/production-planning"] = ("DashBoard", "DshProductionPlanningGrid"),
             ["dashboards/production-planning-analytics"] = ("DashBoard", "DshProductionPlanning"),
+            ["payroll/employee-dashboard"] = ("DashBoard", "DasEmployeeDashBoard"),
             ["export/advance-payment-list"] = ("Export", "ExpAdvancePayment"),
             ["export/custom-payment-status"] = ("Export", "ExpCustomPaymentStatus"),
             ["export/customer"] = ("Export", "ExpCustomer"),
@@ -1226,6 +1228,7 @@ namespace Impulse.Services.Setup
                 new() { OptionID = "AccCashBook", OptionName = "Cash Book Report", ModuleName = "Accounts" },
 
                 // Dashboards & Intelligence
+                new() { OptionID = "DasEmployeeDashBoard", OptionName = "Employee Dashboard", ModuleName = "DashBoard" },
                 new() { OptionID = "DshExecutive", OptionName = "Executive Dashboards Suite", ModuleName = "DashBoard" },
                 new() { OptionID = "DshCommandCenter", OptionName = "Command Center (Visual)", ModuleName = "DashBoard" },
                 new() { OptionID = "DshCommandCenterGrid", OptionName = "Command Center (Grid)", ModuleName = "DashBoard" },

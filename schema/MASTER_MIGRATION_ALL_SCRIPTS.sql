@@ -12204,3 +12204,469 @@ BEGIN
     END
 END
 GO
+
+
+-- ====================================================================================================
+-- Idle Auto-Logout Configuration (GeneralData + Users.ExemptIdleTimeout) — Idempotent
+-- ====================================================================================================
+IF OBJECT_ID('dbo.GeneralData', 'U') IS NOT NULL
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM dbo.GeneralData WHERE DataName = 'IdleTimeoutEnabled')
+        INSERT INTO dbo.GeneralData (DataName, DataValue) VALUES ('IdleTimeoutEnabled', 'True');
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.GeneralData WHERE DataName = 'IdleTimeoutMinutes')
+        INSERT INTO dbo.GeneralData (DataName, DataValue) VALUES ('IdleTimeoutMinutes', '30');
+END
+GO
+
+IF OBJECT_ID('dbo.Users', 'U') IS NOT NULL
+   AND COL_LENGTH('dbo.Users', 'ExemptIdleTimeout') IS NULL
+BEGIN
+    ALTER TABLE dbo.Users
+        ADD ExemptIdleTimeout BIT NOT NULL
+            CONSTRAINT DF_Users_ExemptIdleTimeout DEFAULT (0);
+END
+GO
+
+
+-- ====================================================================================================
+-- VVendRcvdDetailWastageDetail: Use cumulative SUM(Rate) from VMakerRepair grouped by Rcvd_RefID
+-- (falls back to vendRcvdDetail.Rate when no VMakerRepair rows exist; preserves real data type)
+-- ====================================================================================================
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE OR ALTER VIEW [dbo].[VVendRcvdDetailWastageDetail]
+AS
+SELECT dbo.VendRcvdDetailWastageDetail.EntryID, dbo.VendRcvdDetailWastageDetail.VRD_RefID, dbo.VendRcvdDetailWastageDetail.Wastage_RefID, dbo.VendRcvdDetailWastageDetail.Qty, dbo.VendReceived.VendID, dbo.vendRcvdDetail.ItemCode, dbo.vendRcvdDetail.OrderNo,
+         CAST(ISNULL(MR.TotalRate, dbo.vendRcvdDetail.Rate) AS real) AS Rate,
+         dbo.Makers.VendID1, dbo.Makers.VenderName, dbo.Items.ItemName,
+         dbo.WastageTypes.WastageType, dbo.vendRcvdDetail.LotNo, CAST(CONVERT(Varchar(50), dbo.VendReceived.DT, 6) AS DATETIME) AS OnlyDT, dbo.WastageTypes.WastageName, dbo.vendRcvdDetail.Opening_RefID, dbo.Items.GroupID, dbo.vendRcvdDetail.ProcessID, dbo.VendIssued.MasterPONo, dbo.vendRcvdDetail.ReWorkQty, dbo.vendRcvdDetail.ReWorkLot,
+         dbo.vendRcvdDetail.Wastage, dbo.FCustomerOrders.CustCode, dbo.Items.CatID, dbo.VendReceived.DT, Processes_1.Description, Makers_1.VendID AS ChargeTo_VendID, Makers_1.VendID1 AS ChargeTo_VendID1, Makers_1.VenderName AS ChargeTo_VenderName, dbo.VendRcvdDetailWastageDetail.HandlingBy, Processes_1.Description AS Process_ChargeTo,
+         Makers_1.VendID1 AS VendID1_ChargeTo, Makers_1.VenderName AS VenderName_ChargeTo, Makers_1.VendID AS VendID_ChargeTo
+FROM  dbo.Processes RIGHT OUTER JOIN
+         dbo.VendReceived AS VendReceived_1 ON dbo.Processes.ProcessID = VendReceived_1.ProcessID LEFT OUTER JOIN
+         dbo.Makers AS Makers_2 ON VendReceived_1.VendID = Makers_2.VendID RIGHT OUTER JOIN
+         dbo.vendRcvdDetail AS vendRcvdDetail_1 RIGHT OUTER JOIN
+         dbo.VendRcvdDetailWastageDetail INNER JOIN
+         dbo.vendRcvdDetail ON dbo.VendRcvdDetailWastageDetail.VRD_RefID = dbo.vendRcvdDetail.EntryID INNER JOIN
+         dbo.VendReceived ON dbo.vendRcvdDetail.RefID = dbo.VendReceived.EntryID INNER JOIN
+         dbo.Makers ON dbo.VendReceived.VendID = dbo.Makers.VendID INNER JOIN
+         dbo.Items ON dbo.vendRcvdDetail.ItemCode = dbo.Items.ItemID INNER JOIN
+         dbo.WastageTypes ON dbo.VendRcvdDetailWastageDetail.Wastage_RefID = dbo.WastageTypes.EntryID INNER JOIN
+         dbo.VendIssued ON dbo.VendReceived.Issuance_RefID = dbo.VendIssued.EntryID INNER JOIN
+         dbo.FCustomerOrders ON dbo.vendRcvdDetail.OrderNo = dbo.FCustomerOrders.OrderNo INNER JOIN
+         dbo.Processes AS Processes_1 ON dbo.vendRcvdDetail.ProcessID = Processes_1.ProcessID ON vendRcvdDetail_1.EntryID = dbo.VendRcvdDetailWastageDetail.ReturnTo_VRD_RefID LEFT OUTER JOIN
+         dbo.Makers AS Makers_1 ON dbo.VendRcvdDetailWastageDetail.VendID = Makers_1.VendID ON VendReceived_1.EntryID = vendRcvdDetail_1.RefID LEFT OUTER JOIN
+         (SELECT Rcvd_RefID, SUM(Rate) AS TotalRate FROM dbo.VMakerRepair GROUP BY Rcvd_RefID) AS MR ON dbo.VendRcvdDetailWastageDetail.VRD_RefID = MR.Rcvd_RefID
+GO
+
+
+-- ====================================================================================================
+-- ProcessMaturityMapping table + VVendReceivingList.IsMaturityProcessReceived (Non-Billed / Mature)
+-- ====================================================================================================
+IF OBJECT_ID('dbo.ProcessMaturityMapping', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ProcessMaturityMapping (
+        EntryID           INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_ProcessMaturityMapping PRIMARY KEY,
+        ProcessID         INT NOT NULL,
+        MaturityProcessID INT NOT NULL,
+        CONSTRAINT UQ_ProcessMaturityMapping_ProcessID UNIQUE (ProcessID)
+    );
+END
+GO
+
+IF OBJECT_ID('dbo.ProcessMaturityMapping', 'U') IS NOT NULL
+   AND OBJECT_ID('dbo.Processes', 'U') IS NOT NULL
+BEGIN
+    ;WITH DesiredMappings AS (
+        SELECT 'Forging' AS SrcDesc, '101' AS SrcCode, '77' AS MatCode
+        UNION ALL SELECT 'Filing', '03', '62'
+        UNION ALL SELECT 'First Polishing', '79', '62'
+        UNION ALL SELECT 'Filling + F-Polishing', '101', '62'
+        UNION ALL SELECT 'Ready Finish', '32', '94'
+    )
+    INSERT INTO dbo.ProcessMaturityMapping (ProcessID, MaturityProcessID)
+    SELECT src.ProcessID, mat.ProcessID
+    FROM DesiredMappings dm
+    CROSS APPLY (
+        SELECT TOP (1) p.ProcessID
+        FROM dbo.Processes p
+        WHERE LTRIM(RTRIM(p.Description)) = dm.SrcDesc
+           OR (LTRIM(RTRIM(p.Code)) = dm.SrcCode AND dm.SrcCode <> '101')
+        ORDER BY CASE WHEN LTRIM(RTRIM(p.Description)) = dm.SrcDesc THEN 0 ELSE 1 END, p.ProcessID
+    ) src
+    CROSS APPLY (
+        SELECT TOP (1) p.ProcessID
+        FROM dbo.Processes p
+        WHERE LTRIM(RTRIM(p.Code)) = dm.MatCode
+        ORDER BY p.ProcessID
+    ) mat
+    WHERE NOT EXISTS (
+        SELECT 1 FROM dbo.ProcessMaturityMapping existing WHERE existing.ProcessID = src.ProcessID
+    );
+END
+GO
+
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE OR ALTER VIEW [dbo].[VVendReceivingList]
+AS
+SELECT
+    dbo.VendReceived.EntryID,
+    dbo.VendReceived.VendID,
+    dbo.VendReceived.DT,
+    dbo.VendReceived.UserID,
+    dbo.VendReceived.ProcessID,
+    dbo.vendRcvdDetail.RecieptID,
+    dbo.vendRcvdDetail.ItemCode,
+    dbo.vendRcvdDetail.RcvdQty,
+    dbo.vendRcvdDetail.Wastage,
+    dbo.vendRcvdDetail.LostQty,
+    dbo.Makers.VenderName,
+    dbo.Makers.VendID1,
+    CAST(CONVERT(varchar(10), dbo.VendReceived.DT, 1) AS datetime) AS OnlyDT,
+    dbo.vendRcvdDetail.ReqAuth,
+    dbo.VendReceived.Issuance_RefID,
+    dbo.Processes.Description,
+    dbo.ItemProcesses.Scanning,
+    dbo.vendRcvdDetail.LotNo,
+    dbo.vendRcvdDetail.NextProcessID,
+    dbo.vendRcvdDetail.IssQty,
+    dbo.vendRcvdDetail.EntryID AS VRD_EntryID,
+    dbo.vendRcvdDetail.Opening_RefID,
+    dbo.Items.CatID,
+    dbo.vendRcvdDetail.OrderNo,
+    dbo.VendIssued.MasterPONo,
+    dbo.vendRcvdDetail.ReWorkLot,
+    FOrderItems.CompItemCode,
+    dbo.vendRcvdDetail.ReWorkQty,
+    dbo.FCustomerOrders.CustCode,
+    dbo.Items.ItemName,
+    dbo.Items.ItemSize,
+    dbo.Items.SizeUnit,
+    dbo.Items.Type,
+    dbo.Items.GroupID,
+    dbo.ItemGroups.Description AS ItemGroup,
+    dbo.VendReceived.EmpID,
+    T1.VRD_From_RefID,
+    dbo.VendIssued.DT AS IssDT,
+    dbo.VendIssdDetail.IssQty AS Issuance_IssQty,
+    dbo.VendIssdDetail.RcvdQty AS Issuance_RcvdQty,
+    TEmp.Empoloyees,
+    TDL.VRD_RefID,
+    dbo.VendIssdDetail.ReturnDT,
+    dbo.MakerPostedBillsDetail_Receivings.EntryID AS MPB_D_EntryID,
+    dbo.MakerPostedBills.BillNo,
+    dbo.FCustomerOrders.InternalRefNo,
+    FOrderItems.OrderQty,
+    dbo.VendIssued.Closed,
+    dbo.VItems_Complaints.ItemID AS ComplaintItemID,
+    dbo.Lots_List.Batch_No,
+    dbo.Lots_List.Mill_Certificate_No,
+    dbo.Items.TipSize,
+    dbo.VendReceived.EntryDT,
+    dbo.Employees.Phone1,
+    dbo.VHubSupervisors.Hub_Name,
+    dbo.VHubSupervisors.Supervisors,
+    ISNULL(TDL.DispatchQty, 0) AS DispatchQty,
+    ISNULL(TTRF.StoreTransferQty, 0) AS StoreTransferQty,
+    CASE WHEN TLC.LotNo IS NOT NULL THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS IsLotClosed,
+    dbo.VendIssued.BillingDays,
+    dbo.VendIssdDetail.Rate,
+    TLotDispatch.DispatchListNo,
+    TTRFLD.TTRFD_EntryID,
+    TRunLot.Lot_Current_Process,
+    TTotalRcvd.Total_Rcvd_Qty,
+    TTRFLD.Shelf_RefID,
+    TTRFLD.StoreName,
+    TTRFLD.RackNo,
+    TTRFLD.ShelfNo,
+    CASE WHEN TCloseProc.HasClosedProc = 1 THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS IsClosingProcessReceived,
+    CASE WHEN TMatureProc.HasMatureProc = 1 THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS IsMaturityProcessReceived
+FROM dbo.VendReceived
+INNER JOIN dbo.vendRcvdDetail ON dbo.VendReceived.EntryID = dbo.vendRcvdDetail.RefID
+INNER JOIN dbo.Makers ON dbo.VendReceived.VendID = dbo.Makers.VendID
+INNER JOIN dbo.Processes ON dbo.VendReceived.ProcessID = dbo.Processes.ProcessID
+INNER JOIN dbo.Items ON dbo.vendRcvdDetail.ItemCode = dbo.Items.ItemID
+LEFT OUTER JOIN dbo.Employees ON dbo.VendReceived.EmpID = dbo.Employees.empid
+LEFT OUTER JOIN dbo.Lots_List ON dbo.vendRcvdDetail.LotNo = dbo.Lots_List.LotNo
+LEFT OUTER JOIN dbo.FCustomerOrders ON dbo.vendRcvdDetail.OrderNo = dbo.FCustomerOrders.OrderNo
+LEFT OUTER JOIN dbo.VItems_Complaints ON dbo.Items.ItemID = dbo.VItems_Complaints.ItemID
+LEFT OUTER JOIN dbo.MakerPostedBillsDetail_Receivings ON dbo.vendRcvdDetail.EntryID = dbo.MakerPostedBillsDetail_Receivings.VRD_RefID
+LEFT OUTER JOIN dbo.MakerPostedBills ON dbo.MakerPostedBillsDetail_Receivings.MPB_RefID = dbo.MakerPostedBills.EntryID
+LEFT OUTER JOIN dbo.VendIssdDetail ON dbo.vendRcvdDetail.Issue_RefID = dbo.VendIssdDetail.EntryID
+LEFT OUTER JOIN dbo.VendIssued ON dbo.VendIssdDetail.RefID = dbo.VendIssued.EntryID
+LEFT OUTER JOIN dbo.ItemGroups ON dbo.Items.GroupID = dbo.ItemGroups.ID
+LEFT OUTER JOIN dbo.ItemProcesses
+    ON dbo.Processes.ProcessID = dbo.ItemProcesses.ProcessID
+   AND dbo.vendRcvdDetail.ItemCode = dbo.ItemProcesses.ItemID
+   AND dbo.VendReceived.ProcessID = dbo.ItemProcesses.ProcessID
+LEFT OUTER JOIN dbo.Lots_Closed AS TLC ON dbo.vendRcvdDetail.LotNo = TLC.LotNo
+LEFT OUTER JOIN dbo.ItemProcessGroups ON dbo.vendRcvdDetail.ItemCode = dbo.ItemProcessGroups.ItemID
+LEFT OUTER JOIN dbo.ProcessGroupsProcesses
+    ON dbo.ItemProcessGroups.PG_RefID = dbo.ProcessGroupsProcesses.Group_RefID
+   AND dbo.VendReceived.ProcessID = dbo.ProcessGroupsProcesses.Process_RefID
+LEFT OUTER JOIN dbo.VHubSupervisors
+    ON dbo.ProcessGroupsProcesses.Group_RefID = dbo.VHubSupervisors.GroupID
+   AND dbo.ProcessGroupsProcesses.Hub_Name = dbo.VHubSupervisors.Hub_Name
+OUTER APPLY (
+    SELECT CAST(ISNULL(STRING_AGG(CAST(E.Name AS VARCHAR(1000)), ', '), '') AS VARCHAR(1000)) AS Empoloyees
+    FROM dbo.VendReceived_Employees AS VRE
+    INNER JOIN dbo.Employees AS E ON VRE.EmpID = E.empid
+    WHERE VRE.VR_RefID = dbo.VendReceived.EntryID
+) AS TEmp
+OUTER APPLY (
+    SELECT foi.CompItemCode, SUM(foi.Qty) AS OrderQty
+    FROM dbo.VFOrderItems AS foi
+    WHERE foi.OrderNo = dbo.vendRcvdDetail.OrderNo
+      AND foi.CompItemCode = dbo.vendRcvdDetail.ItemCode
+    GROUP BY foi.CompItemCode
+) AS FOrderItems
+OUTER APPLY (
+    SELECT TOP (1) ltd.VRD_From_RefID
+    FROM dbo.LotTransferDetails AS ltd
+    WHERE ltd.Type = 1
+      AND ltd.VRD_From_RefID = dbo.vendRcvdDetail.EntryID
+) AS T1
+OUTER APPLY (
+    SELECT dld.VRD_RefID, SUM(dld.Qty) AS DispatchQty
+    FROM dbo.DispatchListDetail_VRD AS dld
+    WHERE dld.VRD_RefID = dbo.vendRcvdDetail.EntryID
+    GROUP BY dld.VRD_RefID
+) AS TDL
+OUTER APPLY (
+    SELECT MAX(dl.DispatchListNo) AS DispatchListNo
+    FROM dbo.vendRcvdDetail AS vrd2
+    INNER JOIN dbo.DispatchListDetail_VRD AS dld2 ON vrd2.EntryID = dld2.VRD_RefID
+    INNER JOIN dbo.DispatchListDetail_Inners AS dldi ON dld2.DLDC_RefID = dldi.EntryID
+    INNER JOIN dbo.DispatchListDetails_Adv AS dlda ON dldi.RefID = dlda.EntryID
+    INNER JOIN dbo.DispatchList AS dl ON dlda.RefID = dl.EntryID
+    WHERE vrd2.LotNo = dbo.vendRcvdDetail.LotNo
+) AS TLotDispatch
+OUTER APPLY (
+    SELECT
+        MAX(trf.EntryID) AS TTRFD_EntryID,
+        MAX(pl.Shelf_RefID) AS Shelf_RefID,
+        MAX(pl.StoreName) AS StoreName,
+        MAX(pl.ShelfNo) AS ShelfNo,
+        MAX(pl.RackNo) AS RackNo
+    FROM dbo.vendRcvdDetail AS vrd3
+    INNER JOIN dbo.TransferredToReadyFinishLotsDetail AS trf ON vrd3.EntryID = trf.VRD_RefID
+    INNER JOIN dbo.TransferredToReadyFinishLots AS trfh ON trf.RefID = trfh.EntryID
+    LEFT OUTER JOIN dbo.VRcvItemsSimpleDetail_Placement AS pl ON trfh.EntryID = pl.TTRFLD_RefID
+    WHERE vrd3.LotNo = dbo.vendRcvdDetail.LotNo
+) AS TTRFLD
+OUTER APPLY (
+    SELECT SUM(trf2.Qty) AS StoreTransferQty
+    FROM dbo.TransferredToReadyFinishLotsDetail AS trf2
+    WHERE trf2.VRD_RefID = dbo.vendRcvdDetail.EntryID
+) AS TTRF
+OUTER APPLY (
+    SELECT SUM(vrd4.RcvdQty) AS Total_Rcvd_Qty
+    FROM dbo.vendRcvdDetail AS vrd4
+    WHERE dbo.vendRcvdDetail.Issue_RefID <> 0
+      AND vrd4.Issue_RefID = dbo.vendRcvdDetail.Issue_RefID
+) AS TTotalRcvd
+OUTER APPLY (
+    SELECT TOP (1) rl.Description AS Lot_Current_Process
+    FROM dbo.VRunningLots_Simple_Main AS rl
+    WHERE TLC.LotNo IS NULL
+      AND dbo.vendRcvdDetail.LotNo <> '0'
+      AND rl.LotNo = dbo.vendRcvdDetail.LotNo
+    ORDER BY rl.SNO DESC
+) AS TRunLot
+OUTER APPLY (
+    SELECT TOP (1) 1 AS HasClosedProc
+    FROM dbo.vendRcvdDetail AS vrdClose
+    INNER JOIN dbo.GeneralData AS gdClose
+        ON gdClose.DataName = 'ReceivingList_ClosingProcessID'
+       AND LTRIM(RTRIM(ISNULL(gdClose.DataValue, ''))) <> ''
+       AND PATINDEX('%[^0-9]%', LTRIM(RTRIM(gdClose.DataValue))) = 0
+       AND vrdClose.ProcessID = CAST(LTRIM(RTRIM(gdClose.DataValue)) AS INT)
+    WHERE dbo.vendRcvdDetail.LotNo IS NOT NULL
+      AND dbo.vendRcvdDetail.LotNo <> '0'
+      AND vrdClose.LotNo = dbo.vendRcvdDetail.LotNo
+) AS TCloseProc
+OUTER APPLY (
+    SELECT TOP (1) 1 AS HasMatureProc
+    FROM dbo.ProcessMaturityMapping AS pmm
+    INNER JOIN dbo.vendRcvdDetail AS vrdMat
+        ON vrdMat.ProcessID = pmm.MaturityProcessID
+    WHERE pmm.ProcessID = dbo.VendReceived.ProcessID
+      AND dbo.vendRcvdDetail.LotNo IS NOT NULL
+      AND dbo.vendRcvdDetail.LotNo <> '0'
+      AND vrdMat.LotNo = dbo.vendRcvdDetail.LotNo
+) AS TMatureProc
+GO
+
+IF OBJECT_ID('dbo.vendRcvdDetail', 'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1
+       FROM sys.indexes
+       WHERE object_id = OBJECT_ID('dbo.vendRcvdDetail')
+         AND name = 'IX_VendRcvdDetail_LotNo_ProcessID'
+   )
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_VendRcvdDetail_LotNo_ProcessID
+        ON dbo.vendRcvdDetail (LotNo, ProcessID);
+END
+GO
+
+
+-- ====================================================================================================
+-- Scheduled WhatsApp Alerts (Wrangler / Multi-Client) â€” Database-Independent & Idempotent
+-- ====================================================================================================
+IF OBJECT_ID('dbo.ScheduledWhatsAppAlerts', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ScheduledWhatsAppAlerts (
+        AlertID        INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_ScheduledWhatsAppAlerts PRIMARY KEY,
+        AlertKey       VARCHAR(64)       NOT NULL CONSTRAINT UQ_ScheduledWhatsAppAlerts_Key UNIQUE,
+        AlertName      NVARCHAR(150)     NOT NULL,
+        Category       NVARCHAR(50)      NOT NULL,
+        Description    NVARCHAR(300)     NULL,
+        DeliveryFormat VARCHAR(20)       NOT NULL CONSTRAINT DF_ScheduledWhatsAppAlerts_Format DEFAULT ('PDF'),
+        ScheduleTime   VARCHAR(5)        NOT NULL CONSTRAINT DF_ScheduledWhatsAppAlerts_Time DEFAULT ('18:00'),
+        SkipSunday     BIT               NOT NULL CONSTRAINT DF_ScheduledWhatsAppAlerts_SkipSun DEFAULT (1),
+        SkipIfEmpty    BIT               NOT NULL CONSTRAINT DF_ScheduledWhatsAppAlerts_SkipEmpty DEFAULT (1),
+        Enabled        BIT               NOT NULL CONSTRAINT DF_ScheduledWhatsAppAlerts_Enabled DEFAULT (0),
+        Recipients     NVARCHAR(MAX)     NOT NULL CONSTRAINT DF_ScheduledWhatsAppAlerts_Recipients DEFAULT (''),
+        LastSentDate   DATE              NULL,
+        LastRunAt      DATETIME          NULL,
+        LastStatus     NVARCHAR(400)     NULL,
+        DisplayOrder   INT               NOT NULL CONSTRAINT DF_ScheduledWhatsAppAlerts_Order DEFAULT (0)
+    );
+END
+GO
+
+IF OBJECT_ID('dbo.ScheduledWhatsAppAlertLog', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ScheduledWhatsAppAlertLog (
+        LogID           BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_ScheduledWhatsAppAlertLog PRIMARY KEY,
+        AlertKey        VARCHAR(64)          NOT NULL,
+        RunAt           DATETIME             NOT NULL CONSTRAINT DF_ScheduledWhatsAppAlertLog_RunAt DEFAULT (GETDATE()),
+        TriggeredBy     NVARCHAR(100)        NOT NULL,
+        RecipientsCount INT                  NOT NULL CONSTRAINT DF_ScheduledWhatsAppAlertLog_RecipCnt DEFAULT (0),
+        SuccessCount    INT                  NOT NULL CONSTRAINT DF_ScheduledWhatsAppAlertLog_SuccCnt DEFAULT (0),
+        Status          NVARCHAR(30)         NOT NULL,
+        Details         NVARCHAR(1000)       NULL
+    );
+
+    CREATE NONCLUSTERED INDEX IX_ScheduledWhatsAppAlertLog_Key_RunAt
+        ON dbo.ScheduledWhatsAppAlertLog (AlertKey, RunAt DESC);
+END
+GO
+
+IF OBJECT_ID('dbo.ScheduledWhatsAppAlerts', 'U') IS NOT NULL
+BEGIN
+    ;WITH SeedAlerts AS (
+        SELECT 'BANK_VOUCHER' AS AlertKey, N'Bank Vouchers (BPV)' AS AlertName, N'Accounts' AS Category, N'Daily Bank Payment Vouchers (VoucherList.rpt)' AS Description, 'PDF' AS DeliveryFormat, '18:00' AS ScheduleTime, 1 AS DisplayOrder
+        UNION ALL SELECT 'DAILY_CASH_BOOK', N'Daily Cash Book', N'Accounts', N'Daily Cash Book summary & entries (CashBookReport.rpt)', 'PDF', '18:00', 2
+        UNION ALL SELECT 'NEW_PO', N'New Master POs', N'Production', N'Master POs issued today (IssuanceList.rpt)', 'PDF', '18:00', 3
+        UNION ALL SELECT 'DAILY_MASTER_RECEIVING', N'Daily Master Receiving', N'Production', N'Master PO receivings recorded today (ReceivingList.rpt)', 'PDF', '18:00', 4
+        UNION ALL SELECT 'DAILY_CLOSED_LOTS', N'Daily Closed Lots (Dispatch)', N'Production', N'Lots added to Dispatch List today with quantities', 'HTMLCard', '18:00', 5
+        UNION ALL SELECT 'OPEN_LOTS_HT_IQC', N'Open Lots: 05-Heat Treatment & 62-IQC Sialkot', N'Production', N'Issued but not received lots at 05-Heat Treatment and 62-iqc 100% @ sialkot', 'HTMLCard', '18:00', 6
+        UNION ALL SELECT 'OVERDUE_1DAY_DULL_SETTING', N'> 1 Day Open: 19-Dull Brush & 86-Setting (Final)', N'Production', N'Issued > 1 day ago and not received at 19-Final - Dull Brush and 86-Setting (Final)', 'HTMLCard', '18:00', 7
+        UNION ALL SELECT 'OVERDUE_1DAY_CLOSED_POS', N'> 1 Day Past Target Date (POs)', N'Production', N'Maker POs overdue by more than 1 day past target/return date', 'HTMLCard', '18:00', 8
+        UNION ALL SELECT 'LOTS_DELAYED_PROCESS', N'Lots Delayed at Process (Delivery Date)', N'Production', N'Lots delayed at process based on delivery date (Lots_Delayed.rpt)', 'PDF', '18:00', 9
+        UNION ALL SELECT 'LOTS_DELAYED_PO', N'Lots Delayed at PO (Delivery Date)', N'Production', N'Open PO lots past customer order delivery date', 'HTMLCard', '18:00', 10
+        UNION ALL SELECT 'ORDER_CLOSING_DISPATCH', N'Order Closing â€” Dispatch & Closing Report', N'Export', N'Orders dispatched/closed today with ordered vs dispatched qty', 'HTMLCard', '18:00', 11
+        UNION ALL SELECT 'FINALIZED_DISPATCH', N'Updated Dispatch List (Finalized)', N'Export', N'Dispatch lists finalized today (DispatchListFinal.rpt)', 'PDF', '18:00', 12
+        UNION ALL SELECT 'DAILY_ATTENDANCE_LATE', N'Daily Attendance & Late Coming', N'Payroll', N'Late coming & absent summary reports (LateAttReportDeptwise + Absent Sheet)', 'PDF', '09:30', 13
+        UNION ALL SELECT 'NEW_HIRE', N'New Hire in System', N'Payroll', N'Employees hired today (NewHiredEmployees.rpt)', 'PDF', '18:00', 14
+        UNION ALL SELECT 'TERMINATED_EMP', N'Terminated in System', N'Payroll', N'Employees marked inactive/terminated today (TerminatedEmployees.rpt)', 'PDF', '18:00', 15
+    )
+    INSERT INTO dbo.ScheduledWhatsAppAlerts (AlertKey, AlertName, Category, Description, DeliveryFormat, ScheduleTime, DisplayOrder)
+    SELECT s.AlertKey, s.AlertName, s.Category, s.Description, s.DeliveryFormat, s.ScheduleTime, s.DisplayOrder
+    FROM SeedAlerts s
+    WHERE NOT EXISTS (
+        SELECT 1 FROM dbo.ScheduledWhatsAppAlerts existing WHERE existing.AlertKey = s.AlertKey
+    );
+END
+GO
+
+
+IF OBJECT_ID('dbo.ScheduledWhatsAppAlerts', 'U') IS NOT NULL
+   AND COL_LENGTH('dbo.ScheduledWhatsAppAlerts', 'DeliveryChannel') IS NULL
+BEGIN
+    ALTER TABLE dbo.ScheduledWhatsAppAlerts
+        ADD DeliveryChannel VARCHAR(20) NOT NULL
+            CONSTRAINT DF_ScheduledWhatsAppAlerts_Channel DEFAULT ('WhatsApp');
+END
+GO
+
+IF OBJECT_ID('dbo.ScheduledWhatsAppAlerts', 'U') IS NOT NULL
+   AND COL_LENGTH('dbo.ScheduledWhatsAppAlerts', 'EmailRecipients') IS NULL
+BEGIN
+    ALTER TABLE dbo.ScheduledWhatsAppAlerts
+        ADD EmailRecipients NVARCHAR(MAX) NOT NULL
+            CONSTRAINT DF_ScheduledWhatsAppAlerts_EmailRecip DEFAULT ('');
+END
+GO
+
+
+-- ====================================================================================================
+-- Financial Voucher Creation Approval Workflow (PendingVoucherApprovals + WorkflowConfigurations seed)
+-- Database-independent & 100% Idempotent
+-- ====================================================================================================
+IF OBJECT_ID('dbo.PendingVoucherApprovals', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.PendingVoucherApprovals (
+        RequestID      INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_PendingVoucherApprovals PRIMARY KEY,
+        TaskItemId     INT               NULL,
+        VoucherType    VARCHAR(20)       NOT NULL,
+        VDate          DATETIME          NOT NULL,
+        TotalAmount    DECIMAL(18,2)     NOT NULL CONSTRAINT DF_PendingVoucherApprovals_TotalAmt DEFAULT (0),
+        Summary        NVARCHAR(500)     NOT NULL CONSTRAINT DF_PendingVoucherApprovals_Summary DEFAULT (''),
+        PayloadJson    NVARCHAR(MAX)     NOT NULL,
+        ChqBookNo      NVARCHAR(50)      NULL,
+        ChequeNo       NVARCHAR(50)      NULL,
+        Status         VARCHAR(20)       NOT NULL CONSTRAINT DF_PendingVoucherApprovals_Status DEFAULT ('Pending'),
+        RequestedBy    NVARCHAR(100)     NOT NULL,
+        RequestedAt    DATETIME          NOT NULL CONSTRAINT DF_PendingVoucherApprovals_ReqAt DEFAULT (GETDATE()),
+        ReviewedBy     NVARCHAR(100)     NULL,
+        ReviewedAt     DATETIME          NULL,
+        ReviewRemarks  NVARCHAR(500)     NULL,
+        PostedVchrNo   VARCHAR(50)       NULL
+    );
+
+    CREATE NONCLUSTERED INDEX IX_PendingVoucherApprovals_Status_ReqAt
+        ON dbo.PendingVoucherApprovals (Status, RequestedAt DESC);
+END
+GO
+
+IF OBJECT_ID('dbo.WorkflowConfigurations', 'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM dbo.WorkflowConfigurations WHERE WorkflowCode = 'VoucherCreation')
+BEGIN
+    INSERT INTO dbo.WorkflowConfigurations
+        (WorkflowCode, WorkflowName, Module, Description, IsEnabled, ApproverRole, UpdatedDate, UpdatedBy)
+    VALUES
+        (
+            'VoucherCreation',
+            'Financial Voucher Approval',
+            'Accounts',
+            'Require approval before posting financial vouchers (BPV, BRV, CPV, CRV, JV, OPV, ADJ) into the ledger.',
+            0,
+            'Director',
+            GETDATE(),
+            'System'
+        );
+END
+GO
+
+IF OBJECT_ID('dbo.WorkflowExemptRoles', 'U') IS NOT NULL
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM dbo.WorkflowExemptRoles WHERE WorkflowCode = 'VoucherCreation' AND RoleName = 'Director')
+        INSERT INTO dbo.WorkflowExemptRoles (WorkflowCode, RoleName) VALUES ('VoucherCreation', 'Director');
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.WorkflowExemptRoles WHERE WorkflowCode = 'VoucherCreation' AND RoleName = 'Admin')
+        INSERT INTO dbo.WorkflowExemptRoles (WorkflowCode, RoleName) VALUES ('VoucherCreation', 'Admin');
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.WorkflowExemptRoles WHERE WorkflowCode = 'VoucherCreation' AND RoleName = 'Administrator')
+        INSERT INTO dbo.WorkflowExemptRoles (WorkflowCode, RoleName) VALUES ('VoucherCreation', 'Administrator');
+END
+GO
+

@@ -1,0 +1,238 @@
+@page "/setup/scheduled-alerts"
+@page "/setup/scheduled-whatsapp-alerts"
+@using DataAccessLibrary.Models.ViewModels.Setup
+@using Impulse.Services
+@using Impulse.Services.Setup
+@attribute [Authorize]
+@inject IScheduledWhatsAppAlertService AlertService
+@inject INotificationService NotificationService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Scheduled Report Alerts</PageTitle>
+
+<div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
+    <div class="card border-0 shadow-sm mb-3" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+        <div class="card-body p-3">
+            <div class="d-flex align-items-end justify-content-between flex-wrap gap-2 pb-2 mb-3 border-bottom">
+                <div>
+                    <h4 class="mb-0 text-primary fw-bold d-flex align-items-center">
+                        <i class="fas fa-bell me-2"></i> Scheduled Report Alerts
+                    </h4>
+                    <small class="text-muted">Configure daily scheduled reports delivered automatically via WhatsApp, Email, or Both</small>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="d-flex align-items-center gap-1">
+                        <label class="small fw-bold text-secondary mb-0">Test Date:</label>
+                        <input type="date" class="form-control form-control-sm" style="width: 145px; height: 35px;" @bind="TestReportDate" />
+                    </div>
+                    <select class="form-select form-select-sm" style="width: 145px; height: 35px;" @bind="SelectedCategory">
+                        <option value="All">All Categories</option>
+                        <option value="Accounts">Accounts</option>
+                        <option value="Production">Production</option>
+                        <option value="Export">Export</option>
+                        <option value="Payroll">Payroll</option>
+                    </select>
+                    <button type="button" class="btn btn-primary btn-sm shadow-sm" style="height: 35px;" @onclick="LoadDataAsync" disabled="@IsLoading">
+                        <i class="fas fa-sync-alt me-1"></i> Refresh
+                    </button>
+                </div>
+            </div>
+
+            <!-- Quick Bulk Recipients Bar -->
+            <div class="row g-2 align-items-end mb-3 p-2 rounded-3 bg-light border">
+                <div class="col-md-4">
+                    <label class="form-label fw-bold text-secondary mb-1 small">
+                        <i class="fab fa-whatsapp me-1 text-success"></i> Bulk WhatsApp Numbers (comma-separated)
+                    </label>
+                    <input type="text" class="form-control form-control-sm" @bind="BulkRecipients" placeholder="923001234567, 923211234567" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-bold text-secondary mb-1 small">
+                        <i class="fas fa-envelope me-1 text-primary"></i> Bulk Email Addresses (comma-separated)
+                    </label>
+                    <input type="text" class="form-control form-control-sm" @bind="BulkEmailRecipients" placeholder="director@company.com, accounts@company.com" />
+                </div>
+                <div class="col-md-4 d-flex gap-2">
+                    <button type="button" class="btn btn-outline-success btn-sm flex-fill" style="height: 35px;" @onclick="ApplyBulkRecipientsAsync" disabled="@IsSaving">
+                        <i class="fas fa-check-double me-1"></i> Apply &amp; Save All
+                    </button>
+                    <button type="button" class="btn btn-outline-primary btn-sm" style="height: 35px;" @onclick="SaveAllVisibleAsync" disabled="@IsSaving">
+                        <i class="fas fa-save me-1"></i> Save All
+                    </button>
+                </div>
+            </div>
+
+            <!-- Alerts Table -->
+            <div class="table-responsive rounded-3 border" style="max-height: 60vh; overflow-y: auto;">
+                <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.86rem;">
+                    <thead class="table-light text-secondary sticky-top" style="font-size: 0.76rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                        <tr>
+                            <th class="text-center" style="width: 50px;">On</th>
+                            <th style="width: 22%;">Report</th>
+                            <th class="text-center" style="width: 110px;">Channel</th>
+                            <th class="text-center" style="width: 98px;">Time</th>
+                            <th class="text-center" style="width: 65px;" title="Skip Sundays">Skip Sun</th>
+                            <th class="text-center" style="width: 75px;" title="Skip when 0 records">Skip Empty</th>
+                            <th style="width: 17%;">WhatsApp Numbers</th>
+                            <th style="width: 17%;">Email Addresses</th>
+                            <th style="width: 12%;">Last Run</th>
+                            <th class="text-center" style="width: 115px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (IsLoading)
+                        {
+                            <tr>
+                                <td colspan="10" class="text-center py-4">
+                                    <span class="spinner-border spinner-border-sm me-2 text-primary"></span> Loading scheduled alerts...
+                                </td>
+                            </tr>
+                        }
+                        else if (!FilteredConfigs.Any())
+                        {
+                            <tr>
+                                <td colspan="10" class="text-center py-4 text-muted">No scheduled alerts found.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var cfg in FilteredConfigs)
+                            {
+                                var isSendingThis = SendingAlertKey == cfg.AlertKey;
+                                bool usesWhatsApp = cfg.DeliveryChannel == "WhatsApp" || cfg.DeliveryChannel == "Both";
+                                bool usesEmail = cfg.DeliveryChannel == "Email" || cfg.DeliveryChannel == "Both";
+                                <tr>
+                                    <td class="text-center">
+                                        <div class="form-check form-switch d-inline-block m-0">
+                                            <input class="form-check-input" type="checkbox" @bind="cfg.Enabled" />
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="fw-bold text-dark">
+                                            @cfg.AlertName
+                                            <span class="badge @GetCategoryBadgeClass(cfg.Category) ms-1" style="font-size: 0.66rem;">@cfg.Category</span>
+                                            @if (cfg.DeliveryFormat == "PDF")
+                                            {
+                                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1" style="font-size: 0.66rem;">PDF</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-info-subtle text-info border border-info-subtle ms-1" style="font-size: 0.66rem;">Card</span>
+                                            }
+                                        </div>
+                                        <small class="text-muted">@cfg.Description</small>
+                                    </td>
+                                    <td class="text-center">
+                                        <select class="form-select form-select-sm" @bind="cfg.DeliveryChannel">
+                                            <option value="WhatsApp">WhatsApp</option>
+                                            <option value="Email">Email</option>
+                                            <option value="Both">Both</option>
+                                        </select>
+                                    </td>
+                                    <td class="text-center">
+                                        <input type="time" class="form-control form-control-sm text-center"
+                                               value="@cfg.ScheduleTime"
+                                               @onchange="(e) => cfg.ScheduleTime = e.Value?.ToString() ?? cfg.ScheduleTime" />
+                                    </td>
+                                    <td class="text-center">
+                                        <input type="checkbox" class="form-check-input" @bind="cfg.SkipSunday" />
+                                    </td>
+                                    <td class="text-center">
+                                        <input type="checkbox" class="form-check-input" @bind="cfg.SkipIfEmpty" />
+                                    </td>
+                                    <td>
+                                        <input type="text" class="form-control form-control-sm" @bind="cfg.Recipients"
+                                               disabled="@(!usesWhatsApp)"
+                                               placeholder="@(usesWhatsApp ? "923001234567, ..." : "—")" />
+                                    </td>
+                                    <td>
+                                        <input type="text" class="form-control form-control-sm" @bind="cfg.EmailRecipients"
+                                               disabled="@(!usesEmail)"
+                                               placeholder="@(usesEmail ? "user@company.com, ..." : "—")" />
+                                    </td>
+                                    <td>
+                                        @if (cfg.LastRunAt.HasValue)
+                                        {
+                                            <div class="small fw-semibold">@cfg.LastRunAt.Value.ToString("dd-MMM HH:mm")</div>
+                                            <div class="small text-muted text-truncate" style="max-width: 140px;" title="@cfg.LastStatus">@cfg.LastStatus</div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted small">Never run</span>
+                                        }
+                                    </td>
+                                    <td class="text-center">
+                                        <div class="d-flex justify-content-center gap-1">
+                                            <button type="button" class="btn btn-outline-primary btn-sm px-2" title="Save settings"
+                                                    @onclick="() => SaveSingleAsync(cfg)" disabled="@(IsSaving || isSendingThis)">
+                                                <i class="fas fa-save"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-success btn-sm px-2" title="Send now for Test Date"
+                                                    @onclick="() => SendNowAsync(cfg)" disabled="@(isSendingThis || !string.IsNullOrEmpty(SendingAlertKey))">
+                                                @if (isSendingThis)
+                                                {
+                                                    <span class="spinner-border spinner-border-sm" role="status"></span>
+                                                }
+                                                else
+                                                {
+                                                    <i class="fas fa-paper-plane"></i>
+                                                }
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Dispatch Logs -->
+    <div class="card border-0 shadow-sm" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+        <div class="card-body p-3">
+            <div class="d-flex align-items-center justify-content-between pb-2 mb-2 border-bottom">
+                <h6 class="mb-0 fw-bold text-secondary">
+                    <i class="fas fa-clock-rotate-left me-1 text-primary"></i> Recent Dispatch History (@RecentLogs.Count)
+                </h6>
+            </div>
+            <div class="table-responsive" style="max-height: 28vh; overflow-y: auto;">
+                <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.85rem;">
+                    <thead class="table-light text-secondary sticky-top" style="font-size: 0.76rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                        <tr>
+                            <th style="width: 150px;">Run At</th>
+                            <th style="width: 210px;">Alert Key</th>
+                            <th style="width: 120px;">Triggered By</th>
+                            <th class="text-center" style="width: 90px;">Delivered</th>
+                            <th class="text-center" style="width: 110px;">Status</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!RecentLogs.Any())
+                        {
+                            <tr><td colspan="6" class="text-center py-3 text-muted small">No dispatch logs recorded yet.</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var log in RecentLogs)
+                            {
+                                <tr>
+                                    <td>@log.RunAt.ToString("dd-MMM-yyyy HH:mm")</td>
+                                    <td class="fw-semibold">@log.AlertKey</td>
+                                    <td>@log.TriggeredBy</td>
+                                    <td class="text-center">@log.SuccessCount / @log.RecipientsCount</td>
+                                    <td class="text-center">
+                                        <span class="badge @GetStatusBadgeClass(log.Status)">@log.Status</span>
+                                    </td>
+                                    <td class="small text-muted">@log.Details</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

@@ -10,9 +10,12 @@ using DataAccessLibrary.Interface.Payroll;
 using DataAccessLibrary.Interface.Production;
 using DataAccessLibrary.Interface.Setup;
 using DataAccessLibrary.Models.IntraOffice;
+using DataAccessLibrary.Models.ViewModels.Accounts;
 using DataAccessLibrary.Models.ViewModels.Payroll;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Services;
 using Impulse.Services.IntraOffice;
+using Impulse.Services.Setup;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -34,6 +37,9 @@ namespace Impulse.Services.WorkflowTasks
         private readonly IMakerRcvListDataAccess _makerRcvListData;
         private readonly IMakerPOListDataAccess _makerPOListData;
         private readonly ILotIssuanceDataAccess _lotIssuanceData;
+        private readonly IVoucherService _voucherService;
+        private readonly IFinancialStatementService _financialStatementService;
+        private readonly IAuditLogService _auditLog;
         private readonly string _connectionString;
         private readonly bool _showOrderNoInProductionOrderList;
         private readonly ILogger<WorkflowTaskEngine> _logger;
@@ -52,6 +58,9 @@ namespace Impulse.Services.WorkflowTasks
             IMakerRcvListDataAccess makerRcvListData,
             IMakerPOListDataAccess makerPOListData,
             ILotIssuanceDataAccess lotIssuanceData,
+            IVoucherService voucherService,
+            IFinancialStatementService financialStatementService,
+            IAuditLogService auditLog,
             IConfiguration configuration,
             ILogger<WorkflowTaskEngine> logger)
         {
@@ -68,6 +77,9 @@ namespace Impulse.Services.WorkflowTasks
             _makerRcvListData = makerRcvListData;
             _makerPOListData = makerPOListData;
             _lotIssuanceData = lotIssuanceData;
+            _voucherService = voucherService;
+            _financialStatementService = financialStatementService;
+            _auditLog = auditLog;
             _connectionString = configuration.GetConnectionString("DefaultConnection")
                 ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
             _showOrderNoInProductionOrderList = configuration.GetValue<bool>("AppSettings:ShowOrderNoInProductionOrderList", false);
@@ -2123,6 +2135,330 @@ namespace Impulse.Services.WorkflowTasks
             string? status = null)
         {
             return _prodDeletionData.GetApprovalHistoryAsync(workflowCode, fromDate, toDate, status);
+        }
+
+        #endregion
+
+        #region Financial Voucher Creation Approval Workflow
+
+        public async Task<int> RequestVoucherCreationAsync(VoucherViewModel model, string voucherType, string requestedByUserName)
+        {
+            if (model == null) throw new ArgumentNullException(nameof(model));
+
+            string vType = (voucherType ?? "JV").Trim().ToUpperInvariant();
+            string chqBookNo = model.ChequeDetails != null && model.ChequeDetails.ChqBookNo > 0
+                ? model.ChequeDetails.ChqBookNo.ToString()
+                : string.Empty;
+            string chequeNo = model.ChequeDetails?.ChequeNo?.Trim() ?? string.Empty;
+
+            using var db = CreateConnection();
+
+            // Prevent two pending BPV requests from reserving the same cheque leaf
+            if (!string.IsNullOrWhiteSpace(chequeNo))
+            {
+                const string chqConflictSql = @"
+                    SELECT TOP 1 RequestID
+                    FROM dbo.PendingVoucherApprovals
+                    WHERE Status = 'Pending'
+                      AND ChequeNo = @ChequeNo
+                      AND (ISNULL(ChqBookNo, '') = @ChqBookNo OR @ChqBookNo = '');";
+                var existingReq = await db.ExecuteScalarAsync<int?>(chqConflictSql, new { ChequeNo = chequeNo, ChqBookNo = chqBookNo });
+                if (existingReq.HasValue && existingReq.Value > 0)
+                {
+                    throw new InvalidOperationException($"Cheque #{chequeNo} is already reserved by pending approval request #REQ-{existingReq.Value}.");
+                }
+            }
+
+            decimal totalAmount = model.TotalDebit > 0 ? model.TotalDebit : model.TotalCredit;
+            DateTime vDate = model.LineItems.FirstOrDefault()?.VDate ?? (model.DT == default ? DateTime.Today : model.DT);
+            string firstAccount = model.LineItems.FirstOrDefault()?.AccTitle ?? model.LineItems.FirstOrDefault()?.AccNo ?? string.Empty;
+            string payeePart = !string.IsNullOrWhiteSpace(model.Payee) ? $" | Payee: {model.Payee}" : string.Empty;
+            string chqPart = !string.IsNullOrWhiteSpace(chequeNo) ? $" | Chq: {chequeNo}" : string.Empty;
+            string summary = $"{vType} — {firstAccount}{payeePart}{chqPart} (Amt: {totalAmount:N2})";
+            if (summary.Length > 495) summary = summary.Substring(0, 495);
+
+            string payloadJson = JsonSerializer.Serialize(model);
+
+            const string insertSql = @"
+                INSERT INTO dbo.PendingVoucherApprovals
+                    (VoucherType, VDate, TotalAmount, Summary, PayloadJson, ChqBookNo, ChequeNo, Status, RequestedBy, RequestedAt)
+                VALUES
+                    (@VoucherType, @VDate, @TotalAmount, @Summary, @PayloadJson, @ChqBookNo, @ChequeNo, 'Pending', @RequestedBy, GETDATE());
+                SELECT CAST(SCOPE_IDENTITY() AS INT);";
+
+            int requestId = await db.ExecuteScalarAsync<int>(insertSql, new
+            {
+                VoucherType = vType,
+                VDate = vDate,
+                TotalAmount = totalAmount,
+                Summary = summary,
+                PayloadJson = payloadJson,
+                ChqBookNo = string.IsNullOrWhiteSpace(chqBookNo) ? null : chqBookNo,
+                ChequeNo = string.IsNullOrWhiteSpace(chequeNo) ? null : chequeNo,
+                RequestedBy = requestedByUserName
+            });
+
+            var wfConfig = await _workflowConfigData.GetWorkflowConfigByCodeAsync("VoucherCreation");
+            string approverRole = !string.IsNullOrWhiteSpace(wfConfig?.ApproverRole) ? wfConfig.ApproverRole : "Director";
+
+            int taskId = await CreateRoleTaskAsync(new WorkflowTaskCreateRequest
+            {
+                SourceEntityType = "VoucherCreation",
+                SourceEntityRefId = requestId.ToString(),
+                TargetRole = approverRole,
+                Title = $"Approve {vType} Voucher (#REQ-{requestId}) — {totalAmount:N2}",
+                Description = $"{summary}\nRequested by: {requestedByUserName}\nDate: {vDate:dd-MMM-yyyy}",
+                ActionUrl = $"/accounts/voucher-creation-approval/{requestId}",
+                Priority = 2,
+                CreatedBy = requestedByUserName
+            });
+
+            if (taskId > 0)
+            {
+                await db.ExecuteAsync(
+                    "UPDATE dbo.PendingVoucherApprovals SET TaskItemId = @TaskItemId WHERE RequestID = @RequestID",
+                    new { TaskItemId = taskId, RequestID = requestId });
+            }
+
+            await _auditLog.LogCreateAsync("Accounts", "PendingVoucherApproval", $"REQ-{requestId}",
+                new { RequestID = requestId, VoucherType = vType, VDate = vDate, TotalAmount = totalAmount, ChequeNo = chequeNo, RequestedBy = requestedByUserName },
+                $"Submitted {vType} voucher #REQ-{requestId} ({totalAmount:N2}) for approval.");
+
+            return requestId;
+        }
+
+        public async Task<int> RequestAdjustmentVoucherCreationAsync(Vouchers_Main_Model model, string requestedByUserName)
+        {
+            if (model == null) throw new ArgumentNullException(nameof(model));
+
+            decimal totalAmount = model.LineItems.Sum(l => l.Debit);
+            if (totalAmount <= 0) totalAmount = model.LineItems.Sum(l => l.Credit);
+            DateTime vDate = model.DT == default ? DateTime.Today : model.DT;
+            string firstAccount = model.LineItems.FirstOrDefault()?.AccTitle ?? model.LineItems.FirstOrDefault()?.AccNo ?? string.Empty;
+            string summary = $"ADJ — {firstAccount} (Amt: {totalAmount:N2})";
+            if (summary.Length > 495) summary = summary.Substring(0, 495);
+
+            string payloadJson = JsonSerializer.Serialize(model);
+
+            using var db = CreateConnection();
+            const string insertSql = @"
+                INSERT INTO dbo.PendingVoucherApprovals
+                    (VoucherType, VDate, TotalAmount, Summary, PayloadJson, Status, RequestedBy, RequestedAt)
+                VALUES
+                    ('ADJ', @VDate, @TotalAmount, @Summary, @PayloadJson, 'Pending', @RequestedBy, GETDATE());
+                SELECT CAST(SCOPE_IDENTITY() AS INT);";
+
+            int requestId = await db.ExecuteScalarAsync<int>(insertSql, new
+            {
+                VDate = vDate,
+                TotalAmount = totalAmount,
+                Summary = summary,
+                PayloadJson = payloadJson,
+                RequestedBy = requestedByUserName
+            });
+
+            var wfConfig = await _workflowConfigData.GetWorkflowConfigByCodeAsync("VoucherCreation");
+            string approverRole = !string.IsNullOrWhiteSpace(wfConfig?.ApproverRole) ? wfConfig.ApproverRole : "Director";
+
+            int taskId = await CreateRoleTaskAsync(new WorkflowTaskCreateRequest
+            {
+                SourceEntityType = "VoucherCreation",
+                SourceEntityRefId = requestId.ToString(),
+                TargetRole = approverRole,
+                Title = $"Approve ADJ Voucher (#REQ-{requestId}) — {totalAmount:N2}",
+                Description = $"{summary}\nRequested by: {requestedByUserName}\nDate: {vDate:dd-MMM-yyyy}",
+                ActionUrl = $"/accounts/voucher-creation-approval/{requestId}",
+                Priority = 2,
+                CreatedBy = requestedByUserName
+            });
+
+            if (taskId > 0)
+            {
+                await db.ExecuteAsync(
+                    "UPDATE dbo.PendingVoucherApprovals SET TaskItemId = @TaskItemId WHERE RequestID = @RequestID",
+                    new { TaskItemId = taskId, RequestID = requestId });
+            }
+
+            await _auditLog.LogCreateAsync("Accounts", "PendingVoucherApproval", $"REQ-{requestId}",
+                new { RequestID = requestId, VoucherType = "ADJ", VDate = vDate, TotalAmount = totalAmount, RequestedBy = requestedByUserName },
+                $"Submitted ADJ voucher #REQ-{requestId} ({totalAmount:N2}) for approval.");
+
+            return requestId;
+        }
+
+        public async Task<(bool Success, string? PostedVchrNo, string Message)> ApproveVoucherCreationAsync(int requestId, string approverUserName, string? remarks = null)
+        {
+            var req = await GetVoucherCreationRequestDetailsAsync(requestId);
+            if (req == null)
+                return (false, null, $"Pending voucher request #REQ-{requestId} not found.");
+
+            if (!string.Equals(req.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+                return (false, req.PostedVchrNo, $"Request #REQ-{requestId} has already been {req.Status}.");
+
+            string? postedVchrNo;
+            if (string.Equals(req.VoucherType, "ADJ", StringComparison.OrdinalIgnoreCase))
+            {
+                var adjModel = JsonSerializer.Deserialize<Vouchers_Main_Model>(req.PayloadJson);
+                if (adjModel == null)
+                    return (false, null, "Failed to deserialize adjustment voucher payload.");
+
+                postedVchrNo = await _financialStatementService.SaveAdjustmentVoucher(adjModel);
+                if (string.IsNullOrWhiteSpace(postedVchrNo))
+                {
+                    return (false, null, "Adjustment voucher posting returned an empty voucher number.");
+                }
+            }
+            else
+            {
+                var model = JsonSerializer.Deserialize<VoucherViewModel>(req.PayloadJson);
+                if (model == null)
+                    return (false, null, "Failed to deserialize voucher payload.");
+
+                model.ApprovedBy = approverUserName;
+                model.UserName_Approved = approverUserName;
+                model.DTEntry_Approved = DateTime.Now;
+
+                postedVchrNo = await _voucherService.SaveVoucherAsync(model);
+                if (string.IsNullOrWhiteSpace(postedVchrNo))
+                {
+                    return (false, null, "Voucher posting returned an empty voucher number.");
+                }
+            }
+
+            using var db = CreateConnection();
+            await db.ExecuteAsync(@"
+                UPDATE dbo.PendingVoucherApprovals
+                SET Status        = 'Approved',
+                    ReviewedBy    = @ReviewedBy,
+                    ReviewedAt    = GETDATE(),
+                    ReviewRemarks = @Remarks,
+                    PostedVchrNo  = @PostedVchrNo
+                WHERE RequestID = @RequestID;",
+                new
+                {
+                    ReviewedBy = approverUserName,
+                    Remarks = remarks ?? string.Empty,
+                    PostedVchrNo = postedVchrNo,
+                    RequestID = requestId
+                });
+
+            var wfConfig = await _workflowConfigData.GetWorkflowConfigByCodeAsync("VoucherCreation");
+            string approverRole = !string.IsNullOrWhiteSpace(wfConfig?.ApproverRole) ? wfConfig.ApproverRole : "Director";
+            await CompleteRoleTaskAsync("VoucherCreation", requestId.ToString(), approverRole, approverUserName,
+                $"Approved & posted as {postedVchrNo}. {remarks}".Trim());
+
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(req.RequestedBy))
+                {
+                    await _notificationService.SendNotificationAsync(new AppNotification
+                    {
+                        Category = NotificationCategory.Task,
+                        Title = $"{req.VoucherType} Voucher Approved ({postedVchrNo})",
+                        Message = $"Your {req.VoucherType} voucher request #REQ-{requestId} ({req.TotalAmount:N2}) was approved by {approverUserName} and posted as {postedVchrNo}.",
+                        SenderName = approverUserName,
+                        TargetUserId = req.RequestedBy,
+                        ActionUrl = "/accounts/transactionregister"
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to notify originator for approved voucher #REQ-{RequestId}", requestId);
+            }
+
+            await _auditLog.LogActionAsync("Accounts", "PendingVoucherApproval", $"REQ-{requestId}", "Approve",
+                $"Approved {req.VoucherType} voucher #REQ-{requestId} and posted as {postedVchrNo}.");
+
+            return (true, postedVchrNo, $"Voucher approved and posted as {postedVchrNo}.");
+        }
+
+        public async Task<bool> RejectVoucherCreationAsync(int requestId, string approverUserName, string rejectionReason)
+        {
+            var req = await GetVoucherCreationRequestDetailsAsync(requestId);
+            if (req == null || !string.Equals(req.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            using var db = CreateConnection();
+            await db.ExecuteAsync(@"
+                UPDATE dbo.PendingVoucherApprovals
+                SET Status        = 'Rejected',
+                    ReviewedBy    = @ReviewedBy,
+                    ReviewedAt    = GETDATE(),
+                    ReviewRemarks = @Remarks
+                WHERE RequestID = @RequestID;",
+                new
+                {
+                    ReviewedBy = approverUserName,
+                    Remarks = rejectionReason ?? string.Empty,
+                    RequestID = requestId
+                });
+
+            var wfConfig = await _workflowConfigData.GetWorkflowConfigByCodeAsync("VoucherCreation");
+            string approverRole = !string.IsNullOrWhiteSpace(wfConfig?.ApproverRole) ? wfConfig.ApproverRole : "Director";
+            await RejectRoleTaskAsync("VoucherCreation", requestId.ToString(), approverRole, approverUserName,
+                $"Rejected by {approverUserName}: {rejectionReason}");
+
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(req.RequestedBy))
+                {
+                    await _notificationService.SendNotificationAsync(new AppNotification
+                    {
+                        Category = NotificationCategory.Task,
+                        Title = $"{req.VoucherType} Voucher Rejected (#REQ-{requestId})",
+                        Message = $"Your {req.VoucherType} voucher request #REQ-{requestId} ({req.TotalAmount:N2}) was rejected by {approverUserName}. Reason: {rejectionReason}",
+                        SenderName = approverUserName,
+                        TargetUserId = req.RequestedBy,
+                        ActionUrl = $"/accounts/voucher-creation-approval/{requestId}"
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to notify originator for rejected voucher #REQ-{RequestId}", requestId);
+            }
+
+            await _auditLog.LogActionAsync("Accounts", "PendingVoucherApproval", $"REQ-{requestId}", "Reject",
+                $"Rejected {req.VoucherType} voucher #REQ-{requestId}. Reason: {rejectionReason}");
+
+            return true;
+        }
+
+        public async Task<List<PendingVoucherApprovalModel>> GetPendingVoucherCreationRequestsAsync()
+        {
+            using var db = CreateConnection();
+            const string sql = @"
+                SELECT RequestID, TaskItemId, VoucherType, VDate, TotalAmount, Summary, PayloadJson,
+                       ChqBookNo, ChequeNo, Status, RequestedBy, RequestedAt, ReviewedBy, ReviewedAt, ReviewRemarks, PostedVchrNo
+                FROM dbo.PendingVoucherApprovals
+                WHERE Status = 'Pending'
+                ORDER BY RequestedAt DESC;";
+            return (await db.QueryAsync<PendingVoucherApprovalModel>(sql)).AsList();
+        }
+
+        public async Task<List<PendingVoucherApprovalModel>> GetVoucherCreationHistoryAsync(int top = 100)
+        {
+            using var db = CreateConnection();
+            string sql = $@"
+                SELECT TOP ({Math.Clamp(top, 1, 500)})
+                       RequestID, TaskItemId, VoucherType, VDate, TotalAmount, Summary, PayloadJson,
+                       ChqBookNo, ChequeNo, Status, RequestedBy, RequestedAt, ReviewedBy, ReviewedAt, ReviewRemarks, PostedVchrNo
+                FROM dbo.PendingVoucherApprovals
+                WHERE Status <> 'Pending'
+                ORDER BY ISNULL(ReviewedAt, RequestedAt) DESC;";
+            return (await db.QueryAsync<PendingVoucherApprovalModel>(sql)).AsList();
+        }
+
+        public async Task<PendingVoucherApprovalModel?> GetVoucherCreationRequestDetailsAsync(int requestId)
+        {
+            using var db = CreateConnection();
+            const string sql = @"
+                SELECT TOP 1 RequestID, TaskItemId, VoucherType, VDate, TotalAmount, Summary, PayloadJson,
+                       ChqBookNo, ChequeNo, Status, RequestedBy, RequestedAt, ReviewedBy, ReviewedAt, ReviewRemarks, PostedVchrNo
+                FROM dbo.PendingVoucherApprovals
+                WHERE RequestID = @RequestID;";
+            return await db.QueryFirstOrDefaultAsync<PendingVoucherApprovalModel>(sql, new { RequestID = requestId });
         }
 
         #endregion

@@ -1,0 +1,423 @@
+@page "/dashboards/employee"
+@page "/payroll/employee-dashboard"
+@using DataAccessLibrary.Models.ViewModels.Payroll
+@using Impulse.Services
+@using Impulse.Services.Payroll
+@attribute [Authorize]
+@inject IEmployeeDashboardService DashboardService
+@inject IReportNavigationService ReportNavigation
+@inject INotificationService NotificationService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Employee Dashboard</PageTitle>
+
+<div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
+    <!-- Header & Factory Summary Card -->
+    <div class="card border-0 shadow-sm mb-3" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px; position: relative !important; z-index: 100 !important;">
+        <div class="card-body p-3">
+            <div class="d-flex align-items-end justify-content-between flex-wrap gap-2 pb-2 mb-3 border-bottom">
+                <div>
+                    <h4 class="mb-0 text-primary fw-bold d-flex align-items-center">
+                        <i class="fas fa-id-card-clip me-2"></i> Employee Dashboard
+                    </h4>
+                    <small class="text-muted">Factory overview, employee profile, loans, salary history &amp; monthly attendance</small>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="btn btn-outline-primary btn-sm shadow-sm" style="height: 35px;"
+                            @onclick="PrintProductivityReportAsync" disabled="@(SelectedEmployee == null || IsLoadingProfile)">
+                        <i class="fas fa-chart-line me-1"></i> Productivity Report
+                    </button>
+                    <button type="button" class="btn btn-outline-success btn-sm shadow-sm" style="height: 35px;"
+                            @onclick="PrintSalaryLedgerAsync" disabled="@(SelectedEmployee == null || IsLoadingProfile)">
+                        <i class="fas fa-book me-1"></i> Salary Ledger
+                    </button>
+                    @if (!string.IsNullOrWhiteSpace(ReturnUrl))
+                    {
+                        <button type="button" class="btn btn-outline-secondary btn-sm shadow-sm" style="height: 35px;" @onclick="GoBack">
+                            <i class="fas fa-arrow-left me-1"></i> Back
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <!-- Factory Details KPI Strip -->
+            <div class="row g-2 mb-3">
+                <div class="col-6 col-md-4 col-xl-2">
+                    <div class="p-2 rounded-3 border bg-white shadow-sm text-center h-100">
+                        <div class="text-secondary fw-bold text-uppercase" style="font-size: 0.72rem;">Active Employees</div>
+                        <div class="fs-5 fw-bold text-primary">@FactorySummary.ActiveEmployees.ToString("N0")</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-xl-2">
+                    <div class="p-2 rounded-3 border bg-white shadow-sm text-center h-100">
+                        <div class="text-secondary fw-bold text-uppercase" style="font-size: 0.72rem;">Present Today</div>
+                        <div class="fs-5 fw-bold text-success">@FactorySummary.PresentToday.ToString("N0")</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-xl-2">
+                    <div class="p-2 rounded-3 border bg-white shadow-sm text-center h-100">
+                        <div class="text-secondary fw-bold text-uppercase" style="font-size: 0.72rem;">Absent Today</div>
+                        <div class="fs-5 fw-bold text-danger">@FactorySummary.AbsentToday.ToString("N0")</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-xl-2">
+                    <div class="p-2 rounded-3 border bg-white shadow-sm text-center h-100">
+                        <div class="text-secondary fw-bold text-uppercase" style="font-size: 0.72rem;">Monthly Salary</div>
+                        <div class="fs-5 fw-bold text-dark">@FactorySummary.TotalMonthlySalary.ToString("N0")</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-xl-2">
+                    <div class="p-2 rounded-3 border bg-white shadow-sm text-center h-100">
+                        <div class="text-secondary fw-bold text-uppercase" style="font-size: 0.72rem;">Temp. Loan (Month)</div>
+                        <div class="fs-5 fw-bold text-warning">@FactorySummary.TotalTempLoan.ToString("N0")</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-xl-2">
+                    <div class="p-2 rounded-3 border bg-white shadow-sm text-center h-100">
+                        <div class="text-secondary fw-bold text-uppercase" style="font-size: 0.72rem;">Permanent Loan</div>
+                        <div class="fs-5 fw-bold text-info">@FactorySummary.TotalPermanentLoan.ToString("N0")</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Employee & Month Selector Row -->
+            <div class="row g-2 align-items-end" style="position: relative !important; z-index: 9999 !important;">
+                <div class="col-md-7 col-lg-8">
+                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.8rem;">Employee</label>
+                    <BlazoredTypeahead SearchMethod="SearchEmployeesAsync"
+                                       @bind-Value="SelectedEmployee"
+                                       Placeholder="Search by Emp ID, Name, Father Name, Designation, or Department..."
+                                       EnableDropDown="true"
+                                       MaximumSuggestions="1000">
+                        <SelectedTemplate>
+                            @if (context.EmpID != "0")
+                            {
+                                <text>[@context.EmpID] </text>
+                            }
+                            @context.Name
+                            @if (!string.IsNullOrWhiteSpace(context.Designation))
+                            {
+                                <text> — @context.Designation</text>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(context.DeptName))
+                            {
+                                <text> (@context.DeptName)</text>
+                            }
+                            @if (!context.Active)
+                            {
+                                <span class="badge bg-danger ms-1">Inactive</span>
+                            }
+                        </SelectedTemplate>
+                        <ResultTemplate>
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span>
+                                    @if (context.EmpID != "0")
+                                    {
+                                        <strong class="text-primary">[@context.EmpID]</strong>
+                                    }
+                                    <span> @context.Name</span>
+                                    @if (!string.IsNullOrWhiteSpace(context.Designation))
+                                    {
+                                        <small class="text-muted"> — @context.Designation</small>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(context.DeptName))
+                                    {
+                                        <small class="text-secondary"> (@context.DeptName)</small>
+                                    }
+                                </span>
+                                @if (!context.Active)
+                                {
+                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Inactive</span>
+                                }
+                            </div>
+                        </ResultTemplate>
+                    </BlazoredTypeahead>
+                </div>
+                <div class="col-md-3 col-lg-2">
+                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.8rem;">Month</label>
+                    <input type="month" class="form-control form-control-sm" style="height: 35px;"
+                           value="@SelectedMonthValue" @onchange="OnMonthChanged" />
+                </div>
+                <div class="col-md-2 col-lg-2">
+                    <button type="button" class="btn btn-primary btn-sm w-100 shadow-sm" style="height: 35px;"
+                            @onclick="RefreshDashboardAsync" disabled="@IsLoadingProfile">
+                        @if (IsLoadingProfile)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                            <span>Loading...</span>
+                        }
+                        else
+                        {
+                            <i class="fas fa-sync-alt me-1"></i>
+                            <span>Refresh</span>
+                        }
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Dashboard Body -->
+    <div style="position: relative !important; z-index: 1 !important;">
+        @if (IsLoadingProfile)
+        {
+            <div class="card border-0 shadow-sm p-5 text-center" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+                <div><span class="spinner-border text-primary me-2"></span> Loading employee dashboard...</div>
+            </div>
+        }
+        else if (Profile == null)
+        {
+            <div class="card border-0 shadow-sm p-5 text-center text-muted" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+                <i class="fas fa-user-circle fa-3x mb-2 text-secondary opacity-50"></i>
+                <div class="fw-semibold">Select an employee above and click <strong>Refresh</strong> to view their dashboard.</div>
+            </div>
+        }
+        else
+        {
+            <div class="row g-3">
+                <!-- Left Column: Photo + Salary History -->
+                <div class="col-lg-3">
+                    <div class="card border-0 shadow-sm mb-3" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+                        <div class="card-body p-3 text-center">
+                            @if (!string.IsNullOrEmpty(PhotoDataUri))
+                            {
+                                <img src="@PhotoDataUri" alt="@Profile.Name" class="img-fluid rounded-3 border shadow-sm mb-2" style="max-height: 220px; object-fit: cover;" />
+                            }
+                            else
+                            {
+                                <div class="rounded-3 border bg-light d-flex align-items-center justify-content-center mb-2" style="height: 200px;">
+                                    <i class="fas fa-user fa-4x text-secondary opacity-50"></i>
+                                </div>
+                            }
+                            <div class="fw-bold text-primary">@Profile.Name</div>
+                            <div class="small text-muted">[@Profile.EmpID] @Profile.Designation</div>
+                            <div class="mt-2">
+                                <span class="badge @GetStatusBadgeClass(Profile.TodayStatus) px-3 py-1">
+                                    Today: @Profile.TodayStatus
+                                </span>
+                                @if (!Profile.Active)
+                                {
+                                    <span class="badge bg-danger ms-1 px-2 py-1">Inactive</span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card border-0 shadow-sm" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+                        <div class="card-body p-0">
+                            <div class="px-3 py-2 border-bottom fw-bold text-secondary small d-flex justify-content-between align-items-center">
+                                <span><i class="fas fa-money-bill-trend-up me-1 text-primary"></i> Salary History</span>
+                                <span class="badge bg-secondary">@Profile.SalaryHistory.Count</span>
+                            </div>
+                            <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                                <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                                    <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                        <tr>
+                                            <th class="ps-3">Date</th>
+                                            <th class="text-end pe-3">Salary</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @if (!Profile.SalaryHistory.Any())
+                                        {
+                                            <tr><td colspan="2" class="text-center py-3 text-muted small">No salary history found.</td></tr>
+                                        }
+                                        else
+                                        {
+                                            @foreach (var s in Profile.SalaryHistory)
+                                            {
+                                                <tr>
+                                                    <td class="ps-3">@(s.DT?.ToString("dd-MMM-yyyy") ?? "-")</td>
+                                                    <td class="text-end pe-3 fw-semibold">@s.Salary.ToString("N0")</td>
+                                                </tr>
+                                            }
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Center Column: Profile Details, Address, Review, Notices & Monthly KPIs -->
+                <div class="col-lg-5">
+                    <div class="card border-0 shadow-sm mb-3" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+                        <div class="card-body p-0">
+                            <div class="px-3 py-2 border-bottom fw-bold text-secondary small">
+                                <i class="fas fa-address-card me-1 text-primary"></i> Employee &amp; Financial Details
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                                    <tbody>
+                                        <tr><th class="ps-3 text-secondary" style="width: 38%;">Employee Code</th><td class="fw-bold text-primary">@Profile.EmpID</td></tr>
+                                        <tr><th class="ps-3 text-secondary">Employee Name</th><td class="fw-semibold">@Profile.Name</td></tr>
+                                        <tr><th class="ps-3 text-secondary">Designation</th><td>@Profile.Designation</td></tr>
+                                        <tr><th class="ps-3 text-secondary">Department</th><td>@Profile.DeptName</td></tr>
+                                        <tr><th class="ps-3 text-secondary">Phone No.</th><td>@Profile.Phone1 @(!string.IsNullOrWhiteSpace(Profile.Phone2) ? $" / {Profile.Phone2}" : "")</td></tr>
+                                        <tr><th class="ps-3 text-secondary">Joining Date</th><td>@(Profile.JoinDate?.ToString("dd-MMM-yyyy") ?? "-")</td></tr>
+                                        <tr><th class="ps-3 text-secondary">Current Salary</th><td class="fw-bold">@Profile.StartingSalary.ToString("N0")</td></tr>
+                                        <tr><th class="ps-3 text-secondary">Last Salary</th><td>@Profile.LastSalary.ToString("N0")</td></tr>
+                                        <tr><th class="ps-3 text-secondary">Last Over Time</th><td>@Profile.LastOverTime.ToString("N0")</td></tr>
+                                        <tr><th class="ps-3 text-secondary">Loan Balance</th><td class="fw-bold text-danger">@Profile.LoanBalance.ToString("N0")</td></tr>
+                                        <tr><th class="ps-3 text-secondary">Loan Re-Payment</th><td>@Profile.LoanRepayment.ToString("N0")</td></tr>
+                                        <tr><th class="ps-3 text-secondary">Temp Loan (Month)</th><td>@Profile.TempLoan.ToString("N0")</td></tr>
+                                        <tr><th class="ps-3 text-secondary">Guarantor</th><td>@Profile.GuarantorName</td></tr>
+                                        <tr><th class="ps-3 text-secondary">Guarantor Phone / Cell</th><td>@Profile.GuarantorPhone @(!string.IsNullOrWhiteSpace(Profile.GuarantorCell) ? $" / {Profile.GuarantorCell}" : "")</td></tr>
+                                        <tr><th class="ps-3 text-secondary">Known By</th><td>@Profile.GuarantorKnownBy</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Address, Latest Review & Notices -->
+                    <div class="card border-0 shadow-sm mb-3" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+                        <div class="card-body p-3">
+                            <div class="mb-2">
+                                <label class="form-label fw-bold text-secondary mb-1 small"><i class="fas fa-location-dot me-1 text-primary"></i> Address</label>
+                                <div class="p-2 rounded bg-light border small">@(string.IsNullOrWhiteSpace(Profile.Address) ? "—" : Profile.Address)</div>
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label fw-bold text-secondary mb-1 small"><i class="fas fa-star-half-stroke me-1 text-warning"></i> Latest Review</label>
+                                <div class="p-2 rounded bg-light border small">
+                                    @if (Profile.LatestReviewDate.HasValue || !string.IsNullOrWhiteSpace(Profile.LatestReview))
+                                    {
+                                        <strong>@(Profile.LatestReviewDate?.ToString("dd-MMM-yyyy"))</strong>
+                                        <span> — @Profile.LatestReview</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">No reviews recorded.</span>
+                                    }
+                                </div>
+                            </div>
+                            <div>
+                                <label class="form-label fw-bold text-secondary mb-1 small"><i class="fas fa-bell me-1 text-danger"></i> Notices (@Profile.Notices.Count)</label>
+                                <div class="p-2 rounded bg-light border small" style="max-height: 110px; overflow-y: auto;">
+                                    @if (!Profile.Notices.Any())
+                                    {
+                                        <span class="text-muted">No notices recorded.</span>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var n in Profile.Notices)
+                                        {
+                                            <div class="mb-1">
+                                                <strong class="text-danger">@(n.DT?.ToString("dd-MMM-yyyy"))</strong> — @n.Notice
+                                            </div>
+                                        }
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Monthly Attendance KPI Strip -->
+                    <div class="row g-2">
+                        <div class="col-4 col-sm">
+                            <div class="p-2 rounded-3 border bg-white shadow-sm text-center">
+                                <div class="text-secondary fw-bold text-uppercase" style="font-size: 0.7rem;">Presents</div>
+                                <div class="fs-5 fw-bold text-success">@Profile.Presents</div>
+                            </div>
+                        </div>
+                        <div class="col-4 col-sm">
+                            <div class="p-2 rounded-3 border bg-white shadow-sm text-center">
+                                <div class="text-secondary fw-bold text-uppercase" style="font-size: 0.7rem;">Absents</div>
+                                <div class="fs-5 fw-bold text-danger">@Profile.Absents</div>
+                            </div>
+                        </div>
+                        <div class="col-4 col-sm">
+                            <div class="p-2 rounded-3 border bg-white shadow-sm text-center">
+                                <div class="text-secondary fw-bold text-uppercase" style="font-size: 0.7rem;">Leaves</div>
+                                <div class="fs-5 fw-bold text-warning">@Profile.Leaves</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm">
+                            <div class="p-2 rounded-3 border bg-white shadow-sm text-center">
+                                <div class="text-secondary fw-bold text-uppercase" style="font-size: 0.7rem;">Late Time</div>
+                                <div class="fs-5 fw-bold text-secondary">@FormatHoursMinutes(Profile.TotalLateHours)</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm">
+                            <div class="p-2 rounded-3 border bg-white shadow-sm text-center">
+                                <div class="text-secondary fw-bold text-uppercase" style="font-size: 0.7rem;">OT Hrs</div>
+                                <div class="fs-5 fw-bold text-primary">@FormatHoursMinutes(Profile.TotalOverTimeHours)</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Monthly Attendance Calendar -->
+                <div class="col-lg-4">
+                    <div class="card border-0 shadow-sm h-100" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px;">
+                        <div class="card-body p-0">
+                            <div class="px-3 py-2 border-bottom fw-bold text-secondary small d-flex justify-content-between align-items-center">
+                                <span><i class="fas fa-calendar-days me-1 text-primary"></i> Attendance — @(new DateTime(SelectedYear, SelectedMonth, 1).ToString("MMMM yyyy"))</span>
+                                <span class="badge bg-primary">@Profile.AttendanceDays.Count days</span>
+                            </div>
+                            <div class="table-responsive" style="max-height: 760px; overflow-y: auto;">
+                                <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.88rem;">
+                                    <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                        <tr>
+                                            <th class="ps-3">Date</th>
+                                            <th class="text-center">In</th>
+                                            <th class="text-center">Out</th>
+                                            <th class="text-center pe-2">OT Hrs</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var day in Profile.AttendanceDays)
+                                        {
+                                            var isOff = day.IsSunday || day.IsHoliday;
+                                            <tr class="@(isOff ? "table-success" : "")">
+                                                <td class="ps-3 fw-semibold @(isOff ? "text-success" : "")">
+                                                    @day.DayLabel
+                                                    @if (day.IsHoliday)
+                                                    {
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle ms-1" style="font-size: 0.68rem;">Holiday</span>
+                                                    }
+                                                </td>
+                                                <td class="text-center">@day.FirstInTime</td>
+                                                <td class="text-center">@day.SecondOutTime</td>
+                                                <td class="text-center pe-2 fw-semibold @(day.OTHrs > 0 ? "text-primary" : "text-muted")">
+                                                    @(day.OTHrs > 0 ? day.OTHrs.ToString("0.0") : "")
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+<style>
+    .blazored-typeahead {
+        height: 35px !important;
+        font-size: 0.875rem !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
+    }
+    .blazored-typeahead__input, .blazored-typeahead__controls {
+        height: 33px !important;
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+        box-sizing: border-box !important;
+    }
+    .blazored-typeahead__input-mask, .blazored-typeahead__input-mask-wrapper {
+        height: 33px !important;
+        display: flex !important;
+        align-items: center !important;
+        box-sizing: border-box !important;
+        max-width: 100% !important;
+    }
+    .blazored-typeahead__input-icon {
+        padding: 0 0.5rem !important;
+        display: flex !important;
+        align-items: center !important;
+    }
+</style>

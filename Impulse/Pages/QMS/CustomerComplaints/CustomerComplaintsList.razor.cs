@@ -24,6 +24,9 @@ namespace Impulse.Pages.QMS.CustomerComplaints
         [Inject] private IBlazorContextMenuService BlazorContextMenuService { get; set; } = null!;
         [Inject] private IReportNavigationService ReportNavigation { get; set; } = null!;
         [Inject] private IUserPermissionService PermissionService { get; set; } = null!;
+        [Inject] private IDBHelperService DbHelper { get; set; } = null!;
+
+        private bool HideCustomerName { get; set; } = false;
 
         private List<CustomerComplaintListItemModel> complaints = new();
         private List<string> customerList = new();
@@ -55,6 +58,20 @@ namespace Impulse.Pages.QMS.CustomerComplaints
             try
             {
                 await PermissionService.InitializeAsync();
+                try
+                {
+                    string? hideVal = await DbHelper.getGeneralDataValueAsync("HideCustomerName");
+                    HideCustomerName = string.Equals(hideVal?.Trim(), "True", StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(hideVal?.Trim(), "1", StringComparison.Ordinal);
+                    if (HideCustomerName)
+                    {
+                        selectedCountry = string.Empty;
+                    }
+                }
+                catch
+                {
+                    HideCustomerName = false;
+                }
                 await LoadLookupsAsync();
                 await LoadComplaintsAsync();
             }
@@ -265,7 +282,9 @@ namespace Impulse.Pages.QMS.CustomerComplaints
                 entityType: "CustomerComplaint",
                 entityId: item.EntryID.ToString(),
                 secondaryId: null,
-                displayName: $"[{item.ComplaintNo}] {item.CustCode} - {item.Country}"
+                displayName: HideCustomerName
+                    ? $"[{item.ComplaintNo}] {item.CustCode}"
+                    : $"[{item.ComplaintNo}] {item.CustCode} - {item.Country}"
             );
         }
 

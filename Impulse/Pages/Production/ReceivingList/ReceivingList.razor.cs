@@ -1988,6 +1988,11 @@ namespace Impulse.Pages.Production.ReceivingList
                 "ReceivingList_Milestore_Billed_Closed.rpt",
                 "{VVendReceivingList.LotNo} <> '0' and (not IsNull({VVendReceivingList.MPB_D_EntryID}) and {VVendReceivingList.MPB_D_EntryID} > 0) and {VVendReceivingList.IsClosingProcessReceived} = true");
 
+        public Task PrintNonBilledMature(ItemClickEventArgs args)
+            => PrintMilestoneReportAsync(
+                "ReceivingList_NonBilled_Mature.rpt",
+                "{VVendReceivingList.LotNo} <> '0' and (IsNull({VVendReceivingList.MPB_D_EntryID}) or {VVendReceivingList.MPB_D_EntryID} = 0) and {VVendReceivingList.IsMaturityProcessReceived} = true");
+
         public async Task PrintDeletedLots(ItemClickEventArgs args)
         {
             await ReportNavigationService.PrintReportAsync(new ReportRequest

@@ -104,6 +104,12 @@ namespace Impulse.Pages.Accounts
         private IReportNavigationService ReportNavigationService { get; set; } = null!;
 
         [Inject]
+        private Impulse.Services.WorkflowTasks.IWorkflowTaskEngine WorkflowTaskEngine { get; set; } = default!;
+
+        [Inject]
+        private Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider VoucherAuthStateProvider { get; set; } = default!;
+
+        [Inject]
         private IEntityAttachmentService AttachmentService { get; set; } = default!;
 
         [Parameter]
@@ -365,6 +371,18 @@ namespace Impulse.Pages.Accounts
                 voucherViewModel.EmpID = strEmpID;
                 voucherViewModel.PaymentToEmp = ShowEmployees ? 1 : 0;
                 
+                var authState = await VoucherAuthStateProvider.GetAuthenticationStateAsync();
+                string curUser = authState?.User?.Identity?.Name ?? voucherViewModel.UserName ?? "System";
+                if (await WorkflowTaskEngine.IsApprovalRequiredAsync("VoucherCreation", curUser, authState?.User))
+                {
+                    int reqId = await WorkflowTaskEngine.RequestVoucherCreationAsync(voucherViewModel, "OPV", curUser);
+                    isError = false;
+                    NotificationServiceManager.ShowInformation("Submitted for Approval", $"Online Payment Voucher submitted for approval (#REQ-{reqId}).");
+                    await ResetForm();
+                    isSaving = false;
+                    return;
+                }
+
                 string strReturnVchrNo = await VoucherService.SaveVoucherAsync(voucherViewModel);
 
                 isError = false;

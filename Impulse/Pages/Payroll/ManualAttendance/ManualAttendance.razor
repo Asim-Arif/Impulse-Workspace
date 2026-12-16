@@ -271,7 +271,7 @@
                             @foreach (var row in AttendanceDetails)
                             {
                                 <tr>
-                                    <td style="padding-left: 1rem;" class="text-center fw-bold text-secondary">#(idx++)</td>
+                                    <td style="padding-left: 1rem;" class="text-center fw-bold text-secondary">#@(idx++)</td>
                                     <td class="text-center fw-bold text-primary">@row.InTime</td>
                                     <td class="text-center fw-bold text-danger">@row.OutTime</td>
                                     <td class="text-center fw-bold text-success">@row.Hrs.ToString("N2") Hrs</td>

@@ -130,10 +130,13 @@
                                     </BlazoredTypeahead>
                                 </div>
 
-                                <div class="col-md-2">
-                                    <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.8rem;">Country</label>
-                                    <input type="text" class="form-control form-control-sm" @bind="model.Country" placeholder="Country" />
-                                </div>
+                                @if (!HideCustomerName)
+                                {
+                                    <div class="col-md-2">
+                                        <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.8rem;">Country</label>
+                                        <input type="text" class="form-control form-control-sm" @bind="model.Country" placeholder="Country" />
+                                    </div>
+                                }
 
                                 <div class="col-md-2">
                                     <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.8rem;">

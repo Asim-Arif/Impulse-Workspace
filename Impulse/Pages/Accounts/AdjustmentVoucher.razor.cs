@@ -29,6 +29,12 @@ namespace Impulse.Pages.Accounts
         private IReportNavigationService ReportNavigationService { get; set; }
 
         [Inject]
+        private Impulse.Services.WorkflowTasks.IWorkflowTaskEngine WorkflowTaskEngine { get; set; } = default!;
+
+        [Inject]
+        private Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider VoucherAuthStateProvider { get; set; } = default!;
+
+        [Inject]
         private IEntityAttachmentService AttachmentService { get; set; } = default!;
 
         [Parameter]
@@ -215,6 +221,18 @@ namespace Impulse.Pages.Accounts
                 }
 
                 //Voucher_MainSaveResult voucher_MainSaveResult = await VoucherService.SaveVoucherMainAsync(voucherViewModel);
+                var authState = await VoucherAuthStateProvider.GetAuthenticationStateAsync();
+                string curUser = authState?.User?.Identity?.Name ?? voucherViewModel.UserName ?? "System";
+                if (await WorkflowTaskEngine.IsApprovalRequiredAsync("VoucherCreation", curUser, authState?.User))
+                {
+                    int reqId = await WorkflowTaskEngine.RequestAdjustmentVoucherCreationAsync(voucherViewModel, curUser);
+                    isError = false;
+                    NotificationServiceManager.ShowInformation("Submitted for Approval", $"Adjustment Voucher submitted for approval (#REQ-{reqId}).");
+                    await ResetForm();
+                    isSaving = false;
+                    return;
+                }
+
                 var voucher_MainSaveResult = await _financialstatementService.SaveAdjustmentVoucher(voucherViewModel);
 
                 isError = false;

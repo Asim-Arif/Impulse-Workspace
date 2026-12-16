@@ -52,6 +52,7 @@ namespace Impulse.Services.Setup
             ["CmpPorts"] = ("Ports & Locations", "/company/ports", "Company", "fas fa-globe-americas"),
             ["CmpSteelList"] = ("Steel List", "/company/steel-list", "Company", "fas fa-layer-group"),
             ["CmpStores"] = ("Stores, Racks & Bins", "/company/stores-racks-bins", "Company", "fas fa-warehouse"),
+            ["DasEmployeeDashBoard"] = ("Employee Dashboard", "/dashboards/employee", "DashBoard", "fas fa-id-card-clip"),
             ["DshCommandCenter"] = ("Command Center (Visual)", "/dashboards/command-center-analytics", "DashBoard", "fas fa-tower-observation"),
             ["DshCommandCenterGrid"] = ("Command Center (Grid)", "/dashboards/command-center", "DashBoard", "fas fa-tower-control"),
             ["DshExecutive"] = ("Executive Dashboards", "/dashboards/executive", "DashBoard", "fas fa-chart-line"),

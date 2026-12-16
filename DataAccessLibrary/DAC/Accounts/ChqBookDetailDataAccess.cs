@@ -250,8 +250,10 @@ namespace DataAccessLibrary.DAC.Accounts
                         string strdel = @"DELETE FROM [Cheque] WHERE Sno = @sno";
                         await db.ExecuteAsync(strdel, new { sno });
 
-                        string sqlall =@"UPDATE [ChqList] SET issued = 0 WHERE chqno = @chqno";
-                        return await db.ExecuteAsync(sqlall, new { chqno }) > 0;
+                        string sqlall = chqs != null && chqs.ChqBookNo > 0
+                            ? @"UPDATE [ChqList] SET issued = 0 WHERE chqno = @chqno AND ChqBookNo = @ChqBookNo"
+                            : @"UPDATE [ChqList] SET issued = 0 WHERE chqno = @chqno";
+                        return await db.ExecuteAsync(sqlall, new { chqno, ChqBookNo = chqs?.ChqBookNo ?? 0 }) > 0;
                     }
                     else if (iType == 1) // MAKE CHQ CANCEL
                     {

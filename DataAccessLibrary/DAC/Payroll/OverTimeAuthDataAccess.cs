@@ -38,6 +38,7 @@ namespace DataAccessLibrary.DAC.Payroll
         {
             if (string.IsNullOrWhiteSpace(deptId)) return new List<OverTimeAuthRowDto>();
 
+            bool isAllDepartments = deptId == "0";
             DateTime attDate = date.Date;
             int monthDays = DateTime.DaysInMonth(attDate.Year, attDate.Month);
 
@@ -48,37 +49,69 @@ namespace DataAccessLibrary.DAC.Payroll
                 int holidayCount = await db.ExecuteScalarAsync<int>(holidaySql, new { DT = attDate });
                 bool isSundayOrHoliday = (attDate.DayOfWeek == DayOfWeek.Sunday) || (holidayCount > 0);
 
+                string deptFilter = isAllDepartments
+                    ? "ISNULL(d.TempDept, 0) = 0"
+                    : "e.DeptID = @DeptID";
+
                 string empSql;
                 if (isSundayOrHoliday)
                 {
-                    empSql = @"
-                        SELECT EmpID, DeptID, Name AS EmpName, ISNULL(FName, '') AS FName, ISNULL(Rel, '') AS Rel,
-                               ISNULL(StartingSalary, 0) AS StartingSalary
-                        FROM Employees
-                        WHERE DeptID = @DeptID AND ISNULL(Active, 1) = 1
-                        ORDER BY EmpID";
+                    empSql = $@"
+                        SELECT e.EmpID, e.DeptID, ISNULL(d.Name, '') AS DeptName,
+                               e.Name AS EmpName, ISNULL(e.FName, '') AS FName, ISNULL(e.Rel, '') AS Rel,
+                               ISNULL(e.StartingSalary, 0) AS StartingSalary
+                        FROM Employees e
+                        LEFT JOIN Departments d ON e.DeptID = d.DeptID
+                        WHERE {deptFilter} AND ISNULL(e.Active, 1) = 1
+                        ORDER BY d.Name, e.EmpID";
                 }
                 else
                 {
-                    empSql = @"
-                        SELECT EmpID, DeptID, Name AS EmpName, ISNULL(FName, '') AS FName, ISNULL(Rel, '') AS Rel,
-                               ISNULL(StartingSalary, 0) AS StartingSalary
-                        FROM Employees
-                        WHERE DeptID = @DeptID AND ISNULL(Active, 1) = 1
-                          AND EmpID IN (SELECT EmpID FROM AttendanceSheet WHERE Attendance = 1 AND CAST(DT AS DATE) = @DT)
-                        ORDER BY EmpID";
+                    empSql = $@"
+                        SELECT e.EmpID, e.DeptID, ISNULL(d.Name, '') AS DeptName,
+                               e.Name AS EmpName, ISNULL(e.FName, '') AS FName, ISNULL(e.Rel, '') AS Rel,
+                               ISNULL(e.StartingSalary, 0) AS StartingSalary
+                        FROM Employees e
+                        LEFT JOIN Departments d ON e.DeptID = d.DeptID
+                        WHERE {deptFilter} AND ISNULL(e.Active, 1) = 1
+                          AND e.EmpID IN (SELECT EmpID FROM AttendanceSheet WHERE Attendance = 1 AND CAST(DT AS DATE) = @DT)
+                        ORDER BY d.Name, e.EmpID";
                 }
 
                 var empList = (await db.QueryAsync<OverTimeAuthRowDto>(empSql, new { DeptID = deptId, DT = attDate })).AsList();
                 if (!empList.Any()) return empList;
 
                 // Query existing EmpOTHrs authorization records
-                string otSql = @"
-                    SELECT EntryID, EmpID, ISNULL(OTHrs, 0) AS OTHrs
-                    FROM EmpOTHrs
-                    WHERE CAST(DT AS DATE) = @DT AND EmpID IN (SELECT EmpID FROM Employees WHERE DeptID = @DeptID)";
+                string otSql = isAllDepartments
+                    ? @"SELECT EntryID, EmpID, ISNULL(OTHrs, 0) AS OTHrs
+                        FROM EmpOTHrs
+                        WHERE CAST(DT AS DATE) = @DT"
+                    : @"SELECT EntryID, EmpID, ISNULL(OTHrs, 0) AS OTHrs
+                        FROM EmpOTHrs
+                        WHERE CAST(DT AS DATE) = @DT AND EmpID IN (SELECT EmpID FROM Employees WHERE DeptID = @DeptID)";
+
                 var otDict = (await db.QueryAsync(otSql, new { DT = attDate, DeptID = deptId }))
-                             .ToDictionary(x => (string)x.EmpID, x => new { EntryID = (int)x.EntryID, OTHrs = (double)x.OTHrs });
+                             .GroupBy(x => (string)x.EmpID, StringComparer.OrdinalIgnoreCase)
+                             .ToDictionary(g => g.Key, g => new { EntryID = (int)g.First().EntryID, OTHrs = Convert.ToDouble(g.First().OTHrs) }, StringComparer.OrdinalIgnoreCase);
+
+                // Query attendance OT hours from EmpTimes
+                string attOtSql = @"
+                    SELECT EmpID,
+                           SUM(CASE WHEN ISNULL(OverTime, 0) = 1 THEN ISNULL(Hrs, 0) ELSE 0 END) AS ExplicitOtHrs,
+                           SUM(ISNULL(Hrs, 0)) AS TotalHrs
+                    FROM EmpTimes
+                    WHERE CAST(DT AS DATE) = @DT
+                    GROUP BY EmpID";
+
+                var attOtDict = (await db.QueryAsync(attOtSql, new { DT = attDate }))
+                                .ToDictionary(
+                                    x => (string)x.EmpID,
+                                    x => new
+                                    {
+                                        ExplicitOtHrs = Convert.ToDouble(x.ExplicitOtHrs),
+                                        TotalHrs = Convert.ToDouble(x.TotalHrs)
+                                    },
+                                    StringComparer.OrdinalIgnoreCase);
 
                 foreach (var row in empList)
                 {
@@ -96,7 +129,15 @@ namespace DataAccessLibrary.DAC.Payroll
                     }
                     else
                     {
-                        row.OtHrs = 0;
+                        double attendanceOtHrs = 0;
+                        if (attOtDict.TryGetValue(row.EmpID, out var attVal))
+                        {
+                            attendanceOtHrs = attVal.ExplicitOtHrs > 0
+                                ? attVal.ExplicitOtHrs
+                                : (isSundayOrHoliday ? attVal.TotalHrs : 0);
+                        }
+
+                        row.OtHrs = Math.Round(attendanceOtHrs, 2);
                         row.IsAuthorized = false;
                     }
                 }

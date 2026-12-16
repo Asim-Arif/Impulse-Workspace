@@ -231,12 +231,42 @@ public class AccountsReportingDataAccess : IAccountReportingAccess
                     string sqlDeleteVoucherInfo =
                         "DELETE FROM VoucherInfo WHERE VchrNo = @VchrNo";
 
+                    // Cancel any linked cheque(s) (matching legacy VB6 Vouchers.bas)
+                    await db.ExecuteAsync(@"
+                        UPDATE Cheque
+                        SET [Description] = 'Canceled Due To Voucher Deletion',
+                            chequeType = 'Canceled',
+                            Amount = 0,
+                            Bounced = 0,
+                            Posted = 0
+                        WHERE SNo IN (SELECT CSNo FROM Vouchers WHERE VchrNo = @VchrNo AND ISNULL(CSNo, 0) > 0)",
+                        new { VchrNo = strVchrNo }, tran);
+
                     if (!bDeleteForEdit)
                     {
                         await db.ExecuteAsync("DELETE FROM Advances WHERE AccVoucherNo = @VchrNo", new { VchrNo = strVchrNo }, tran);
                         await db.ExecuteAsync("DELETE FROM AmtCleared WHERE VchrNo = @VchrNo", new { VchrNo = strVchrNo }, tran);
+                        await db.ExecuteAsync(@"
+                            IF OBJECT_ID('dbo.ShortTermAdvanceClearance', 'U') IS NOT NULL
+                               AND OBJECT_ID('dbo.ShortTermAdvanceClearanceDetail', 'U') IS NOT NULL
+                            BEGIN
+                                UPDATE Advances SET Cleared = 0
+                                WHERE EntryID IN (
+                                    SELECT d.Advances_RefID
+                                    FROM ShortTermAdvanceClearanceDetail d
+                                    INNER JOIN ShortTermAdvanceClearance h ON h.EntryID = d.SAC_RefID
+                                    WHERE h.VchrNo = @VchrNo
+                                );
+                                DELETE FROM ShortTermAdvanceClearance WHERE VchrNo = @VchrNo;
+                            END", new { VchrNo = strVchrNo }, tran);
                     }
 
+                    await db.ExecuteAsync(@"
+                        IF OBJECT_ID('dbo.MakerPostedBills_STDeductions', 'U') IS NOT NULL
+                        BEGIN
+                            DELETE FROM MakerPostedBills_STDeductions
+                            WHERE MPB_RefID IN (SELECT EntryID FROM MakerPostedBills WHERE VchrNo = @VchrNo);
+                        END", new { VchrNo = strVchrNo }, tran);
                     await db.ExecuteAsync("DELETE FROM MakerPostedBills WHERE VchrNo = @VchrNo", new { VchrNo = strVchrNo }, tran);
                     await db.ExecuteAsync("DELETE FROM MakerAmtCleared WHERE VchrNo = @VchrNo", new { VchrNo = strVchrNo }, tran);
                     await db.ExecuteAsync("UPDATE VendIssued SET VchrNo = NULL WHERE VchrNo = @VchrNo", new { VchrNo = strVchrNo }, tran);
@@ -244,6 +274,13 @@ public class AccountsReportingDataAccess : IAccountReportingAccess
                     await db.ExecuteAsync("DELETE FROM MakerAdvances WHERE AccVoucherNo = @VchrNo", new { VchrNo = strVchrNo }, tran);
                     await db.ExecuteAsync("DELETE FROM VenderPostedBills WHERE VchrNo = @VchrNo", new { VchrNo = strVchrNo }, tran);
                     await db.ExecuteAsync("DELETE FROM CustomInvoiceAuthorization WHERE VchrNo = @VchrNo", new { VchrNo = strVchrNo }, tran);
+                    await db.ExecuteAsync(@"
+                        IF OBJECT_ID('dbo.FCustAdvancePayments', 'U') IS NOT NULL
+                            UPDATE FCustAdvancePayments SET VchrNo = NULL WHERE VchrNo = @VchrNo;
+                        IF OBJECT_ID('dbo.FCustAdvancePaymentsVouchers', 'U') IS NOT NULL
+                            DELETE FROM FCustAdvancePaymentsVouchers WHERE VchrNo = @VchrNo;
+                        IF OBJECT_ID('dbo.PRC', 'U') IS NOT NULL
+                            DELETE FROM PRC WHERE VchrNo = @VchrNo;", new { VchrNo = strVchrNo }, tran);
 
                     await db.ExecuteAsync(sqlBackupVoucher, new { VchrNo = strVchrNo }, tran);
                     await db.ExecuteAsync(sqlBackupInfo, new { VchrNo = strVchrNo, Username = Username, 

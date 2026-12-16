@@ -1,0 +1,27 @@
+@if (ShowWarningModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" role="dialog" style="background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px); z-index: 10050; font-family: 'Calibri', 'Segoe UI', sans-serif;">
+        <div class="modal-dialog modal-dialog-centered" role="document" style="max-width: 440px;">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
+                <div class="modal-body p-4 text-center">
+                    <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-warning-subtle text-warning mb-3" style="width: 64px; height: 64px;">
+                        <i class="fas fa-clock fa-2x"></i>
+                    </div>
+                    <h5 class="fw-bold text-dark mb-2">Session Expiring Due to Inactivity</h5>
+                    <p class="text-secondary mb-3" style="font-size: 0.92rem;">
+                        You have been inactive for a while. For security, you will be automatically signed out in
+                        <span class="badge bg-danger fs-6 px-2 py-1 mx-1">@SecondsRemaining s</span>
+                    </p>
+                    <div class="d-flex justify-content-center gap-2 mt-4">
+                        <button type="button" class="btn btn-sm btn-outline-secondary px-3" @onclick="SignOutNow">
+                            <i class="fas fa-sign-out-alt me-1"></i> Sign Out Now
+                        </button>
+                        <button type="button" class="btn btn-sm btn-primary px-4 fw-semibold" @onclick="StayLoggedInAsync">
+                            <i class="fas fa-check me-1"></i> Stay Logged In
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}

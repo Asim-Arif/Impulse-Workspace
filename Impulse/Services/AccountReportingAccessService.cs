@@ -1,6 +1,7 @@
 using DataAccessLibrary.Interface.Accounts;
 using DataAccessLibrary.Models.ViewModels;
 using DataAccessLibrary.Models.ViewModels.Accounts;
+using Impulse.Services.Setup;
 using System.Data;
 
 namespace Impulse.Services
@@ -10,11 +11,13 @@ namespace Impulse.Services
         private readonly IVouchersDataAccess _dataAccess;
         private readonly IAuditService _auditService;
         private readonly IAccountReportingAccess _accountReportingAccess;
-        public AccountReportingAccessService(IVouchersDataAccess dataAccess, IAuditService auditService,IAccountReportingAccess accountReportingAccess)
+        private readonly IAuditLogService _auditLog;
+        public AccountReportingAccessService(IVouchersDataAccess dataAccess, IAuditService auditService,IAccountReportingAccess accountReportingAccess, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
             _auditService = auditService;
             _accountReportingAccess = accountReportingAccess;
+            _auditLog = auditLog;
         }
         public async Task<List<BOD_Meeting_Payment_List_ViewModel>> GetBODMeetingPaymentList(DateTime DTFrom, DateTime DTTo, int iStatus = 3, int iBankID = 0)
         {
@@ -64,6 +67,9 @@ namespace Impulse.Services
         public async Task DeleteVoucher(AccountsReportingModel selectedvoucher, string strvoucherno, bool bDeleteForEdit)
         {
             await _accountReportingAccess.DeleteVoucher(selectedvoucher, strvoucherno, bDeleteForEdit);
+            await _auditLog.LogDeleteAsync("Accounts", "Vouchers", strvoucherno,
+                new { VchrNo = strvoucherno, Reason = selectedvoucher?.DeleteReason, DeleteForEdit = bDeleteForEdit },
+                $"Deleted Voucher '{strvoucherno}' (Reason: {selectedvoucher?.DeleteReason})");
         }
 
         public async Task PrepareExpenseReportDataAsync(DateTime dtStart)

@@ -54,6 +54,7 @@ namespace Impulse.Pages.Export.Orders
         public bool IsManualInternalRefEnabled { get; set; } = false;
         private bool _isInternalRefManuallyEdited = false;
         public int AttachmentCount { get; set; } = 0;
+        public bool IsAiPoModalOpen { get; set; } = false;
 
         // lookup lists
         public List<CompanyLookupModel> Companies { get; set; } = new();
@@ -256,6 +257,105 @@ namespace Impulse.Pages.Export.Orders
                 CatalogItems.Clear();
                 QuotationsList.Clear();
             }
+        }
+
+        public async Task OnAiPoAppliedAsync(AiPoImportApplyPayload payload)
+        {
+            if (payload == null) return;
+
+            if (payload.Customer != null)
+            {
+                await OnCustomerSelected(payload.Customer);
+                if (!string.IsNullOrWhiteSpace(payload.Country) && Countries.Any())
+                {
+                    var matchedCountry = Countries.FirstOrDefault(c => string.Equals(c, payload.Country.Trim(), StringComparison.OrdinalIgnoreCase));
+                    if (matchedCountry != null && !string.Equals(Order.Country, matchedCountry, StringComparison.OrdinalIgnoreCase))
+                    {
+                        Order.Country = matchedCountry;
+                        await HandleCustomerCountryChanged();
+                    }
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(payload.OrderNo))
+            {
+                Order.OrderNo = payload.OrderNo.Trim();
+            }
+
+            if (payload.OrderDate.HasValue)
+            {
+                Order.DT = payload.OrderDate.Value;
+                if (string.IsNullOrEmpty(OrderNo))
+                {
+                    await RefreshInternalRef();
+                    // Keep the buyer's PO number as OrderNo
+                    if (!string.IsNullOrWhiteSpace(payload.OrderNo))
+                    {
+                        Order.OrderNo = payload.OrderNo.Trim();
+                    }
+                }
+            }
+
+            if (payload.DeliveryDate.HasValue)
+            {
+                Order.DeliveryDT = payload.DeliveryDate.Value;
+            }
+
+            if (!string.IsNullOrWhiteSpace(payload.Currency))
+            {
+                Order.Currency = payload.Currency.Trim();
+            }
+
+            if (!string.IsNullOrWhiteSpace(payload.TradeTerms))
+            {
+                var tt = TradeTermsList.FirstOrDefault(t =>
+                    t.DropDownValue_Description.Contains(payload.TradeTerms.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                    payload.TradeTerms.Trim().Contains(t.DropDownValue_Description, StringComparison.OrdinalIgnoreCase));
+                Order.TradeTerms = tt?.DropDownValue_Description ?? payload.TradeTerms.Trim();
+            }
+
+            if (!string.IsNullOrWhiteSpace(payload.PaymentTerms))
+            {
+                var pt = PaymentTermsList.FirstOrDefault(p =>
+                    p.DropDownValue_Description.Contains(payload.PaymentTerms.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                    payload.PaymentTerms.Trim().Contains(p.DropDownValue_Description, StringComparison.OrdinalIgnoreCase));
+                Order.PaymentTerms = pt?.DropDownValue_Description ?? payload.PaymentTerms.Trim();
+            }
+
+            if (!string.IsNullOrWhiteSpace(payload.ShippingMode))
+            {
+                var sm = ShippingMethods.FirstOrDefault(s =>
+                    s.DropDownValue_Description.Contains(payload.ShippingMode.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                    payload.ShippingMode.Trim().Contains(s.DropDownValue_Description, StringComparison.OrdinalIgnoreCase));
+                Order.ShippingMode = sm?.DropDownValue_Description ?? payload.ShippingMode.Trim();
+            }
+
+            if (payload.ReplaceExistingItems)
+            {
+                foreach (var existing in Order.OrderItems.Where(x => x.ID > 0))
+                {
+                    DeletedItemIds.Add(existing.ID);
+                }
+                Order.OrderItems.Clear();
+            }
+
+            int nextSort = Order.OrderItems.Any() ? Order.OrderItems.Max(x => x.SortNo) + 1 : 1;
+            foreach (var item in payload.Items)
+            {
+                item.OrderNo = Order.OrderNo;
+                item.SortNo = nextSort++;
+                Order.OrderItems.Add(item);
+            }
+
+            ActiveTab = "ArticleDetail";
+            NotificationService.Notify(new Radzen.NotificationMessage
+            {
+                Severity = Radzen.NotificationSeverity.Success,
+                Summary = "PO Applied",
+                Detail = $"Loaded {payload.Items.Count} item(s) from Purchase Order. Please review and click Save.",
+                Duration = 4500
+            });
+            StateHasChanged();
         }
 
         public async Task OnCountryChanged(string country)

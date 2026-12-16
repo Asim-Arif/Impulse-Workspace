@@ -4,6 +4,7 @@ using DataAccessLibrary.Models.ViewModels.Stock;
 using Impulse.Constants;
 using Impulse.Services;
 using Impulse.Services.Stock;
+using Impulse.Shared.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using System;
@@ -32,6 +33,7 @@ namespace Impulse.Pages.Stock.FinishTransactions
         private ItemViewModel SelectedArticle { get; set; }
 
         private List<FinishTransactionModel> Transactions = new();
+        private StoreSelectionModal? storeSelectionModal;
 
         protected override async Task OnInitializedAsync()
         {
@@ -189,19 +191,28 @@ namespace Impulse.Pages.Stock.FinishTransactions
             }
         }
 
-        private async Task PrintLocationWiseReport()
+        private async Task PrintShelfWiseReportAsync(string reportName, string modalTitle)
         {
             try
             {
-                string formula = "{VItemsWithShelfWiseStock.NetQty} > 0";
+                if (storeSelectionModal == null) return;
+                var result = await storeSelectionModal.ShowAsync(modalTitle);
+                if (!result.Confirmed) return;
+
+                string formula = "{VItemsWithShelfWiseStock.NetQty}>0";
+                if (!result.AllStores && result.SelectedStoreIds.Any())
+                {
+                    string strStoreIDs = string.Join(",", result.SelectedStoreIds);
+                    formula += $" AND {{VStoreShelfs.Store_RefID}} IN[{strStoreIDs}]";
+                }
                 if (SelectedArticle != null && SelectedArticle.ItemID != "0")
                 {
-                    formula += $" and {{VItems.ItemID}} = '{SelectedArticle.ItemID}'";
+                    formula += $" AND {{VItems.ItemID}}='{SelectedArticle.ItemID}'";
                 }
 
                 var req = new ReportRequest
                 {
-                    ReportName = ReportNames.Stock.BinWiseFinishStockStatus,
+                    ReportName = reportName,
                     SelectionFormula = formula
                 };
 
@@ -212,30 +223,12 @@ namespace Impulse.Pages.Stock.FinishTransactions
                 NotificationService.ShowError("Report Error", ex.Message);
             }
         }
+
+        private async Task PrintLocationWiseReport()
+            => await PrintShelfWiseReportAsync(ReportNames.Stock.BinWiseFinishStockStatus, "Select Stores — Location Wise Stock");
 
         private async Task PrintRackWiseReport()
-        {
-            try
-            {
-                string formula = "{VItemsWithShelfWiseStock.NetQty} > 0";
-                if (SelectedArticle != null && SelectedArticle.ItemID != "0")
-                {
-                    formula += $" and {{VItems.ItemID}} = '{SelectedArticle.ItemID}'";
-                }
-
-                var req = new ReportRequest
-                {
-                    ReportName = ReportNames.Stock.RackWiseFinishStockStatus,
-                    SelectionFormula = formula
-                };
-
-                await ReportNavigation.PrintReportAsync(req);
-            }
-            catch (Exception ex)
-            {
-                NotificationService.ShowError("Report Error", ex.Message);
-            }
-        }
+            => await PrintShelfWiseReportAsync(ReportNames.Stock.RackWiseFinishStockStatus, "Select Stores — Rack Wise Stock");
 
         private async Task OnContextPrintSlip(ItemClickEventArgs e)
         {

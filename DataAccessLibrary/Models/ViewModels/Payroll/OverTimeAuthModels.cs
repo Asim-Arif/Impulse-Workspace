@@ -10,6 +10,7 @@ namespace DataAccessLibrary.Models.ViewModels.Payroll
         public string FName { get; set; } = string.Empty;
         public string Rel { get; set; } = string.Empty;
         public string DeptID { get; set; } = string.Empty;
+        public string DeptName { get; set; } = string.Empty;
         public decimal StartingSalary { get; set; }
         public decimal OtRate { get; set; }
         public double OtHrs { get; set; }

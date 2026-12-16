@@ -97,7 +97,7 @@ namespace DataAccessLibrary.DAC.Production
             var p = new DynamicParameters();
             p.Add("@MakerID", filter.VendID);
             p.Add("@DTFrom", filter.DtFrom.Date);
-            p.Add("@DTTo", filter.DtTo.Date.AddDays(1).AddTicks(-1));
+            p.Add("@DTTo", filter.DtTo.Date.AddHours(23).AddMinutes(59).AddSeconds(59));
             p.Add("@CatID", string.IsNullOrWhiteSpace(filter.CatIDs) ? "0" : filter.CatIDs);
             p.Add("@ProcessID", 0);
             p.Add("@MasterPONo", string.IsNullOrWhiteSpace(filter.MasterPONo) ? string.Empty : filter.MasterPONo.Trim());
@@ -262,7 +262,7 @@ namespace DataAccessLibrary.DAC.Production
                 FROM VMakerRepair mr
                 WHERE mr.VendID = @VendID AND mr.VchrNo IS NULL
                   AND (mr.ShowInBilling = 0 OR (mr.ShowInBilling = 1 AND mr.DeductFromBilling = 1))
-                  AND mr.DT >= @DtFrom AND mr.DT <= @DtTo";
+                  AND mr.DT >= @DtFrom AND mr.DT < @DtToNext";
 
             string sql2 = @"
                 SELECT w.EntryID, w.RecieptID, w.DT, w.ItemCode, w.Wastage AS Qty, w.IssRate AS Rate,
@@ -277,12 +277,12 @@ namespace DataAccessLibrary.DAC.Production
                        CAST(1 AS BIT) AS IsFromWastageToDeduct
                 FROM VMakerBilling_WastageToDeduct w
                 WHERE w.VendID = @VendID
-                  AND w.DT >= @DtFrom AND w.DT <= @DtTo";
+                  AND w.DT >= @DtFrom AND w.DT < @DtToNext";
 
             var p = new DynamicParameters();
             p.Add("@VendID", filter.VendID);
             p.Add("@DtFrom", filter.DtFrom.Date);
-            p.Add("@DtTo", filter.DtTo.Date.AddDays(1).AddTicks(-1));
+            p.Add("@DtToNext", filter.DtTo.Date.AddDays(1));
 
             var list1 = (await db.QueryAsync<MakerRepairItem>(sql1, p)).ToList();
             var list2 = (await db.QueryAsync<MakerRepairItem>(sql2, p)).ToList();
