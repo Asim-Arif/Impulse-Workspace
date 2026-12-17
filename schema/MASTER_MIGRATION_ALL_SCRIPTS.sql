@@ -12670,3 +12670,639 @@ BEGIN
 END
 GO
 
+
+
+-- ============================================================================
+-- Order Status Valuation & Customer-wise Booked Inventory Valuation Reports
+-- 4 Stored Procedures for Crystal Reports (database-independent & idempotent)
+-- Uses dbo.GeneralData (DataName = 'PackingProcessID') instead of hardcoded ProcessID.
+-- ============================================================================
+
+IF NOT EXISTS (SELECT 1 FROM dbo.GeneralData WHERE DataName = 'PackingProcessID')
+BEGIN
+    INSERT INTO dbo.GeneralData (DataName, DataValue) VALUES ('PackingProcessID', '22');
+END
+GO
+
+-- ============================================================================
+-- 1. Order Status Valuation â€” Shipped / Un-Shipped (Finalized Dispatch)
+--    Crystal Report: OrderStatusValuation_Shipped.rpt
+-- ============================================================================
+CREATE OR ALTER PROCEDURE dbo.SP_OrderStatusValuation_Shipped
+    @DTFrom   DATETIME,
+    @DTTo     DATETIME,
+    @CustCode VARCHAR(50) = '',
+    @OrderNo  VARCHAR(50) = '',
+    @ItemCode VARCHAR(50) = '',
+    @Status   VARCHAR(20) = 'ALL'
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @FromDate DATE = CAST(@DTFrom AS DATE);
+    DECLARE @ToDate   DATE = CAST(@DTTo AS DATE);
+    SET @CustCode = LTRIM(RTRIM(ISNULL(@CustCode, '')));
+    SET @OrderNo  = LTRIM(RTRIM(ISNULL(@OrderNo, '')));
+    SET @ItemCode = LTRIM(RTRIM(ISNULL(@ItemCode, '')));
+    SET @Status   = UPPER(LTRIM(RTRIM(ISNULL(@Status, 'ALL'))));
+
+    ;WITH OrderLines AS (
+        SELECT
+            o.CustCode,
+            ISNULL(fc.Name, o.CustCode) AS CustomerName,
+            o.OrderNo,
+            ISNULL(o.InternalRefNo, '') AS InternalRefNo,
+            o.DT AS OrderDate,
+            COALESCE(NULLIF(oi.DeliveryDT, '1900-01-01'), NULLIF(o.DeliveryDT, '1900-01-01')) AS TargetDate,
+            oi.CompItemCode AS ArticleCode,
+            ISNULL(oi.ItemCode, oi.CompItemCode) AS CustArticleCode,
+            ISNULL(i.ItemName, '') AS Description,
+            SUM(ISNULL(oi.Qty, 0)) AS OrderQty,
+            CAST(ISNULL(i.ReadyFinishPrice, 0) AS DECIMAL(18, 2)) AS UnitPrice,
+            CAST(ISNULL(i.FillingPrice, 0) AS DECIMAL(18, 2)) AS SemiFinishRate
+        FROM dbo.FCustomerOrders o
+        INNER JOIN dbo.FOrderItems oi ON oi.OrderNo = o.OrderNo
+        INNER JOIN dbo.Items i ON i.ItemID = oi.CompItemCode
+        LEFT JOIN dbo.ForeignCustomers fc ON fc.CustCode = o.CustCode AND fc.Country = o.Country
+        WHERE CAST(o.DT AS DATE) BETWEEN @FromDate AND @ToDate
+          AND (@CustCode = '' OR @CustCode = '0' OR o.CustCode = @CustCode)
+          AND (@OrderNo = '' OR o.OrderNo LIKE '%' + @OrderNo + '%')
+          AND (@ItemCode = '' OR oi.CompItemCode LIKE '%' + @ItemCode + '%' OR oi.ItemCode LIKE '%' + @ItemCode + '%')
+        GROUP BY
+            o.CustCode, ISNULL(fc.Name, o.CustCode), o.OrderNo, ISNULL(o.InternalRefNo, ''),
+            o.DT, COALESCE(NULLIF(oi.DeliveryDT, '1900-01-01'), NULLIF(o.DeliveryDT, '1900-01-01')),
+            oi.CompItemCode, ISNULL(oi.ItemCode, oi.CompItemCode), ISNULL(i.ItemName, ''),
+            ISNULL(i.ReadyFinishPrice, 0), ISNULL(i.FillingPrice, 0)
+    ),
+    ShippedAgg AS (
+        SELECT
+            d.OrderNo,
+            d.ItemCode AS ArticleCode,
+            SUM(ISNULL(d.Qty, 0)) AS ShippedQty
+        FROM dbo.VDispatchListDetail_Adv d
+        INNER JOIN dbo.DispatchList dl ON dl.EntryID = d.RefID
+        WHERE ISNULL(dl.Finalyzed, 0) = 1
+        GROUP BY d.OrderNo, d.ItemCode
+    ),
+    FinishStockAgg AS (
+        SELECT ItemID, SUM(ISNULL(InHand, 0)) AS FinishStockQty
+        FROM dbo.VItems_WithFinishedStock_Simple
+        GROUP BY ItemID
+    ),
+    SFStockAgg AS (
+        SELECT ItemID, SUM(ISNULL(Qty, 0)) AS SFStockQty
+        FROM dbo.VItemSFStock
+        GROUP BY ItemID
+    ),
+    NextShipDate AS (
+        SELECT
+            sd.OrderNo,
+            COALESCE(
+                NULLIF(sd.DT5, '1900-01-01'),
+                NULLIF(sd.DT4, '1900-01-01'),
+                NULLIF(sd.DT3, '1900-01-01'),
+                NULLIF(sd.DT2, '1900-01-01'),
+                NULLIF(sd.DT1, '1900-01-01'),
+                NULLIF(sd.OriginalDelivery, '1900-01-01')
+            ) AS ExpectedDispatchDate
+        FROM dbo.FCustomerOrders_ShippingDates sd
+    ),
+    FinalData AS (
+        SELECT
+            ol.CustCode,
+            ol.CustomerName,
+            ol.OrderNo,
+            ol.InternalRefNo,
+            ol.OrderDate,
+            ol.TargetDate,
+            ISNULL(nsd.ExpectedDispatchDate, ol.TargetDate) AS ExpectedDispatchDate,
+            ol.ArticleCode,
+            ol.CustArticleCode,
+            ol.Description,
+            ol.OrderQty,
+            ISNULL(sa.ShippedQty, 0) AS ShippedQty,
+            CASE WHEN ol.OrderQty - ISNULL(sa.ShippedQty, 0) > 0 THEN ol.OrderQty - ISNULL(sa.ShippedQty, 0) ELSE 0 END AS UnShippedQty,
+            ol.UnitPrice,
+            CAST(ol.OrderQty * ol.UnitPrice AS DECIMAL(18, 2)) AS OrderValue,
+            CAST(ISNULL(sa.ShippedQty, 0) * ol.UnitPrice AS DECIMAL(18, 2)) AS ShippedValue,
+            CAST((CASE WHEN ol.OrderQty - ISNULL(sa.ShippedQty, 0) > 0 THEN ol.OrderQty - ISNULL(sa.ShippedQty, 0) ELSE 0 END) * ol.UnitPrice AS DECIMAL(18, 2)) AS UnShippedValue,
+            CASE
+                WHEN ISNULL(sa.ShippedQty, 0) >= ol.OrderQty AND ol.OrderQty > 0 THEN 'Shipped'
+                WHEN ISNULL(sa.ShippedQty, 0) > 0 THEN 'Partial'
+                ELSE 'Un-Shipped'
+            END AS OrderStatus,
+            ISNULL(fs.FinishStockQty, 0) AS FinishStockQty,
+            CAST(ISNULL(fs.FinishStockQty, 0) * ol.UnitPrice AS DECIMAL(18, 2)) AS FinishStockValue,
+            ISNULL(sf.SFStockQty, 0) AS SFStockQty,
+            CAST(ISNULL(sf.SFStockQty, 0) * ol.SemiFinishRate AS DECIMAL(18, 2)) AS SFStockValue,
+            CAST((ISNULL(fs.FinishStockQty, 0) * ol.UnitPrice) + (ISNULL(sf.SFStockQty, 0) * ol.SemiFinishRate) AS DECIMAL(18, 2)) AS TotalInventoryValue
+        FROM OrderLines ol
+        LEFT JOIN ShippedAgg sa ON sa.OrderNo = ol.OrderNo AND sa.ArticleCode = ol.ArticleCode
+        LEFT JOIN FinishStockAgg fs ON fs.ItemID = ol.ArticleCode
+        LEFT JOIN SFStockAgg sf ON sf.ItemID = ol.ArticleCode
+        LEFT JOIN NextShipDate nsd ON nsd.OrderNo = ol.OrderNo
+    )
+    SELECT *
+    FROM FinalData
+    WHERE @Status = 'ALL'
+       OR (@Status = 'SHIPPED' AND OrderStatus = 'Shipped')
+       OR (@Status = 'PARTIAL' AND OrderStatus = 'Partial')
+       OR (@Status IN ('UNSHIPPED', 'UN-SHIPPED') AND OrderStatus = 'Un-Shipped')
+    ORDER BY CustCode, OrderDate, OrderNo, ArticleCode;
+END
+GO
+
+-- ============================================================================
+-- 2. Order Status Valuation â€” Packed / Un-Packed (GeneralData: PackingProcessID)
+--    Crystal Report: OrderStatusValuation_Packed.rpt
+-- ============================================================================
+CREATE OR ALTER PROCEDURE dbo.SP_OrderStatusValuation_Packed
+    @DTFrom   DATETIME,
+    @DTTo     DATETIME,
+    @CustCode VARCHAR(50) = '',
+    @OrderNo  VARCHAR(50) = '',
+    @ItemCode VARCHAR(50) = '',
+    @Status   VARCHAR(20) = 'ALL'
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @FromDate DATE = CAST(@DTFrom AS DATE);
+    DECLARE @ToDate   DATE = CAST(@DTTo AS DATE);
+    SET @CustCode = LTRIM(RTRIM(ISNULL(@CustCode, '')));
+    SET @OrderNo  = LTRIM(RTRIM(ISNULL(@OrderNo, '')));
+    SET @ItemCode = LTRIM(RTRIM(ISNULL(@ItemCode, '')));
+    SET @Status   = UPPER(LTRIM(RTRIM(ISNULL(@Status, 'ALL'))));
+
+    DECLARE @PackedProcessID INT = 0;
+    SELECT TOP 1 @PackedProcessID = TRY_CAST(LTRIM(RTRIM(DataValue)) AS INT)
+    FROM dbo.GeneralData
+    WHERE DataName = 'PackingProcessID';
+    SET @PackedProcessID = ISNULL(@PackedProcessID, 0);
+
+    DECLARE @PackedProcessName VARCHAR(150) = '';
+    SELECT TOP 1 @PackedProcessName = ISNULL(Description, '')
+    FROM dbo.Processes
+    WHERE ProcessID = @PackedProcessID;
+
+    ;WITH OrderLines AS (
+        SELECT
+            o.CustCode,
+            ISNULL(fc.Name, o.CustCode) AS CustomerName,
+            o.OrderNo,
+            ISNULL(o.InternalRefNo, '') AS InternalRefNo,
+            o.DT AS OrderDate,
+            COALESCE(NULLIF(oi.DeliveryDT, '1900-01-01'), NULLIF(o.DeliveryDT, '1900-01-01')) AS TargetDate,
+            oi.CompItemCode AS ArticleCode,
+            ISNULL(oi.ItemCode, oi.CompItemCode) AS CustArticleCode,
+            ISNULL(i.ItemName, '') AS Description,
+            SUM(ISNULL(oi.Qty, 0)) AS OrderQty,
+            CAST(ISNULL(i.ReadyFinishPrice, 0) AS DECIMAL(18, 2)) AS UnitPrice,
+            CAST(ISNULL(i.FillingPrice, 0) AS DECIMAL(18, 2)) AS SemiFinishRate
+        FROM dbo.FCustomerOrders o
+        INNER JOIN dbo.FOrderItems oi ON oi.OrderNo = o.OrderNo
+        INNER JOIN dbo.Items i ON i.ItemID = oi.CompItemCode
+        LEFT JOIN dbo.ForeignCustomers fc ON fc.CustCode = o.CustCode AND fc.Country = o.Country
+        WHERE CAST(o.DT AS DATE) BETWEEN @FromDate AND @ToDate
+          AND (@CustCode = '' OR @CustCode = '0' OR o.CustCode = @CustCode)
+          AND (@OrderNo = '' OR o.OrderNo LIKE '%' + @OrderNo + '%')
+          AND (@ItemCode = '' OR oi.CompItemCode LIKE '%' + @ItemCode + '%' OR oi.ItemCode LIKE '%' + @ItemCode + '%')
+        GROUP BY
+            o.CustCode, ISNULL(fc.Name, o.CustCode), o.OrderNo, ISNULL(o.InternalRefNo, ''),
+            o.DT, COALESCE(NULLIF(oi.DeliveryDT, '1900-01-01'), NULLIF(o.DeliveryDT, '1900-01-01')),
+            oi.CompItemCode, ISNULL(oi.ItemCode, oi.CompItemCode), ISNULL(i.ItemName, ''),
+            ISNULL(i.ReadyFinishPrice, 0), ISNULL(i.FillingPrice, 0)
+    ),
+    PackedAgg AS (
+        SELECT
+            vrd.OrderNo,
+            vrd.ItemCode AS ArticleCode,
+            SUM(CASE WHEN ISNULL(vrd.RcvdQty, 0) - ISNULL(vrd.ReWorkQty, 0) - ISNULL(vrd.Wastage, 0) > 0
+                     THEN ISNULL(vrd.RcvdQty, 0) - ISNULL(vrd.ReWorkQty, 0) - ISNULL(vrd.Wastage, 0)
+                     ELSE 0 END) AS PackedQty
+        FROM dbo.VendRcvdDetail vrd
+        WHERE vrd.ProcessID = @PackedProcessID
+          AND ISNULL(vrd.ReqAuth, 0) = 0
+        GROUP BY vrd.OrderNo, vrd.ItemCode
+    ),
+    FinishStockAgg AS (
+        SELECT ItemID, SUM(ISNULL(InHand, 0)) AS FinishStockQty
+        FROM dbo.VItems_WithFinishedStock_Simple
+        GROUP BY ItemID
+    ),
+    SFStockAgg AS (
+        SELECT ItemID, SUM(ISNULL(Qty, 0)) AS SFStockQty
+        FROM dbo.VItemSFStock
+        GROUP BY ItemID
+    ),
+    NextShipDate AS (
+        SELECT
+            sd.OrderNo,
+            COALESCE(
+                NULLIF(sd.DT5, '1900-01-01'),
+                NULLIF(sd.DT4, '1900-01-01'),
+                NULLIF(sd.DT3, '1900-01-01'),
+                NULLIF(sd.DT2, '1900-01-01'),
+                NULLIF(sd.DT1, '1900-01-01'),
+                NULLIF(sd.OriginalDelivery, '1900-01-01')
+            ) AS ExpectedDispatchDate
+        FROM dbo.FCustomerOrders_ShippingDates sd
+    ),
+    FinalData AS (
+        SELECT
+            ol.CustCode,
+            ol.CustomerName,
+            ol.OrderNo,
+            ol.InternalRefNo,
+            ol.OrderDate,
+            ol.TargetDate,
+            ISNULL(nsd.ExpectedDispatchDate, ol.TargetDate) AS ExpectedDispatchDate,
+            ol.ArticleCode,
+            ol.CustArticleCode,
+            ol.Description,
+            ol.OrderQty,
+            ISNULL(pa.PackedQty, 0) AS PackedQty,
+            CASE WHEN ol.OrderQty - ISNULL(pa.PackedQty, 0) > 0 THEN ol.OrderQty - ISNULL(pa.PackedQty, 0) ELSE 0 END AS UnPackedQty,
+            ol.UnitPrice,
+            CAST(ol.OrderQty * ol.UnitPrice AS DECIMAL(18, 2)) AS OrderValue,
+            CAST(ISNULL(pa.PackedQty, 0) * ol.UnitPrice AS DECIMAL(18, 2)) AS PackedValue,
+            CAST((CASE WHEN ol.OrderQty - ISNULL(pa.PackedQty, 0) > 0 THEN ol.OrderQty - ISNULL(pa.PackedQty, 0) ELSE 0 END) * ol.UnitPrice AS DECIMAL(18, 2)) AS UnPackedValue,
+            CASE
+                WHEN ISNULL(pa.PackedQty, 0) >= ol.OrderQty AND ol.OrderQty > 0 THEN 'Packed'
+                WHEN ISNULL(pa.PackedQty, 0) > 0 THEN 'Partial'
+                ELSE 'Un-Packed'
+            END AS OrderStatus,
+            ISNULL(fs.FinishStockQty, 0) AS FinishStockQty,
+            CAST(ISNULL(fs.FinishStockQty, 0) * ol.UnitPrice AS DECIMAL(18, 2)) AS FinishStockValue,
+            ISNULL(sf.SFStockQty, 0) AS SFStockQty,
+            CAST(ISNULL(sf.SFStockQty, 0) * ol.SemiFinishRate AS DECIMAL(18, 2)) AS SFStockValue,
+            CAST((ISNULL(fs.FinishStockQty, 0) * ol.UnitPrice) + (ISNULL(sf.SFStockQty, 0) * ol.SemiFinishRate) AS DECIMAL(18, 2)) AS TotalInventoryValue,
+            @PackedProcessName AS PackedProcessName
+        FROM OrderLines ol
+        LEFT JOIN PackedAgg pa ON pa.OrderNo = ol.OrderNo AND pa.ArticleCode = ol.ArticleCode
+        LEFT JOIN FinishStockAgg fs ON fs.ItemID = ol.ArticleCode
+        LEFT JOIN SFStockAgg sf ON sf.ItemID = ol.ArticleCode
+        LEFT JOIN NextShipDate nsd ON nsd.OrderNo = ol.OrderNo
+    )
+    SELECT *
+    FROM FinalData
+    WHERE @Status = 'ALL'
+       OR (@Status IN ('PACKED', 'SHIPPED') AND OrderStatus = 'Packed')
+       OR (@Status = 'PARTIAL' AND OrderStatus = 'Partial')
+       OR (@Status IN ('UNPACKED', 'UN-PACKED', 'UNSHIPPED', 'UN-SHIPPED') AND OrderStatus = 'Un-Packed')
+    ORDER BY CustCode, OrderDate, OrderNo, ArticleCode;
+END
+GO
+
+-- ============================================================================
+-- 3. Customer-wise Booked Inventory Valuation â€” Lot-wise
+--    Crystal Report: BookedInventoryValuation_Lotwise.rpt
+--    WIP Value = LotQtyWIP * Items.FillingPrice | Packed Value = PackedQty * Items.ReadyFinishPrice
+-- ============================================================================
+CREATE OR ALTER PROCEDURE dbo.SP_BookedInventoryValuation_Lotwise
+    @DTFrom   DATETIME,
+    @DTTo     DATETIME,
+    @CustCode VARCHAR(50) = '',
+    @OrderNo  VARCHAR(50) = '',
+    @ItemCode VARCHAR(50) = '',
+    @Status   VARCHAR(20) = 'ALL',
+    @LotNo    VARCHAR(50) = ''
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @FromDate DATE = CAST(@DTFrom AS DATE);
+    DECLARE @ToDate   DATE = CAST(@DTTo AS DATE);
+    SET @CustCode = LTRIM(RTRIM(ISNULL(@CustCode, '')));
+    SET @OrderNo  = LTRIM(RTRIM(ISNULL(@OrderNo, '')));
+    SET @ItemCode = LTRIM(RTRIM(ISNULL(@ItemCode, '')));
+    SET @Status   = UPPER(LTRIM(RTRIM(ISNULL(@Status, 'ALL'))));
+    SET @LotNo    = LTRIM(RTRIM(ISNULL(@LotNo, '')));
+
+    DECLARE @PackedProcessID INT = 0;
+    SELECT TOP 1 @PackedProcessID = TRY_CAST(LTRIM(RTRIM(DataValue)) AS INT)
+    FROM dbo.GeneralData
+    WHERE DataName = 'PackingProcessID';
+    SET @PackedProcessID = ISNULL(@PackedProcessID, 0);
+
+    ;WITH OrderLines AS (
+        SELECT
+            o.CustCode,
+            ISNULL(fc.Name, o.CustCode) AS CustomerName,
+            o.OrderNo,
+            ISNULL(o.InternalRefNo, '') AS InternalRefNo,
+            o.DT AS OrderDate,
+            COALESCE(NULLIF(oi.DeliveryDT, '1900-01-01'), NULLIF(o.DeliveryDT, '1900-01-01')) AS TargetDate,
+            oi.CompItemCode AS ArticleCode,
+            ISNULL(oi.ItemCode, oi.CompItemCode) AS CustArticleCode,
+            ISNULL(i.ItemName, '') AS Description,
+            SUM(ISNULL(oi.Qty, 0)) AS OrderQty,
+            CAST(ISNULL(i.ReadyFinishPrice, 0) AS DECIMAL(18, 2)) AS UnitPrice,
+            CAST(ISNULL(i.FillingPrice, 0) AS DECIMAL(18, 2)) AS SemiFinishRate
+        FROM dbo.FCustomerOrders o
+        INNER JOIN dbo.FOrderItems oi ON oi.OrderNo = o.OrderNo
+        INNER JOIN dbo.Items i ON i.ItemID = oi.CompItemCode
+        LEFT JOIN dbo.ForeignCustomers fc ON fc.CustCode = o.CustCode AND fc.Country = o.Country
+        WHERE CAST(o.DT AS DATE) BETWEEN @FromDate AND @ToDate
+          AND (@CustCode = '' OR @CustCode = '0' OR o.CustCode = @CustCode)
+          AND (@OrderNo = '' OR o.OrderNo LIKE '%' + @OrderNo + '%')
+          AND (@ItemCode = '' OR oi.CompItemCode LIKE '%' + @ItemCode + '%' OR oi.ItemCode LIKE '%' + @ItemCode + '%')
+        GROUP BY
+            o.CustCode, ISNULL(fc.Name, o.CustCode), o.OrderNo, ISNULL(o.InternalRefNo, ''),
+            o.DT, COALESCE(NULLIF(oi.DeliveryDT, '1900-01-01'), NULLIF(o.DeliveryDT, '1900-01-01')),
+            oi.CompItemCode, ISNULL(oi.ItemCode, oi.CompItemCode), ISNULL(i.ItemName, ''),
+            ISNULL(i.ReadyFinishPrice, 0), ISNULL(i.FillingPrice, 0)
+    ),
+    OrderLots AS (
+        SELECT DISTINCT vid.OrderNo, vid.ItemCode AS ArticleCode, vid.LotNo
+        FROM dbo.VendIssdDetail vid
+        INNER JOIN OrderLines ol ON ol.OrderNo = vid.OrderNo AND ol.ArticleCode = vid.ItemCode
+        WHERE ISNULL(vid.LotNo, '') <> '' AND vid.LotNo <> '0'
+          AND (@LotNo = '' OR vid.LotNo LIKE '%' + @LotNo + '%')
+        UNION
+        SELECT DISTINCT vrd.OrderNo, vrd.ItemCode AS ArticleCode, vrd.LotNo
+        FROM dbo.VendRcvdDetail vrd
+        INNER JOIN OrderLines ol ON ol.OrderNo = vrd.OrderNo AND ol.ArticleCode = vrd.ItemCode
+        WHERE ISNULL(vrd.LotNo, '') <> '' AND vrd.LotNo <> '0'
+          AND (@LotNo = '' OR vrd.LotNo LIKE '%' + @LotNo + '%')
+    ),
+    PackedByLot AS (
+        SELECT
+            vrd.OrderNo,
+            vrd.ItemCode AS ArticleCode,
+            vrd.LotNo,
+            SUM(CASE WHEN ISNULL(vrd.RcvdQty, 0) - ISNULL(vrd.ReWorkQty, 0) - ISNULL(vrd.Wastage, 0) > 0
+                     THEN ISNULL(vrd.RcvdQty, 0) - ISNULL(vrd.ReWorkQty, 0) - ISNULL(vrd.Wastage, 0)
+                     ELSE 0 END) AS PackedQty
+        FROM dbo.VendRcvdDetail vrd
+        INNER JOIN OrderLots l ON l.OrderNo = vrd.OrderNo AND l.ArticleCode = vrd.ItemCode AND l.LotNo = vrd.LotNo
+        WHERE vrd.ProcessID = @PackedProcessID
+          AND ISNULL(vrd.ReqAuth, 0) = 0
+        GROUP BY vrd.OrderNo, vrd.ItemCode, vrd.LotNo
+    ),
+    RunningByLot AS (
+        SELECT
+            rl.OrderNo,
+            rl.ItemCode AS ArticleCode,
+            rl.LotNo,
+            SUM(CASE WHEN rl.ProcessID <> @PackedProcessID THEN ISNULL(rl.Qty, 0) ELSE 0 END) AS WIPQty,
+            MAX(rl.Description) AS CurrentProcess
+        FROM dbo.VRunningLots_Simple rl
+        INNER JOIN OrderLots l ON l.OrderNo = rl.OrderNo AND l.ArticleCode = rl.ItemCode AND l.LotNo = rl.LotNo
+        GROUP BY rl.OrderNo, rl.ItemCode, rl.LotNo
+    ),
+    FinishStockAgg AS (
+        SELECT ItemID, SUM(ISNULL(InHand, 0)) AS FinishStockQty
+        FROM dbo.VItems_WithFinishedStock_Simple
+        GROUP BY ItemID
+    ),
+    SFStockAgg AS (
+        SELECT ItemID, SUM(ISNULL(Qty, 0)) AS SFStockQty
+        FROM dbo.VItemSFStock
+        GROUP BY ItemID
+    ),
+    NextShipDate AS (
+        SELECT
+            sd.OrderNo,
+            COALESCE(
+                NULLIF(sd.DT5, '1900-01-01'),
+                NULLIF(sd.DT4, '1900-01-01'),
+                NULLIF(sd.DT3, '1900-01-01'),
+                NULLIF(sd.DT2, '1900-01-01'),
+                NULLIF(sd.DT1, '1900-01-01'),
+                NULLIF(sd.OriginalDelivery, '1900-01-01')
+            ) AS ExpectedDispatchDate
+        FROM dbo.FCustomerOrders_ShippingDates sd
+    ),
+    FinalData AS (
+        SELECT
+            ol.CustCode,
+            ol.CustomerName,
+            ol.OrderNo,
+            ol.InternalRefNo,
+            ol.OrderDate,
+            ol.TargetDate,
+            ISNULL(nsd.ExpectedDispatchDate, ol.TargetDate) AS ExpectedDispatchDate,
+            l.LotNo,
+            ol.ArticleCode,
+            ol.CustArticleCode,
+            ol.Description,
+            ol.OrderQty,
+            ISNULL(r.WIPQty, 0) AS LotQtyWIP,
+            ISNULL(r.CurrentProcess, CASE WHEN ISNULL(p.PackedQty, 0) > 0 THEN 'Packed' ELSE '' END) AS CurrentProcess,
+            ISNULL(p.PackedQty, 0) AS PackedQty,
+            ol.UnitPrice,
+            ol.SemiFinishRate,
+            CAST(ol.OrderQty * ol.UnitPrice AS DECIMAL(18, 2)) AS OrderQtyValue,
+            CAST(ISNULL(r.WIPQty, 0) * ol.SemiFinishRate AS DECIMAL(18, 2)) AS WIPValue,
+            CAST(ISNULL(p.PackedQty, 0) * ol.UnitPrice AS DECIMAL(18, 2)) AS PackedValue,
+            CASE
+                WHEN ISNULL(p.PackedQty, 0) > 0 AND ISNULL(r.WIPQty, 0) = 0 THEN 'Packed'
+                WHEN ISNULL(p.PackedQty, 0) > 0 AND ISNULL(r.WIPQty, 0) > 0 THEN 'Partial'
+                ELSE 'WIP'
+            END AS OrderStatus,
+            ISNULL(fs.FinishStockQty, 0) AS FinishStockQty,
+            CAST(ISNULL(fs.FinishStockQty, 0) * ol.UnitPrice AS DECIMAL(18, 2)) AS FinishStockValue,
+            ISNULL(sf.SFStockQty, 0) AS SFStockQty,
+            CAST(ISNULL(sf.SFStockQty, 0) * ol.SemiFinishRate AS DECIMAL(18, 2)) AS SFStockValue,
+            CAST((ISNULL(fs.FinishStockQty, 0) * ol.UnitPrice) + (ISNULL(sf.SFStockQty, 0) * ol.SemiFinishRate) AS DECIMAL(18, 2)) AS TotalInventoryValue
+        FROM OrderLines ol
+        INNER JOIN OrderLots l ON l.OrderNo = ol.OrderNo AND l.ArticleCode = ol.ArticleCode
+        LEFT JOIN PackedByLot p ON p.OrderNo = l.OrderNo AND p.ArticleCode = l.ArticleCode AND p.LotNo = l.LotNo
+        LEFT JOIN RunningByLot r ON r.OrderNo = l.OrderNo AND r.ArticleCode = l.ArticleCode AND r.LotNo = l.LotNo
+        LEFT JOIN FinishStockAgg fs ON fs.ItemID = ol.ArticleCode
+        LEFT JOIN SFStockAgg sf ON sf.ItemID = ol.ArticleCode
+        LEFT JOIN NextShipDate nsd ON nsd.OrderNo = ol.OrderNo
+    )
+    SELECT *
+    FROM FinalData
+    WHERE @Status = 'ALL'
+       OR (@Status IN ('PACKED', 'SHIPPED') AND OrderStatus = 'Packed')
+       OR (@Status = 'PARTIAL' AND OrderStatus = 'Partial')
+       OR (@Status IN ('WIP', 'UNPACKED', 'UN-PACKED', 'UNSHIPPED', 'UN-SHIPPED') AND OrderStatus = 'WIP')
+    ORDER BY CustCode, OrderDate, OrderNo, ArticleCode, LotNo;
+END
+GO
+
+-- ============================================================================
+-- 4. Customer-wise Booked Inventory Valuation â€” Order-wise
+--    Crystal Report: BookedInventoryValuation_Orderwise.rpt
+--    WIP Value = WIPQty * Items.FillingPrice | Packed Value = PackedQty * Items.ReadyFinishPrice
+-- ============================================================================
+CREATE OR ALTER PROCEDURE dbo.SP_BookedInventoryValuation_Orderwise
+    @DTFrom   DATETIME,
+    @DTTo     DATETIME,
+    @CustCode VARCHAR(50) = '',
+    @OrderNo  VARCHAR(50) = '',
+    @ItemCode VARCHAR(50) = '',
+    @Status   VARCHAR(20) = 'ALL'
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @FromDate DATE = CAST(@DTFrom AS DATE);
+    DECLARE @ToDate   DATE = CAST(@DTTo AS DATE);
+    SET @CustCode = LTRIM(RTRIM(ISNULL(@CustCode, '')));
+    SET @OrderNo  = LTRIM(RTRIM(ISNULL(@OrderNo, '')));
+    SET @ItemCode = LTRIM(RTRIM(ISNULL(@ItemCode, '')));
+    SET @Status   = UPPER(LTRIM(RTRIM(ISNULL(@Status, 'ALL'))));
+
+    DECLARE @PackedProcessID INT = 0;
+    SELECT TOP 1 @PackedProcessID = TRY_CAST(LTRIM(RTRIM(DataValue)) AS INT)
+    FROM dbo.GeneralData
+    WHERE DataName = 'PackingProcessID';
+    SET @PackedProcessID = ISNULL(@PackedProcessID, 0);
+
+    ;WITH OrderLines AS (
+        SELECT
+            o.CustCode,
+            ISNULL(fc.Name, o.CustCode) AS CustomerName,
+            o.OrderNo,
+            ISNULL(o.InternalRefNo, '') AS InternalRefNo,
+            o.DT AS OrderDate,
+            COALESCE(NULLIF(oi.DeliveryDT, '1900-01-01'), NULLIF(o.DeliveryDT, '1900-01-01')) AS TargetDate,
+            oi.CompItemCode AS ArticleCode,
+            ISNULL(oi.ItemCode, oi.CompItemCode) AS CustArticleCode,
+            ISNULL(i.ItemName, '') AS Description,
+            SUM(ISNULL(oi.Qty, 0)) AS OrderQty,
+            CAST(ISNULL(i.ReadyFinishPrice, 0) AS DECIMAL(18, 2)) AS UnitPrice,
+            CAST(ISNULL(i.FillingPrice, 0) AS DECIMAL(18, 2)) AS SemiFinishRate
+        FROM dbo.FCustomerOrders o
+        INNER JOIN dbo.FOrderItems oi ON oi.OrderNo = o.OrderNo
+        INNER JOIN dbo.Items i ON i.ItemID = oi.CompItemCode
+        LEFT JOIN dbo.ForeignCustomers fc ON fc.CustCode = o.CustCode AND fc.Country = o.Country
+        WHERE CAST(o.DT AS DATE) BETWEEN @FromDate AND @ToDate
+          AND (@CustCode = '' OR @CustCode = '0' OR o.CustCode = @CustCode)
+          AND (@OrderNo = '' OR o.OrderNo LIKE '%' + @OrderNo + '%')
+          AND (@ItemCode = '' OR oi.CompItemCode LIKE '%' + @ItemCode + '%' OR oi.ItemCode LIKE '%' + @ItemCode + '%')
+        GROUP BY
+            o.CustCode, ISNULL(fc.Name, o.CustCode), o.OrderNo, ISNULL(o.InternalRefNo, ''),
+            o.DT, COALESCE(NULLIF(oi.DeliveryDT, '1900-01-01'), NULLIF(o.DeliveryDT, '1900-01-01')),
+            oi.CompItemCode, ISNULL(oi.ItemCode, oi.CompItemCode), ISNULL(i.ItemName, ''),
+            ISNULL(i.ReadyFinishPrice, 0), ISNULL(i.FillingPrice, 0)
+    ),
+    OrderLots AS (
+        SELECT DISTINCT vid.OrderNo, vid.ItemCode AS ArticleCode, vid.LotNo
+        FROM dbo.VendIssdDetail vid
+        INNER JOIN OrderLines ol ON ol.OrderNo = vid.OrderNo AND ol.ArticleCode = vid.ItemCode
+        WHERE ISNULL(vid.LotNo, '') <> '' AND vid.LotNo <> '0'
+        UNION
+        SELECT DISTINCT vrd.OrderNo, vrd.ItemCode AS ArticleCode, vrd.LotNo
+        FROM dbo.VendRcvdDetail vrd
+        INNER JOIN OrderLines ol ON ol.OrderNo = vrd.OrderNo AND ol.ArticleCode = vrd.ItemCode
+        WHERE ISNULL(vrd.LotNo, '') <> '' AND vrd.LotNo <> '0'
+    ),
+    ClosedLots AS (
+        SELECT DISTINCT vrd.OrderNo, vrd.ItemCode AS ArticleCode, vrd.LotNo
+        FROM dbo.VendRcvdDetail vrd
+        INNER JOIN OrderLots l ON l.OrderNo = vrd.OrderNo AND l.ArticleCode = vrd.ItemCode AND l.LotNo = vrd.LotNo
+        WHERE vrd.ProcessID = @PackedProcessID
+          AND ISNULL(vrd.ReqAuth, 0) = 0
+    ),
+    LotCounts AS (
+        SELECT
+            l.OrderNo,
+            l.ArticleCode,
+            COUNT(*) AS NoOfLots,
+            SUM(CASE WHEN cl.LotNo IS NOT NULL THEN 1 ELSE 0 END) AS NoOfLotsClosed,
+            SUM(CASE WHEN cl.LotNo IS NULL THEN 1 ELSE 0 END) AS NoOfLotsOpened
+        FROM OrderLots l
+        LEFT JOIN ClosedLots cl ON cl.OrderNo = l.OrderNo AND cl.ArticleCode = l.ArticleCode AND cl.LotNo = l.LotNo
+        GROUP BY l.OrderNo, l.ArticleCode
+    ),
+    PackedAgg AS (
+        SELECT
+            vrd.OrderNo,
+            vrd.ItemCode AS ArticleCode,
+            SUM(CASE WHEN ISNULL(vrd.RcvdQty, 0) - ISNULL(vrd.ReWorkQty, 0) - ISNULL(vrd.Wastage, 0) > 0
+                     THEN ISNULL(vrd.RcvdQty, 0) - ISNULL(vrd.ReWorkQty, 0) - ISNULL(vrd.Wastage, 0)
+                     ELSE 0 END) AS PackedQty
+        FROM dbo.VendRcvdDetail vrd
+        INNER JOIN OrderLines ol ON ol.OrderNo = vrd.OrderNo AND ol.ArticleCode = vrd.ItemCode
+        WHERE vrd.ProcessID = @PackedProcessID
+          AND ISNULL(vrd.ReqAuth, 0) = 0
+        GROUP BY vrd.OrderNo, vrd.ItemCode
+    ),
+    WIPAgg AS (
+        SELECT
+            rl.OrderNo,
+            rl.ItemCode AS ArticleCode,
+            SUM(CASE WHEN rl.ProcessID <> @PackedProcessID THEN ISNULL(rl.Qty, 0) ELSE 0 END) AS WIPQty
+        FROM dbo.VRunningLots_Simple rl
+        INNER JOIN OrderLines ol ON ol.OrderNo = rl.OrderNo AND ol.ArticleCode = rl.ItemCode
+        GROUP BY rl.OrderNo, rl.ItemCode
+    ),
+    FinishStockAgg AS (
+        SELECT ItemID, SUM(ISNULL(InHand, 0)) AS FinishStockQty
+        FROM dbo.VItems_WithFinishedStock_Simple
+        GROUP BY ItemID
+    ),
+    SFStockAgg AS (
+        SELECT ItemID, SUM(ISNULL(Qty, 0)) AS SFStockQty
+        FROM dbo.VItemSFStock
+        GROUP BY ItemID
+    ),
+    NextShipDate AS (
+        SELECT
+            sd.OrderNo,
+            COALESCE(
+                NULLIF(sd.DT5, '1900-01-01'),
+                NULLIF(sd.DT4, '1900-01-01'),
+                NULLIF(sd.DT3, '1900-01-01'),
+                NULLIF(sd.DT2, '1900-01-01'),
+                NULLIF(sd.DT1, '1900-01-01'),
+                NULLIF(sd.OriginalDelivery, '1900-01-01')
+            ) AS ExpectedDispatchDate
+        FROM dbo.FCustomerOrders_ShippingDates sd
+    ),
+    FinalData AS (
+        SELECT
+            ol.CustCode,
+            ol.CustomerName,
+            ol.OrderNo,
+            ol.InternalRefNo,
+            ol.OrderDate,
+            ol.TargetDate,
+            ISNULL(nsd.ExpectedDispatchDate, ol.TargetDate) AS ExpectedDispatchDate,
+            ISNULL(lc.NoOfLots, 0) AS NoOfLots,
+            ISNULL(lc.NoOfLotsClosed, 0) AS NoOfLotsClosed,
+            ISNULL(lc.NoOfLotsOpened, 0) AS NoOfLotsOpened,
+            ol.ArticleCode,
+            ol.CustArticleCode,
+            ol.Description,
+            ol.OrderQty,
+            ISNULL(w.WIPQty, 0) AS WIPQty,
+            ISNULL(p.PackedQty, 0) AS PackedQty,
+            ol.UnitPrice,
+            ol.SemiFinishRate,
+            CAST(ol.OrderQty * ol.UnitPrice AS DECIMAL(18, 2)) AS OrderQtyValue,
+            CAST(ISNULL(w.WIPQty, 0) * ol.SemiFinishRate AS DECIMAL(18, 2)) AS WIPValue,
+            CAST(ISNULL(p.PackedQty, 0) * ol.UnitPrice AS DECIMAL(18, 2)) AS PackedValue,
+            CASE
+                WHEN ISNULL(p.PackedQty, 0) >= ol.OrderQty AND ol.OrderQty > 0 THEN 'Packed'
+                WHEN ISNULL(p.PackedQty, 0) > 0 THEN 'Partial'
+                ELSE 'Un-Packed'
+            END AS OrderStatus,
+            ISNULL(fs.FinishStockQty, 0) AS FinishStockQty,
+            CAST(ISNULL(fs.FinishStockQty, 0) * ol.UnitPrice AS DECIMAL(18, 2)) AS FinishStockValue,
+            ISNULL(sf.SFStockQty, 0) AS SFStockQty,
+            CAST(ISNULL(sf.SFStockQty, 0) * ol.SemiFinishRate AS DECIMAL(18, 2)) AS SFStockValue,
+            CAST((ISNULL(fs.FinishStockQty, 0) * ol.UnitPrice) + (ISNULL(sf.SFStockQty, 0) * ol.SemiFinishRate) AS DECIMAL(18, 2)) AS TotalInventoryValue
+        FROM OrderLines ol
+        LEFT JOIN LotCounts lc ON lc.OrderNo = ol.OrderNo AND lc.ArticleCode = ol.ArticleCode
+        LEFT JOIN PackedAgg p ON p.OrderNo = ol.OrderNo AND p.ArticleCode = ol.ArticleCode
+        LEFT JOIN WIPAgg w ON w.OrderNo = ol.OrderNo AND w.ArticleCode = ol.ArticleCode
+        LEFT JOIN FinishStockAgg fs ON fs.ItemID = ol.ArticleCode
+        LEFT JOIN SFStockAgg sf ON sf.ItemID = ol.ArticleCode
+        LEFT JOIN NextShipDate nsd ON nsd.OrderNo = ol.OrderNo
+    )
+    SELECT *
+    FROM FinalData
+    WHERE @Status = 'ALL'
+       OR (@Status IN ('PACKED', 'SHIPPED') AND OrderStatus = 'Packed')
+       OR (@Status = 'PARTIAL' AND OrderStatus = 'Partial')
+       OR (@Status IN ('UNPACKED', 'UN-PACKED', 'UNSHIPPED', 'UN-SHIPPED') AND OrderStatus = 'Un-Packed')
+    ORDER BY CustCode, OrderDate, OrderNo, ArticleCode;
+END
+GO
+

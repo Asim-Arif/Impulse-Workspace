@@ -155,6 +155,8 @@ namespace Impulse.Pages.Stock.VendGateRcvd
 
         private async Task Save(bool saveAndNew)
         {
+            if (isSaving) return;
+
             if (SelectedVendor == null || SelectedOrder == null)
             {
                 NotificationService.Notify(new Radzen.NotificationMessage { Severity = Radzen.NotificationSeverity.Warning, Summary = "Validation", Detail = "Please select a Vendor and an Order No." });
@@ -174,11 +176,11 @@ namespace Impulse.Pages.Stock.VendGateRcvd
                 return;
             }
 
+            isSaving = true;
+            StateHasChanged();
+
             try
             {
-                isSaving = true;
-                StateHasChanged();
-                
                 string rcvId = await _vendGateRcvdService.SaveVendorReceivingAsync(request, "Current_User_Here"); // Replace with actual user context if available
                 
                 NotificationService.Notify(new Radzen.NotificationMessage { Severity = Radzen.NotificationSeverity.Success, Summary = "Success", Detail = $"Saved Successfully. Rcv ID: {rcvId}" });

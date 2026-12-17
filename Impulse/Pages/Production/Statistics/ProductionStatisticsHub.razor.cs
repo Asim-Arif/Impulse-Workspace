@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using DataAccessLibrary.Models.ViewModels;
+using Impulse.Components.Production;
+using Impulse.Constants;
 using Impulse.Services;
 using Impulse.Services.Payroll;
 using Impulse.Services.Production;
@@ -24,6 +26,13 @@ namespace Impulse.Pages.Production.Statistics
         private DateRangeWithSubHeadsSelectModal deptEmpDateRangeModal = null!;
         private DateSingleWithSelectModal singleDeptModal = null!;
         private DateRangeModal rangeModal = null!;
+
+        // Order Status & Booked Inventory Valuation Modal State
+        private bool IsValuationModalOpen { get; set; } = false;
+        private string ValuationModalTitle { get; set; } = "Order Status Valuation";
+        private string ValuationReportKey { get; set; } = string.Empty;
+        private string ValuationStatusMode { get; set; } = "Shipped";
+        private bool ValuationShowLotFilter { get; set; } = false;
 
         private List<GenericDropDownModel> departmentOptions = new();
         private List<GenericDropDownModel> allEmployeeOptions = new();
@@ -48,7 +57,11 @@ namespace Impulse.Pages.Production.Statistics
             new StatCard { Name = "Running Lots Valuewise", Icon = "fas fa-file-invoice-dollar" },
             new StatCard { Name = "Running Lots (Stock Order)", Icon = "fas fa-boxes-packing" },
             new StatCard { Name = "Lots Packed", Icon = "fas fa-box-open" },
-            new StatCard { Name = "Production Item List", Icon = "fas fa-layer-group" }
+            new StatCard { Name = "Production Item List", Icon = "fas fa-layer-group" },
+            new StatCard { Name = "Order Status Valuation (Shipped)", Icon = "fas fa-shipping-fast" },
+            new StatCard { Name = "Order Status Valuation (Packed)", Icon = "fas fa-box" },
+            new StatCard { Name = "Booked Inventory Valuation (Lot-wise)", Icon = "fas fa-boxes-stacked" },
+            new StatCard { Name = "Booked Inventory Valuation (Order-wise)", Icon = "fas fa-clipboard-list" }
         };
 
         protected override async Task OnInitializedAsync()
@@ -198,6 +211,22 @@ namespace Impulse.Pages.Production.Statistics
                 else if (name == "Production Item List")
                 {
                     NavigationManager.NavigateTo("/production/item-list");
+                }
+                else if (name == "Order Status Valuation (Shipped)")
+                {
+                    OpenValuationModal("shipped", name, "Shipped", showLot: false);
+                }
+                else if (name == "Order Status Valuation (Packed)")
+                {
+                    OpenValuationModal("packed", name, "Packed", showLot: false);
+                }
+                else if (name == "Booked Inventory Valuation (Lot-wise)")
+                {
+                    OpenValuationModal("lotwise", name, "Lotwise", showLot: true);
+                }
+                else if (name == "Booked Inventory Valuation (Order-wise)")
+                {
+                    OpenValuationModal("orderwise", name, "Packed", showLot: false);
                 }
             }
             catch (Exception ex)
@@ -462,6 +491,72 @@ namespace Impulse.Pages.Production.Statistics
             };
 
             await ReportNavigation.PrintReportAsync(req);
+        }
+
+        private void OpenValuationModal(string reportKey, string title, string statusMode, bool showLot)
+        {
+            ValuationReportKey = reportKey;
+            ValuationModalTitle = title;
+            ValuationStatusMode = statusMode;
+            ValuationShowLotFilter = showLot;
+            IsValuationModalOpen = true;
+            StateHasChanged();
+        }
+
+        private async Task HandleValuationModalSubmitAsync(OrderValuationFilterSelection sel)
+        {
+            try
+            {
+                string reportName = ValuationReportKey switch
+                {
+                    "shipped"   => ReportNames.Export.OrderStatusValuationShipped,
+                    "packed"    => ReportNames.Export.OrderStatusValuationPacked,
+                    "lotwise"   => ReportNames.Export.BookedInventoryValuationLotwise,
+                    "orderwise" => ReportNames.Export.BookedInventoryValuationOrderwise,
+                    _ => ReportNames.Export.OrderStatusValuationShipped
+                };
+
+                var parameters = new Dictionary<string, object>
+                {
+                    { "@DTFrom", sel.DateFrom },
+                    { "@DTTo", sel.DateTo },
+                    { "@CustCode", sel.CustCode },
+                    { "@OrderNo", sel.OrderNo },
+                    { "@ItemCode", sel.ItemCode },
+                    { "@Status", sel.Status }
+                };
+
+                if (ValuationReportKey == "lotwise")
+                {
+                    parameters["@LotNo"] = sel.LotNo;
+                }
+
+                var req = new ReportRequest
+                {
+                    ReportName = reportName,
+                    SelectionFormula = string.Empty,
+                    Parameters = parameters,
+                    FormulaValues = new Dictionary<string, object>
+                    {
+                        { "DateRange", $"'{sel.DateFrom:dd-MMM-yyyy} to {sel.DateTo:dd-MMM-yyyy}'" }
+                    }
+                };
+
+                IsValuationModalOpen = false;
+                StateHasChanged();
+
+                await ReportNavigation.PrintReportAsync(req);
+            }
+            catch (Exception ex)
+            {
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Error,
+                    Summary = "Report Execution Failed",
+                    Detail = ex.Message,
+                    Duration = 5000
+                });
+            }
         }
     }
 }

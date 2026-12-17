@@ -18,7 +18,7 @@
                         @(!string.IsNullOrWhiteSpace(creditNoteNo) ? $"Credit Note: {creditNoteNo}" : "Generate Credit Note")
                     </h5>
                     <small class="text-secondary">
-                        Complaint Ref: @(complaint?.ComplaintNo ?? $"#{effectiveComplaintId}") | Customer: @(complaint?.CustCode ?? "-") (@(complaint?.Country ?? "-"))
+                        Complaint Ref: @(complaint?.ComplaintNo ?? $"#{effectiveComplaintId}") | Customer: @(complaint?.CustCode ?? "-")@(!HideCustomerName ? $" ({complaint?.Country ?? "-"})" : "")
                     </small>
                 </div>
 
@@ -119,7 +119,7 @@
                                 <div class="col-md-3">
                                     <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.8rem;">Customer</label>
                                     <input type="text" class="form-control form-control-sm bg-light"
-                                           value="@($"{complaint.CustCode} ({complaint.Country})")" readonly />
+                                           value="@(HideCustomerName ? complaint.CustCode : $"{complaint.CustCode} ({complaint.Country})")" readonly />
                                 </div>
                             </div>
 

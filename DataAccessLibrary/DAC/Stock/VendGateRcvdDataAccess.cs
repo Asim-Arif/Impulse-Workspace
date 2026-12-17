@@ -97,8 +97,56 @@ namespace DataAccessLibrary.DAC.Stock
         public async Task<string> SaveVendorReceivingAsync(VendGateRcvdSaveRequest request, string currentUser)
         {
             using var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
-            using IDbConnection connection = new SqlConnection(_config.GetConnectionString("DefaultConnection"));
-            
+            using var connection = new SqlConnection(_config.GetConnectionString("DefaultConnection"));
+            await connection.OpenAsync();
+
+            // Serialize concurrent saves for the same PO to prevent rapid double/triple-click duplicates
+            if (!string.IsNullOrWhiteSpace(request.OrderNo))
+            {
+                string lockResource = $"VendGateRcvd_{request.OrderNo.Trim()}";
+                int lockResult = await connection.ExecuteScalarAsync<int>(
+                    @"DECLARE @res INT;
+                      EXEC @res = sp_getapplock @Resource = @Resource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+                      SELECT @res;",
+                    new { Resource = lockResource });
+
+                if (lockResult < 0)
+                {
+                    throw new InvalidOperationException($"Another receiving save is currently in progress for Order [{request.OrderNo}]. Please wait and refresh.");
+                }
+
+                // Re-verify live remaining quantities from VVendOrdersToRcv so an already-received PO cannot be saved again
+                var liveRows = await connection.QueryAsync(
+                    "SELECT MaterialID, ISNULL(QtyToRcv, 0) AS QtyToRcv FROM VVendOrdersToRcv WHERE PONo = @OrderNo",
+                    new { OrderNo = request.OrderNo });
+
+                var livePending = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+                foreach (var r in liveRows)
+                {
+                    string matId = Convert.ToString(r.MaterialID) ?? string.Empty;
+                    double qtyRem = r.QtyToRcv != null ? Convert.ToDouble(r.QtyToRcv) : 0d;
+                    if (livePending.TryGetValue(matId, out double existing))
+                        livePending[matId] = existing + qtyRem;
+                    else
+                        livePending[matId] = qtyRem;
+                }
+
+                var itemsToSave = request.ReceivedItems.Where(x => x.QtyRcvd > 0).ToList();
+                if (!livePending.Any() || itemsToSave.All(i => !livePending.TryGetValue(i.MaterialID ?? string.Empty, out double rem) || rem <= 0))
+                {
+                    throw new InvalidOperationException($"Order [{request.OrderNo}] has already been received.");
+                }
+
+                // Refresh QtyToRcv from live DB values before computing ExtraQtyRcvd
+                foreach (var item in itemsToSave)
+                {
+                    if (livePending.TryGetValue(item.MaterialID ?? string.Empty, out double rem))
+                    {
+                        item.QtyToRcv = rem;
+                    }
+                }
+            }
+
             // 1. Generate new RcvID: RCV-ddMMyy-XXX
             string prefix = $"RCV-{request.RcvDate:ddMMyy}-";
             string nextIdSql = $@"

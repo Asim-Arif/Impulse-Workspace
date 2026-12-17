@@ -26,6 +26,9 @@ namespace Impulse.Pages.QMS.CAPA
         [Inject] private NavigationManager NavigationManager { get; set; } = null!;
         [Inject] private NotificationService NotificationServiceManager { get; set; } = null!;
         [Inject] private IUserPermissionService PermissionService { get; set; } = null!;
+        [Inject] private IDBHelperService DbHelper { get; set; } = null!;
+
+        private bool HideCustomerName { get; set; } = false;
 
         private bool IsEditMode => Id > 0;
         private string activeTab = "step1";
@@ -43,6 +46,16 @@ namespace Impulse.Pages.QMS.CAPA
             try
             {
                 await PermissionService.InitializeAsync();
+                try
+                {
+                    string? hideVal = await DbHelper.getGeneralDataValueAsync("HideCustomerName");
+                    HideCustomerName = string.Equals(hideVal?.Trim(), "True", StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(hideVal?.Trim(), "1", StringComparison.Ordinal);
+                }
+                catch
+                {
+                    HideCustomerName = false;
+                }
                 canCloseCapa = PermissionService.IsAdministrator || PermissionService.HasOptionAccess("CloseCAPA");
 
                 if (IsEditMode)

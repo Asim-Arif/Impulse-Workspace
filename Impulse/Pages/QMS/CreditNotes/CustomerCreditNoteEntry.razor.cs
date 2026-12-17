@@ -25,6 +25,9 @@ namespace Impulse.Pages.QMS.CreditNotes
         [Inject] private NavigationManager NavigationManager { get; set; } = null!;
         [Inject] private NotificationService NotificationServiceManager { get; set; } = null!;
         [Inject] private IUserPermissionService PermissionService { get; set; } = null!;
+        [Inject] private IDBHelperService DbHelper { get; set; } = null!;
+
+        private bool HideCustomerName { get; set; } = false;
 
         private int effectiveComplaintId => ComplaintId > 0 ? ComplaintId : (QueryComplaintId ?? 0);
 
@@ -47,6 +50,16 @@ namespace Impulse.Pages.QMS.CreditNotes
             try
             {
                 await PermissionService.InitializeAsync();
+                try
+                {
+                    string? hideVal = await DbHelper.getGeneralDataValueAsync("HideCustomerName");
+                    HideCustomerName = string.Equals(hideVal?.Trim(), "True", StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(hideVal?.Trim(), "1", StringComparison.Ordinal);
+                }
+                catch
+                {
+                    HideCustomerName = false;
+                }
 
                 if (effectiveComplaintId > 0)
                 {

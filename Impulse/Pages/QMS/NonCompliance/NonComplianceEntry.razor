@@ -90,7 +90,7 @@
                                     <div class="col-md-3">
                                         <span class="text-secondary fw-semibold d-block">Customer:</span>
                                         <span class="fw-bold text-dark">@model.CustCode</span>
-                                        @if (!string.IsNullOrWhiteSpace(model.Country))
+                                        @if (!HideCustomerName && !string.IsNullOrWhiteSpace(model.Country))
                                         {
                                             <span class="text-muted ms-1">(@model.Country)</span>
                                         }

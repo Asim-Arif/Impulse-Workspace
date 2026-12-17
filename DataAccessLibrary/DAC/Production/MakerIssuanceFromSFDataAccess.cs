@@ -162,6 +162,13 @@ namespace DataAccessLibrary.DAC.Production
 
         public async Task<long> SaveSFIssuanceAsync(CreateSFIssuanceHeaderModel header, List<CreateSFIssuanceLineModel> lines, string userName, int userId, string machineName)
         {
+            if (header == null || header.VendID <= 0)
+                throw new InvalidOperationException("A valid Maker (VendID) is required before saving Semi-Finish Issuance.");
+            if (header.ProcessID <= 0)
+                throw new InvalidOperationException("A valid Process (ProcessID) is required before saving Semi-Finish Issuance.");
+            if (lines == null || !lines.Any())
+                throw new InvalidOperationException("At least one issuance line is required.");
+
             using IDbConnection db = new SqlConnection(ConnectionString);
             db.Open();
             using var trans = db.BeginTransaction();

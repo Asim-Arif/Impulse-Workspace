@@ -819,7 +819,13 @@ namespace Impulse.Pages.Production.MakerIssuanceFromSF
                 SelectedLocation = null;
                 SelectedOrder = null;
                 ReturnProcesses = new List<ProcessPOLookupModel>(Processes);
-                Header = new CreateSFIssuanceHeaderModel();
+                Header = new CreateSFIssuanceHeaderModel
+                {
+                    VendID = SelectedMaker?.VendID ?? 0,
+                    ProcessID = SelectedProcess?.ProcessID ?? 0,
+                    ReturnProcessID = SelectedReturnProcess?.ProcessID ?? SelectedProcess?.ProcessID ?? 0,
+                    IssEmpID = SelectedIssEmp?.EmpID ?? string.Empty
+                };
             }
             else if (SelectedPlannedAllocation != null)
             {
@@ -882,6 +888,11 @@ namespace Impulse.Pages.Production.MakerIssuanceFromSF
                     }
                 }
 
+                Header.VendID = SelectedMaker.VendID;
+                Header.ProcessID = SelectedProcess.ProcessID;
+                Header.ItemID = string.IsNullOrWhiteSpace(Header.ItemID)
+                    ? (StagedLines.FirstOrDefault()?.ItemCode ?? string.Empty)
+                    : Header.ItemID;
                 Header.IssEmpID = SelectedIssEmp?.EmpID ?? "";
                 Header.ReturnProcessID = SelectedReturnProcess?.ProcessID ?? SelectedProcess.ProcessID;
 

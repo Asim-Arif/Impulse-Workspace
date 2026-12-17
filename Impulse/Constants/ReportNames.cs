@@ -189,6 +189,10 @@ namespace Impulse.Constants
             public const string OrderCheckSheet = Folder + "OrderCheckSheet.rpt";
             public const string TrackRemainingQty = Folder + "Track_Remaining_Qty.rpt";
             public const string CustomerOrderMakerPOStatus = Folder + "CustomerOrder_MakerPO_Status.rpt";
+            public const string OrderStatusValuationShipped = Folder + "OrderStatusValuation_Shipped.rpt";
+            public const string OrderStatusValuationPacked = Folder + "OrderStatusValuation_Packed.rpt";
+            public const string BookedInventoryValuationLotwise = Folder + "BookedInventoryValuation_Lotwise.rpt";
+            public const string BookedInventoryValuationOrderwise = Folder + "BookedInventoryValuation_Orderwise.rpt";
         }
 
         // Stock Subfolder

@@ -1,0 +1,181 @@
+@using Impulse.Services
+@using Impulse.Services.Export
+@inject ICustomerOrderService CustomerOrderService
+@inject IDBHelperService DbHelper
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+
+@if (IsOpen)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5); z-index: 1055;" role="dialog">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 560px;">
+            <div class="modal-content border-0 shadow-lg" style="background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(12px); border-radius: 14px;">
+                <div class="modal-header border-bottom py-3 px-4">
+                    <h5 class="modal-title fw-bold text-primary d-flex align-items-center">
+                        <i class="fas fa-file-invoice-dollar me-2"></i> @Title
+                    </h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal" disabled="@IsProcessing"></button>
+                </div>
+
+                <div class="modal-body p-4" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
+                    <div class="row g-3 mb-3">
+                        <div class="col-6">
+                            <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.85rem;">
+                                Order Date From <span class="text-danger">*</span>
+                            </label>
+                            <input type="date" class="form-control form-control-sm"
+                                   value="@DateFrom.ToString("yyyy-MM-dd")"
+                                   @onchange="OnDateFromChanged"
+                                   style="height: 35px; font-size: 0.875rem;" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.85rem;">
+                                Order Date To <span class="text-danger">*</span>
+                            </label>
+                            <input type="date" class="form-control form-control-sm"
+                                   value="@DateTo.ToString("yyyy-MM-dd")"
+                                   @onchange="OnDateToChanged"
+                                   style="height: 35px; font-size: 0.875rem;" />
+                        </div>
+                    </div>
+
+                    <div class="mb-3" style="position: relative; z-index: 1050;">
+                        <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.85rem;">
+                            Customer
+                        </label>
+                        <BlazoredTypeahead SearchMethod="SearchCustomers"
+                                           Value="SelectedCustomer"
+                                           ValueChanged="OnCustomerChanged"
+                                           ValueExpression="@(() => SelectedCustomer)"
+                                           TValue="DataAccessLibrary.Models.ViewModels.Export.CustomerLookupModel"
+                                           TItem="DataAccessLibrary.Models.ViewModels.Export.CustomerLookupModel"
+                                           Placeholder="Select Customer..."
+                                           EnableDropDown="true"
+                                           MaximumSuggestions="1000">
+                            <SelectedTemplate>@FormatCustomer(context)</SelectedTemplate>
+                            <ResultTemplate>@FormatCustomer(context)</ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
+
+                    <div class="mb-3" style="position: relative; z-index: 1040;">
+                        <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.85rem;">
+                            @(HideCustomerName ? "Internal Ref #" : "Order #")
+                            @if (IsLoadingOrders)
+                            {
+                                <span class="spinner-border spinner-border-sm ms-2 text-primary" style="width: 0.75rem; height: 0.75rem;"></span>
+                            }
+                        </label>
+                        <BlazoredTypeahead SearchMethod="SearchOrders"
+                                           Value="SelectedOrder"
+                                           ValueChanged="OnOrderChanged"
+                                           ValueExpression="@(() => SelectedOrder)"
+                                           TValue="Impulse.Components.Production.OrderValuationOrderOption"
+                                           TItem="Impulse.Components.Production.OrderValuationOrderOption"
+                                           Placeholder="Select Order..."
+                                           EnableDropDown="true"
+                                           MaximumSuggestions="1000">
+                            <SelectedTemplate>@FormatOrder(context)</SelectedTemplate>
+                            <ResultTemplate>@FormatOrder(context)</ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
+
+                    <div class="mb-3" style="position: relative; z-index: 1030;">
+                        <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.85rem;">
+                            Article / Item Code
+                            @if (IsLoadingItems)
+                            {
+                                <span class="spinner-border spinner-border-sm ms-2 text-primary" style="width: 0.75rem; height: 0.75rem;"></span>
+                            }
+                        </label>
+                        <BlazoredTypeahead SearchMethod="SearchItems"
+                                           Value="SelectedItem"
+                                           ValueChanged="OnItemChanged"
+                                           ValueExpression="@(() => SelectedItem)"
+                                           TValue="Impulse.Components.Production.OrderValuationItemOption"
+                                           TItem="Impulse.Components.Production.OrderValuationItemOption"
+                                           Placeholder="Select Article / Item..."
+                                           EnableDropDown="true"
+                                           MaximumSuggestions="1000">
+                            <SelectedTemplate>@FormatItem(context)</SelectedTemplate>
+                            <ResultTemplate>@FormatItem(context)</ResultTemplate>
+                        </BlazoredTypeahead>
+                    </div>
+
+                    <div class="row g-3 mb-1" style="position: relative; z-index: 1020;">
+                        <div class="@(ShowLotFilter ? "col-6" : "col-12")">
+                            <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.85rem;">
+                                Status
+                            </label>
+                            <select class="form-select form-select-sm" @bind="SelectedStatus" style="height: 35px; font-size: 0.875rem;">
+                                @foreach (var opt in StatusOptions)
+                                {
+                                    <option value="@opt.Value">@opt.Label</option>
+                                }
+                            </select>
+                        </div>
+                        @if (ShowLotFilter)
+                        {
+                            <div class="col-6">
+                                <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.85rem;">
+                                    Lot #
+                                </label>
+                                <input type="text" class="form-control form-control-sm"
+                                       placeholder="All lots (optional)..."
+                                       @bind="LotNo"
+                                       style="height: 35px; font-size: 0.875rem;" />
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="modal-footer border-top py-3 px-4 bg-light rounded-bottom-4">
+                    <button type="button" class="btn btn-outline-secondary btn-sm px-3" @onclick="CloseModal" disabled="@IsProcessing">
+                        <i class="fas fa-times me-1"></i> Cancel
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm px-4 shadow-sm" @onclick="SubmitAsync" disabled="@IsProcessing">
+                        @if (IsProcessing)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                            <span>Printing...</span>
+                        }
+                        else
+                        {
+                            <i class="fas fa-print me-1"></i>
+                            <span>Print Report</span>
+                        }
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .blazored-typeahead {
+        height: 35px !important;
+        font-size: 0.875rem !important;
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+        box-sizing: border-box !important;
+    }
+    .blazored-typeahead__input, .blazored-typeahead__controls {
+        height: 33px !important;
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+        box-sizing: border-box !important;
+    }
+    .blazored-typeahead__input-mask, .blazored-typeahead__input-mask-wrapper {
+        height: 33px !important;
+        display: flex !important;
+        align-items: center !important;
+        box-sizing: border-box !important;
+        max-width: 100% !important;
+        overflow: hidden !important;
+        white-space: nowrap !important;
+        text-overflow: ellipsis !important;
+    }
+    .blazored-typeahead__input-icon {
+        padding: 0 0.5rem !important;
+        display: flex !important;
+        align-items: center !important;
+    }
+</style>

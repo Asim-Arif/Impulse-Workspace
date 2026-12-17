@@ -92,7 +92,7 @@
                                 <span class="fw-semibold text-secondary" style="font-size: 0.88rem;">Linked References: Customer Complaint &amp; Non-Compliance</span>
                                 @if (!string.IsNullOrWhiteSpace(model.CustCode))
                                 {
-                                    <span class="badge bg-light text-secondary border">@model.CustCode (@model.Country)</span>
+                                    <span class="badge bg-light text-secondary border">@model.CustCode@(!HideCustomerName && !string.IsNullOrWhiteSpace(model.Country) ? $" ({model.Country})" : "")</span>
                                 }
                             </div>
                             <span class="text-muted small">
@@ -111,8 +111,8 @@
                                             <span class="fw-bold text-dark" style="font-size: 0.82rem; text-transform: uppercase;">Customer Complaint Reference</span>
                                         </div>
                                         <div class="row g-2" style="font-size: 0.85rem;">
-                                            <div class="col-sm-4 text-muted">Customer / Country:</div>
-                                            <div class="col-sm-8 fw-semibold text-dark">@(model.CustCode ?? "-") / @(model.Country ?? "-")</div>
+                                            <div class="col-sm-4 text-muted">@(HideCustomerName ? "Customer:" : "Customer / Country:")</div>
+                                            <div class="col-sm-8 fw-semibold text-dark">@(HideCustomerName ? (model.CustCode ?? "-") : $"{model.CustCode ?? "-"} / {model.Country ?? "-"}")</div>
 
                                             <div class="col-sm-4 text-muted">Complaint #:</div>
                                             <div class="col-sm-8 fw-semibold text-primary">@(model.ComplaintNo ?? "-")</div>
