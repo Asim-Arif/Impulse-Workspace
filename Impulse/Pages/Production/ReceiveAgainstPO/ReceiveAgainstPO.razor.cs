@@ -121,6 +121,20 @@ namespace Impulse.Pages.Production.ReceiveAgainstPO
                     return;
                 }
 
+                if (string.IsNullOrWhiteSpace(searchResult.MasterPONo))
+                {
+                    NotificationService.Notify(new Radzen.NotificationMessage
+                    {
+                        Severity = Radzen.NotificationSeverity.Error,
+                        Summary = "Not a Master PO",
+                        Detail = $"[{searchResult.RecieptID}] is a regular Lot Issuance, not a Master PO. Please receive it on the 'Receive Lot' page instead.",
+                        Duration = 6000
+                    });
+                    MasterPO = null;
+                    Lines.Clear();
+                    return;
+                }
+
                 if (!searchResult.Authorized)
                 {
                     NotificationService.Notify(new Radzen.NotificationMessage
@@ -150,6 +164,21 @@ namespace Impulse.Pages.Production.ReceiveAgainstPO
                 }
 
                 var fetchedLines = await ReceiveService.GetMasterPOLinesAsync(searchResult.EntryID);
+                var existingLotLine = fetchedLines.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l.LotNo) && l.LotNo != "0");
+                if (existingLotLine != null)
+                {
+                    NotificationService.Notify(new Radzen.NotificationMessage
+                    {
+                        Severity = Radzen.NotificationSeverity.Error,
+                        Summary = "Lot Issuance Detected",
+                        Detail = $"[{searchResult.RecieptID}] belongs to Lot [{existingLotLine.LotNo}], not a Master PO. Please receive it on the 'Receive Lot' page instead.",
+                        Duration = 6000
+                    });
+                    MasterPO = null;
+                    Lines.Clear();
+                    return;
+                }
+
                 if (fetchedLines.Any() && fetchedLines.All(l => l.IsFullyReceived))
                 {
                     NotificationService.Notify(new Radzen.NotificationMessage

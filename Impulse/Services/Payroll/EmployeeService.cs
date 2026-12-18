@@ -73,9 +73,9 @@ namespace Impulse.Services.Payroll
             }
         }
 
-        public async Task<string> GetNextEmpIDAsync(string deptId)
+        public async Task<string> GetNextEmpIDAsync(string deptId, bool isTempEmp = false)
         {
-            return await _dataAccess.GetNextEmpIDAsync(deptId);
+            return await _dataAccess.GetNextEmpIDAsync(deptId, isTempEmp);
         }
 
         public async Task<string> GetEmployeePrefixAsync()

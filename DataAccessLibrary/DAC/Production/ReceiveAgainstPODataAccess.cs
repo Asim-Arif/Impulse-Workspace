@@ -30,7 +30,7 @@ namespace DataAccessLibrary.DAC.Production
             using IDbConnection db = new SqlConnection(ConnectionString);
             string searchVal = receiptId.Trim();
 
-            string sql = @"SELECT TOP 1 VI.EntryID, VI.RecieptID, VI.VendID, ISNULL(M.VenderName, 'N/A') AS VendorName, ISNULL(M.VendID1, '') AS VendID1,
+            string sql = @"SELECT TOP 1 VI.EntryID, VI.RecieptID, ISNULL(VI.MasterPONo, '') AS MasterPONo, VI.VendID, ISNULL(M.VenderName, 'N/A') AS VendorName, ISNULL(M.VendID1, '') AS VendID1,
                                   VI.ProcessID, ISNULL(P.Description, 'N/A') AS ProcessName, ISNULL(VI.ItemID, '') AS ItemID, VI.DT,
                                   VI.Authorized, ISNULL(VI.Closed, 0) AS Closed, ISNULL(VI.IssEmpID, '') AS IssEmpID,
                                   ISNULL(VI.ExcessQtyPercentage, 50) AS ExcessQtyPercentage,
@@ -99,6 +99,15 @@ namespace DataAccessLibrary.DAC.Production
                 if (recentDuplicateId.HasValue && recentDuplicateId.Value > 0)
                 {
                     throw new InvalidOperationException($"Duplicate receiving blocked: Entry #{recentDuplicateId.Value} was just posted for this PO a moment ago.");
+                }
+
+                // 0b. Guard against receiving a regular Lot Issuance on the Receive Against PO screen
+                string? masterPoNo = await db.ExecuteScalarAsync<string?>(
+                    "SELECT ISNULL(MasterPONo, '') FROM VendIssued WHERE EntryID = @IssuanceRefID",
+                    new { header.IssuanceRefID }, trans);
+                if (string.IsNullOrWhiteSpace(masterPoNo))
+                {
+                    throw new InvalidOperationException("This issuance is a regular Lot Issuance, not a Master PO. Please receive it on the 'Receive Lot' page instead.");
                 }
 
                 // 1. Insert Header into VendReceived

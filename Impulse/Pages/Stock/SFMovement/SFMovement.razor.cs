@@ -306,6 +306,8 @@ namespace Impulse.Pages.Stock.SFMovement
 
         private async Task SaveMovementAsync()
         {
+            if (IsSaving) return;
+
             if (SelectedArticle == null)
             {
                 NotificationService.ShowWarning("Validation", "Please select an Article.");

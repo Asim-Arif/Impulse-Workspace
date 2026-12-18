@@ -222,6 +222,8 @@ namespace Impulse.Pages.Payroll.ShortTermSheet
 
         private async Task PostVoucherAsync()
         {
+            if (IsPosting) return;
+
             var approvedItems = FilteredItems.Where(x => x.Approved > 0).ToList();
             if (!approvedItems.Any())
             {
@@ -383,7 +385,7 @@ namespace Impulse.Pages.Payroll.ShortTermSheet
 
         private async Task SaveAsync()
         {
-            if (!Items.Any()) return;
+            if (IsSaving || !Items.Any()) return;
 
             IsSaving = true;
             StateHasChanged();

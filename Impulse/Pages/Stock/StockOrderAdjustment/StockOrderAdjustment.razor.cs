@@ -348,6 +348,8 @@ namespace Impulse.Pages.Stock.StockOrderAdjustment
 
         public async Task SaveStockAdjustmentAsync()
         {
+            if (IsSaving) return;
+
             if (OrderHeader == null || !PlannedItems.Any()) return;
 
             var itemsToSave = PlannedItems.Where(i => i.AdjQty > 0).ToList();

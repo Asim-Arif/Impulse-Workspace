@@ -13,6 +13,14 @@ namespace Impulse.Pages.Payroll
         [Parameter]
         public string? EmployeeId { get; set; }
 
+        [Parameter]
+        [SupplyParameterFromQuery(Name = "tempEmp")]
+        public bool IsTempEmp { get; set; } = false;
+
+        [Parameter]
+        [SupplyParameterFromQuery(Name = "returnUrl")]
+        public string? ReturnUrl { get; set; }
+
         [Inject]
         public IEmployeeService EmployeeService { get; set; } = default!;
 
@@ -86,11 +94,11 @@ namespace Impulse.Pages.Payroll
                 Employee.JoinDate = DateTime.Today;
                 Employee.Active = true;
                 Employee.ExemptSettings = false;
-                Employee.TempEmp = false;
+                Employee.TempEmp = IsTempEmp;
 
                 try
                 {
-                    Employee.EmpID = await EmployeeService.GetNextEmpIDAsync(Employee.DeptID ?? "");
+                    Employee.EmpID = await EmployeeService.GetNextEmpIDAsync(Employee.DeptID ?? "", IsTempEmp);
                 }
                 catch
                 {
@@ -156,7 +164,7 @@ namespace Impulse.Pages.Payroll
             {
                 try
                 {
-                    var newEmpId = await EmployeeService.GetNextEmpIDAsync(deptId ?? "");
+                    var newEmpId = await EmployeeService.GetNextEmpIDAsync(deptId ?? "", IsTempEmp);
                     await InvokeAsync(() =>
                     {
                         Employee.EmpID = newEmpId;
@@ -193,6 +201,8 @@ namespace Impulse.Pages.Payroll
 
         private async Task HandleValidSubmit()
         {
+            if (IsSaving) return;
+
             if (string.IsNullOrWhiteSpace(Employee.EmpID))
             {
                 NotificationService.Notify(new Radzen.NotificationMessage
@@ -231,7 +241,7 @@ namespace Impulse.Pages.Payroll
                     Duration = 4000
                 });
 
-                NavigationManager.NavigateTo("/payroll/employeelist");
+                NavigationManager.NavigateTo(GetReturnUrl());
             }
             catch (Exception ex)
             {
@@ -285,9 +295,19 @@ namespace Impulse.Pages.Payroll
             StateHasChanged();
         }
 
+        private string GetReturnUrl()
+        {
+            if (!string.IsNullOrWhiteSpace(ReturnUrl))
+                return ReturnUrl;
+
+            return (IsTempEmp || Employee.TempEmp == true)
+                ? "/payroll/employeelist?contractorsOnly=true"
+                : "/payroll/employeelist";
+        }
+
         private void Cancel()
         {
-            NavigationManager.NavigateTo("/payroll/employeelist");
+            NavigationManager.NavigateTo(GetReturnUrl());
         }
     }
 }

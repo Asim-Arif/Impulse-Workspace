@@ -92,6 +92,8 @@ namespace Impulse.Pages.Accounts.MakerLoanTransfer
 
         private async Task<bool> SaveAsync()
         {
+            if (IsSaving) return false;
+
             if (SelectedMaker == null || string.IsNullOrWhiteSpace(SelectedMaker.AccNo))
             {
                 NotificationService.Notify(new NotificationMessage

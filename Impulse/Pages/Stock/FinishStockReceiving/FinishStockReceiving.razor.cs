@@ -256,6 +256,8 @@ namespace Impulse.Pages.Stock.FinishStockReceiving
 
         private async Task SaveAsync(bool closeAfterSave)
         {
+            if (IsSaving) return;
+
             if (string.IsNullOrWhiteSpace(Master.RcvdFrom))
             {
                 NotificationService.ShowWarning("Validation", "Please enter Received From.");

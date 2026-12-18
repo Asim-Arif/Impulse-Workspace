@@ -33,6 +33,7 @@ namespace Impulse.Pages.Payroll
         private bool showInactive = false;
         private string searchText = string.Empty;
         private bool isLoading = true;
+        private string? savingSortDeptId = null;
 
         private NewDepartment editorModal = null!;
 
@@ -83,6 +84,48 @@ namespace Impulse.Pages.Payroll
         {
             showInactive = (bool)(e.Value ?? false);
             await Task.CompletedTask;
+        }
+
+        private async Task OnSortIndexChanged(DepartmentModel dept, ChangeEventArgs e)
+        {
+            string? raw = e.Value?.ToString()?.Trim();
+            int? newIndex = null;
+
+            if (!string.IsNullOrEmpty(raw))
+            {
+                if (!int.TryParse(raw, out int parsed))
+                {
+                    NotificationServiceManager.ShowWarning("Invalid Sort Index", "Sort Index must be a whole number.");
+                    StateHasChanged();
+                    return;
+                }
+                newIndex = parsed;
+            }
+
+            if (dept.Department_Sort_Index == newIndex)
+                return;
+
+            try
+            {
+                savingSortDeptId = dept.DeptID;
+                await DepartmentService.UpdateDepartmentSortIndexAsync(dept.DeptID, newIndex);
+                dept.Department_Sort_Index = newIndex;
+                departments = departments
+                    .OrderBy(d => d.Department_Sort_Index.HasValue ? 0 : 1)
+                    .ThenBy(d => d.Department_Sort_Index)
+                    .ThenBy(d => d.Name)
+                    .ThenBy(d => d.DeptID)
+                    .ToList();
+                NotificationServiceManager.ShowSuccess("Saved", $"Sort index updated for '{dept.Name}'.");
+            }
+            catch (Exception ex)
+            {
+                NotificationServiceManager.ShowError("Error", $"Failed to update sort index: {ex.Message}");
+            }
+            finally
+            {
+                savingSortDeptId = null;
+            }
         }
 
         private async Task OpenAddModal()

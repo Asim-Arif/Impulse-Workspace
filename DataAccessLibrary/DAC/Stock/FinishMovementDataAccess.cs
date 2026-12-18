@@ -159,6 +159,34 @@ namespace DataAccessLibrary.DAC.Stock
 
                         string sourceLocDisplay = $"{request.SourceLocation.StoreName}[{request.SourceLocation.RackNo}][{request.SourceLocation.ShelfNo}]";
 
+                        // 0. Serialize concurrent movements/issuances on the source shelf and verify live shelf balance
+                        string lockResource = $"FinishShelf_{(request.ItemID ?? string.Empty).Trim()}_{request.SourceLocation.Shelf_RefID}";
+                        int lockRes = await db.ExecuteScalarAsync<int>(
+                            @"DECLARE @res INT;
+                              EXEC @res = sp_getapplock @Resource = @Resource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+                              SELECT @res;",
+                            new { Resource = lockResource }, trans);
+                        if (lockRes < 0)
+                        {
+                            throw new InvalidOperationException($"Another stock transaction is currently updating [{request.ItemID}] on {sourceLocDisplay}. Please retry.");
+                        }
+
+                        const string shelfBalSql = @"
+                            SELECT
+                                ISNULL((SELECT SUM(p.RcvdQty)
+                                        FROM dbo.RcvItemsSimpleDetail_Placement p
+                                        INNER JOIN dbo.RcvItemsSimpleDetail d ON p.RISD_RefID = d.EntryID
+                                        WHERE d.ItemID = @ItemID AND p.Shelf_RefID = @ShelfID), 0)
+                              - ISNULL((SELECT SUM(m.IssdQty)
+                                        FROM dbo.IssItemsSimpleDetail_More m
+                                        INNER JOIN dbo.IssItemsSimpleDetail d ON m.IISD_RefID = d.EntryID
+                                        WHERE d.ItemID = @ItemID AND m.Shelf_RefID = @ShelfID), 0);";
+                        int liveShelfQty = await db.ExecuteScalarAsync<int>(shelfBalSql, new { ItemID = request.ItemID, ShelfID = request.SourceLocation.Shelf_RefID }, trans);
+                        if (request.MoveQty > liveShelfQty)
+                        {
+                            throw new InvalidOperationException($"Insufficient shelf stock for [{request.ItemID}] at {sourceLocDisplay}. Available: {liveShelfQty}, Requested: {request.MoveQty}.");
+                        }
+
                         // --- A. Material Issuance (Deduct from Source Shelf) ---
                         string issMasterSql = @"
                             INSERT INTO IssItemsSimple(IssNo, DT, OrderNo, Department, AttnPerson, EntryDT, UserName, ComputerName, SampleIssuance)

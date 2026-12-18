@@ -266,6 +266,8 @@ namespace Impulse.Pages.Stock.FinishStockIssuance
 
         private async Task SaveAsync(bool closeAfterSave)
         {
+            if (IsSaving) return;
+
             if (string.IsNullOrWhiteSpace(Master.Department))
             {
                 NotificationService.ShowWarning("Validation", "Please enter Department.");

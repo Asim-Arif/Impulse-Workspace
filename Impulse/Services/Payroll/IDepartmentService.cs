@@ -11,5 +11,6 @@ namespace Impulse.Services.Payroll
         Task SaveDepartmentAsync(DepartmentModel department, bool isAdd);
         Task<string> GetNextDeptIdAsync();
         Task SetDepartmentActiveStateAsync(string deptId, bool active);
+        Task UpdateDepartmentSortIndexAsync(string deptId, int? sortIndex);
     }
 }

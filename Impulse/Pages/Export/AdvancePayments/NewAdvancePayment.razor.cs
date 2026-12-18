@@ -33,6 +33,7 @@ namespace Impulse.Pages.Export.AdvancePayments
         private List<AdvancePaymentBankModel> Banks { get; set; } = new();
 
         private string Currency { get; set; } = string.Empty;
+        private bool isSaving = false;
 
         protected override async Task OnInitializedAsync()
         {
@@ -170,6 +171,8 @@ namespace Impulse.Pages.Export.AdvancePayments
 
         private async Task SaveAndClose()
         {
+            if (isSaving) return;
+
             if (string.IsNullOrWhiteSpace(Payment.CustCode) || string.IsNullOrWhiteSpace(Payment.Country))
             {
                 NotificationService.Notify(new NotificationMessage { Severity = NotificationSeverity.Warning, Summary = "Validation", Detail = "Please select a Customer and Country." });
@@ -188,6 +191,7 @@ namespace Impulse.Pages.Export.AdvancePayments
                 return;
             }
 
+            isSaving = true;
             try
             {
                 string userName = "Admin";
@@ -214,6 +218,10 @@ namespace Impulse.Pages.Export.AdvancePayments
             catch (Exception ex)
             {
                 NotificationService.Notify(new NotificationMessage { Severity = NotificationSeverity.Error, Summary = "Save Failed", Detail = ex.Message });
+            }
+            finally
+            {
+                isSaving = false;
             }
         }
 

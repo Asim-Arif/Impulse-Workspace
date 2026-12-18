@@ -17,11 +17,15 @@ namespace Impulse.Pages.Payroll.Reports
         [Inject] private IReportNavigationService ReportNavigationService { get; set; } = default!;
         [Inject] private NotificationService NotificationService { get; set; } = default!;
         [Inject] private NavigationManager NavigationManager { get; set; } = default!;
+        [Inject] private IDBHelperService DbHelper { get; set; } = default!;
 
         [Parameter, SupplyParameterFromQuery]
         public string? ReturnUrl { get; set; }
 
         private string SearchText { get; set; } = string.Empty;
+        private bool ShowSSEOBIFilter { get; set; } = false;
+        private bool FilterSocialSecurityOnly { get; set; } = false;
+        private bool FilterEobiOnly { get; set; } = false;
         private List<PayrollReportCardItem> ReportItems { get; set; } = new();
 
         // Criteria Modal State
@@ -35,6 +39,20 @@ namespace Impulse.Pages.Payroll.Reports
         // Shared Date Modals Reference
         private DateRangeModal DateRangeModalRef { get; set; } = default!;
         private DateSingleModal DateSingleModalRef { get; set; } = default!;
+
+        protected override async Task OnInitializedAsync()
+        {
+            try
+            {
+                string? val = await DbHelper.getGeneralDataValueAsync("ShowSSEOBIFilterOnPayrollReports");
+                ShowSSEOBIFilter = string.Equals(val?.Trim(), "True", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(val?.Trim(), "1", StringComparison.Ordinal);
+            }
+            catch
+            {
+                ShowSSEOBIFilter = false;
+            }
+        }
 
         protected override void OnInitialized()
         {
@@ -50,7 +68,9 @@ namespace Impulse.Pages.Payroll.Reports
                     BadgeText = "rptEmpList.rpt",
                     BadgeClass = "bg-primary",
                     ReportName = ReportNames.Payroll.EmpList,
-                    SelectionFormula = "{VEmp.Active}=True  AND {VEmp.TempDept}=False"
+                    SelectionFormula = "{VEmp.Active}=True  AND {VEmp.TempDept}=False",
+                    SocialField = "{VEmp.social}",
+                    OldAgeField = "{VEmp.oldage}"
                 },
                 new PayrollReportCardItem
                 {
@@ -62,7 +82,9 @@ namespace Impulse.Pages.Payroll.Reports
                     BadgeText = "rptEmpListWithoutSal.rpt",
                     BadgeClass = "bg-info text-dark",
                     ReportName = ReportNames.Payroll.EmpListWithoutSal,
-                    SelectionFormula = "{VEmp.Active}=true  AND {VEmp.TempDept}=False"
+                    SelectionFormula = "{VEmp.Active}=true  AND {VEmp.TempDept}=False",
+                    SocialField = "{VEmp.social}",
+                    OldAgeField = "{VEmp.oldage}"
                 },
                 new PayrollReportCardItem
                 {
@@ -74,7 +96,9 @@ namespace Impulse.Pages.Payroll.Reports
                     BadgeText = "TerminatedEmployees.rpt",
                     BadgeClass = "bg-danger text-white",
                     ReportName = ReportNames.Payroll.TerminatedEmployees,
-                    RequiresDateRangeModal = true
+                    RequiresDateRangeModal = true,
+                    SocialField = "{Employees.social}",
+                    OldAgeField = "{Employees.oldage}"
                 },
                 new PayrollReportCardItem
                 {
@@ -86,7 +110,9 @@ namespace Impulse.Pages.Payroll.Reports
                     BadgeText = "NewHiredEmployees.rpt",
                     BadgeClass = "bg-success text-white",
                     ReportName = ReportNames.Payroll.NewHiredEmployees,
-                    RequiresDateRangeModal = true
+                    RequiresDateRangeModal = true,
+                    SocialField = "{Employees.social}",
+                    OldAgeField = "{Employees.oldage}"
                 },
 
                 new PayrollReportCardItem
@@ -99,7 +125,9 @@ namespace Impulse.Pages.Payroll.Reports
                     BadgeText = "EmpSalaryLedger.rpt",
                     BadgeClass = "bg-warning text-dark",
                     ReportName = ReportNames.Payroll.EmpSalaryLedger,
-                    RequiresFilterModal = true
+                    RequiresFilterModal = true,
+                    SocialField = "{VEmp.social}",
+                    OldAgeField = "{VEmp.oldage}"
                 },
                 new PayrollReportCardItem
                 {
@@ -111,7 +139,9 @@ namespace Impulse.Pages.Payroll.Reports
                     BadgeText = "DailyAttendance.rpt",
                     BadgeClass = "bg-primary",
                     ReportName = ReportNames.Payroll.DailyAttendanceByDate,
-                    RequiresSingleDateModal = true
+                    RequiresSingleDateModal = true,
+                    SocialField = "{VEmpTimes2.Social}",
+                    OldAgeField = "{VEmpTimes2.oldage}"
                 },
                 new PayrollReportCardItem
                 {
@@ -122,7 +152,22 @@ namespace Impulse.Pages.Payroll.Reports
                     Icon = "fas fa-calendar-alt",
                     BadgeText = "MonthlyAttendanceRegister.rpt",
                     BadgeClass = "bg-primary",
-                    ReportName = ReportNames.Payroll.MonthlyAttendanceRegister
+                    ReportName = ReportNames.Payroll.MonthlyAttendanceRegister,
+                    SocialField = "{VPrintAttReg.Social}",
+                    OldAgeField = "{VPrintAttReg.oldage}"
+                },
+                new PayrollReportCardItem
+                {
+                    Id = "monthly-overtime-register",
+                    Title = "Monthly Overtime Register",
+                    Description = "Monthly overtime register by department, month, and year.",
+                    Category = "Attendance & Absents",
+                    Icon = "fas fa-clock",
+                    BadgeText = "OverTimeMonthlyRegister.rpt",
+                    BadgeClass = "bg-primary",
+                    ReportName = ReportNames.Payroll.OverTimeMonthlyRegister,
+                    SocialField = "{VPrintAttReg.Social}",
+                    OldAgeField = "{VPrintAttReg.oldage}"
                 },
                 new PayrollReportCardItem
                 {
@@ -134,7 +179,9 @@ namespace Impulse.Pages.Payroll.Reports
                     BadgeText = "MonthlyAttendanceStatus.rpt",
                     BadgeClass = "bg-primary",
                     ReportName = ReportNames.Payroll.MonthlyAttendanceStatus,
-                    RequiresFilterModal = true
+                    RequiresFilterModal = true,
+                    SocialField = "{MonthlyAttendanceStatus_SP;1.Social}",
+                    OldAgeField = "{MonthlyAttendanceStatus_SP;1.oldage}"
                 },
                 new PayrollReportCardItem
                 {
@@ -146,7 +193,9 @@ namespace Impulse.Pages.Payroll.Reports
                     BadgeText = "LeavesList.rpt",
                     BadgeClass = "bg-success text-white",
                     ReportName = ReportNames.Payroll.LeavesList,
-                    RequiresFilterModal = true
+                    RequiresFilterModal = true,
+                    SocialField = "{Employees.social}",
+                    OldAgeField = "{Employees.oldage}"
                 },
                 new PayrollReportCardItem
                 {
@@ -158,7 +207,9 @@ namespace Impulse.Pages.Payroll.Reports
                     BadgeText = "MissingAttendance.rpt",
                     BadgeClass = "bg-danger text-white",
                     ReportName = ReportNames.Payroll.MissingAttendance,
-                    RequiresFilterModal = true
+                    RequiresFilterModal = true,
+                    SocialField = "{Employees.social}",
+                    OldAgeField = "{Employees.oldage}"
                 },
                 new PayrollReportCardItem
                 {
@@ -170,7 +221,9 @@ namespace Impulse.Pages.Payroll.Reports
                     BadgeText = "LateAttReportDeptwise.rpt",
                     BadgeClass = "bg-warning text-dark",
                     ReportName = ReportNames.Payroll.LateAttReportDeptwise,
-                    RequiresFilterModal = true
+                    RequiresFilterModal = true,
+                    SocialField = "{Employees.social}",
+                    OldAgeField = "{Employees.oldage}"
                 },
                 new PayrollReportCardItem
                 {
@@ -182,7 +235,9 @@ namespace Impulse.Pages.Payroll.Reports
                     BadgeText = "Employees_Targets_Performance.rpt",
                     BadgeClass = "bg-primary",
                     ReportName = ReportNames.Payroll.EmployeesTargetsPerformance,
-                    RequiresFilterModal = true
+                    RequiresFilterModal = true,
+                    SocialField = "{Employees_Targets_Report_SP;1.Social}",
+                    OldAgeField = "{Employees_Targets_Report_SP;1.oldage}"
                 },
 
 
@@ -222,7 +277,9 @@ namespace Impulse.Pages.Payroll.Reports
                     Icon = "fas fa-hand-holding-usd",
                     BadgeText = "rptEmpLoanBalance.rpt",
                     BadgeClass = "bg-primary",
-                    ReportName = ReportNames.Payroll.EmpLoanBalance
+                    ReportName = ReportNames.Payroll.EmpLoanBalance,
+                    SocialField = "{VLongTermBalance.social}",
+                    OldAgeField = "{VLongTermBalance.oldage}"
                 },
                 new PayrollReportCardItem
                 {
@@ -234,7 +291,9 @@ namespace Impulse.Pages.Payroll.Reports
                     BadgeText = "rptEmpLoanBalance.rpt",
                     BadgeClass = "bg-info text-dark",
                     ReportName = ReportNames.Payroll.EmpLoanBalance,
-                    RequiresSingleDateModal = true
+                    RequiresSingleDateModal = true,
+                    SocialField = "{VLongTermBalance.social}",
+                    OldAgeField = "{VLongTermBalance.oldage}"
                 },
                 new PayrollReportCardItem
                 {
@@ -245,7 +304,9 @@ namespace Impulse.Pages.Payroll.Reports
                     Icon = "fas fa-user-minus",
                     BadgeText = "rptEmpLoanBalanceTerminated.rpt",
                     BadgeClass = "bg-danger text-white",
-                    ReportName = ReportNames.Payroll.EmpLoanBalanceTerminated
+                    ReportName = ReportNames.Payroll.EmpLoanBalanceTerminated,
+                    SocialField = "{VLongTermBalance.social}",
+                    OldAgeField = "{VLongTermBalance.oldage}"
                 }
             };
         }
@@ -265,7 +326,7 @@ namespace Impulse.Pages.Payroll.Reports
                 return;
             }
 
-            if (item.Id == "monthly-attendance-register")
+            if (item.Id is "monthly-attendance-register" or "monthly-overtime-register")
             {
                 ActiveReportItem = item;
                 IsMonthlyRegisterModalOpen = true;
@@ -283,7 +344,7 @@ namespace Impulse.Pages.Payroll.Reports
                     var request = new ReportRequest
                     {
                         ReportName = item.ReportName,
-                        SelectionFormula = string.Empty,
+                        SelectionFormula = ApplyBenefitSelectionFormula(string.Empty, item),
                         Parameters = new Dictionary<string, object>
                         {
                             { "@DT", res.Date }
@@ -309,7 +370,7 @@ namespace Impulse.Pages.Payroll.Reports
             {
                 bool isInactive = item.Id == "emp-loan-balance-terminated";
                 bool pickDate = item.RequiresSingleDateModal;
-                await PrintLoanBalanceAsync(isInactive, pickDate, item.Title);
+                await PrintLoanBalanceAsync(isInactive, pickDate, item);
                 return;
             }
 
@@ -326,7 +387,7 @@ namespace Impulse.Pages.Payroll.Reports
                     var request = new ReportRequest
                     {
                         ReportName = item.ReportName,
-                        SelectionFormula = strSelection,
+                        SelectionFormula = ApplyBenefitSelectionFormula(strSelection, item),
                         FormulaValues = new Dictionary<string, object>
                         {
                             { "MainHeading", $"'{res.DateFrom:dd-MMM-yyyy} To {res.DateTo:dd-MMM-yyyy}'" }
@@ -370,7 +431,7 @@ namespace Impulse.Pages.Payroll.Reports
                 var request = new ReportRequest
                 {
                     ReportName = item.ReportName,
-                    SelectionFormula = item.SelectionFormula
+                    SelectionFormula = ApplyBenefitSelectionFormula(item.SelectionFormula, item)
                 };
 
                 await ReportNavigationService.PrintReportAsync(request);
@@ -395,7 +456,7 @@ namespace Impulse.Pages.Payroll.Reports
             }
         }
 
-        private async Task PrintLoanBalanceAsync(bool isInactive, bool pickDate, string title)
+        private async Task PrintLoanBalanceAsync(bool isInactive, bool pickDate, PayrollReportCardItem item)
         {
             DateTime targetDate = DateTime.Today;
 
@@ -413,6 +474,7 @@ namespace Impulse.Pages.Payroll.Reports
                     ReportName = isInactive
                         ? ReportNames.Payroll.EmpLoanBalanceTerminated
                         : ReportNames.Payroll.EmpLoanBalance,
+                    SelectionFormula = ApplyBenefitSelectionFormula(string.Empty, item),
                     Parameters = new Dictionary<string, object>
                     {
                         { "@DT", targetDate },
@@ -426,7 +488,7 @@ namespace Impulse.Pages.Payroll.Reports
                 {
                     Severity = NotificationSeverity.Info,
                     Summary = "Generating Report",
-                    Detail = $"Generating '{title}'...",
+                    Detail = $"Generating '{item.Title}'...",
                     Duration = 3000
                 });
             }
@@ -575,6 +637,8 @@ namespace Impulse.Pages.Payroll.Reports
                     };
                 }
 
+                request.SelectionFormula = ApplyBenefitSelectionFormula(request.SelectionFormula, ActiveReportItem);
+
                 IsCriteriaModalOpen = false;
                 StateHasChanged();
 
@@ -607,21 +671,47 @@ namespace Impulse.Pages.Payroll.Reports
                 var dtFrom = new DateTime(selection.Year, selection.Month, 1);
                 var dtTo = dtFrom.AddMonths(1).AddDays(-1);
 
-                var request = new ReportRequest
+                ReportRequest request;
+                if (ActiveReportItem?.Id == "monthly-overtime-register")
                 {
-                    ReportName = ReportNames.Payroll.MonthlyAttendanceRegister,
-                    SelectionFormula = string.Empty,
-                    Parameters = new Dictionary<string, object>
+                    request = new ReportRequest
                     {
-                        { "@DTFrom", dtFrom },
-                        { "@DTTo", dtTo },
-                        { "@DeptID", selection.DeptID }
-                    },
-                    FormulaValues = new Dictionary<string, object>
+                        ReportName = ReportNames.Payroll.OverTimeMonthlyRegister,
+                        SelectionFormula = ApplyBenefitSelectionFormula(string.Empty, ActiveReportItem),
+                        Parameters = new Dictionary<string, object>
+                        {
+                            { "@DTFrom", dtFrom },
+                            { "@DTTo", dtTo },
+                            { "@AttGate", "" },
+                            { "@ReportType", 0 },
+                            { "@MainUnit", "" },
+                            { "@DeptID", selection.DeptID == "0" ? "" : selection.DeptID },
+                            { "@EmpID", "" }
+                        },
+                        FormulaValues = new Dictionary<string, object>
+                        {
+                            { "ForMonth", $"'{dtFrom:MMM,yyyy}'" }
+                        }
+                    };
+                }
+                else
+                {
+                    request = new ReportRequest
                     {
-                        { "ForMonth", $"'{dtFrom:MMM, yyyy}'" }
-                    }
-                };
+                        ReportName = ReportNames.Payroll.MonthlyAttendanceRegister,
+                        SelectionFormula = ApplyBenefitSelectionFormula(string.Empty, ActiveReportItem),
+                        Parameters = new Dictionary<string, object>
+                        {
+                            { "@DTFrom", dtFrom },
+                            { "@DTTo", dtTo },
+                            { "@DeptID", selection.DeptID }
+                        },
+                        FormulaValues = new Dictionary<string, object>
+                        {
+                            { "ForMonth", $"'{dtFrom:MMM, yyyy}'" }
+                        }
+                    };
+                }
 
                 IsMonthlyRegisterModalOpen = false;
                 StateHasChanged();
@@ -638,6 +728,30 @@ namespace Impulse.Pages.Payroll.Reports
                     Duration = 5000
                 });
             }
+        }
+
+        private string ApplyBenefitSelectionFormula(string? existingFormula, PayrollReportCardItem? item)
+        {
+            string baseFormula = existingFormula ?? string.Empty;
+            if (!ShowSSEOBIFilter || item == null) return baseFormula;
+            if (!FilterSocialSecurityOnly && !FilterEobiOnly) return baseFormula;
+
+            var extraConditions = new List<string>();
+            if (FilterSocialSecurityOnly && !string.IsNullOrWhiteSpace(item.SocialField))
+            {
+                extraConditions.Add($"{item.SocialField}=True");
+            }
+            if (FilterEobiOnly && !string.IsNullOrWhiteSpace(item.OldAgeField))
+            {
+                extraConditions.Add($"{item.OldAgeField}=True");
+            }
+
+            if (!extraConditions.Any()) return baseFormula;
+
+            string benefitClause = string.Join(" AND ", extraConditions);
+            return string.IsNullOrWhiteSpace(baseFormula)
+                ? benefitClause
+                : $"({baseFormula}) AND {benefitClause}";
         }
 
         private void GoBack()
@@ -668,6 +782,8 @@ namespace Impulse.Pages.Payroll.Reports
         public bool RequiresFilterModal { get; set; } = false;
         public bool RequiresDateRangeModal { get; set; } = false;
         public bool RequiresSingleDateModal { get; set; } = false;
+        public string SocialField { get; set; } = string.Empty;
+        public string OldAgeField { get; set; } = string.Empty;
     }
 }
 

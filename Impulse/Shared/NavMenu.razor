@@ -103,9 +103,11 @@
                         <SecureNavLink class="nav-link" href="/dashboards" Module="DashBoard" Match="NavLinkMatch.All">
                             <i class="fas fa-gauge-high me-2"></i> Dashboards Hub
                         </SecureNavLink>
+                        @* Hidden until wired to live SQL data
                         <SecureNavLink class="nav-link" href="/dashboards/executive" OptionId="DshExecutive" Module="DashBoard">
                             <i class="fas fa-chart-line me-2" style="color: #8BAE26;"></i> Executive Dashboards
                         </SecureNavLink>
+                        *@
                         <SecureNavLink class="nav-link" href="/dashboards/command-center-analytics" OptionId="DshCommandCenter" Module="DashBoard">
                             <i class="fas fa-tower-observation me-2"></i> Command Center (Visual)
                         </SecureNavLink>
@@ -806,7 +808,7 @@
                         <SecureNavLink class="nav-link" href="/payroll/employeelist" OptionId="PayEmpProfile" Module="Payroll">
                             <i class="fas fa-user-tie me-2"></i> Employee List
                         </SecureNavLink>
-                        <SecureNavLink class="nav-link" href="/payroll/employeelist?contractorsOnly=true" OptionId="PayEmpProfile" Module="Payroll">
+                        <SecureNavLink class="nav-link" href="/payroll/employeelist?contractorsOnly=true" OptionId="PrlTempEmpList" Module="Payroll">
                             <i class="fas fa-user-clock me-2"></i> Temp. Employee List
                         </SecureNavLink>
                         <SecureNavLink class="nav-link" href="/payroll/deptlist" OptionId="PayDepartment" Module="Payroll">

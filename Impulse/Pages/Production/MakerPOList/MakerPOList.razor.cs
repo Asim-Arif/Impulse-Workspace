@@ -565,7 +565,7 @@ namespace Impulse.Pages.Production.MakerPOList
         {
             if (item == null) return false;
 
-            if (!string.IsNullOrWhiteSpace(item.LotNo) && PendingSkipProcessLotNos.Contains(item.LotNo))
+            if (!string.IsNullOrWhiteSpace(item.LotNo) && item.LotNo != "0" && PendingSkipProcessLotNos.Contains(item.LotNo))
             {
                 NotificationService.Notify(new Radzen.NotificationMessage
                 {
@@ -577,7 +577,7 @@ namespace Impulse.Pages.Production.MakerPOList
                 return true;
             }
 
-            if (PendingDeletionIssuanceEntryIds.Contains(item.EntryID) || (!string.IsNullOrWhiteSpace(item.LotNo) && PendingDeletionLotNos.Contains(item.LotNo)))
+            if (PendingDeletionIssuanceEntryIds.Contains(item.EntryID) || (!string.IsNullOrWhiteSpace(item.LotNo) && item.LotNo != "0" && PendingDeletionLotNos.Contains(item.LotNo)))
             {
                 NotificationService.Notify(new Radzen.NotificationMessage
                 {

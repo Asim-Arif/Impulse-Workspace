@@ -686,6 +686,8 @@ namespace Impulse.Pages.Export.Orders
 
         public async Task SaveOrderAndClose()
         {
+            if (IsSaving) return;
+
             if (SelectedCompany != null)
             {
                 Order.CompanyRefID = SelectedCompany.EntryID;
@@ -762,6 +764,8 @@ namespace Impulse.Pages.Export.Orders
 
         public async Task SaveOrderAndStay()
         {
+            if (IsSaving) return;
+
             if (SelectedCompany != null)
             {
                 Order.CompanyRefID = SelectedCompany.EntryID;
@@ -802,6 +806,8 @@ namespace Impulse.Pages.Export.Orders
 
         public async Task SaveOrderAndNew()
         {
+            if (IsSaving) return;
+
             if (SelectedCompany != null)
             {
                 Order.CompanyRefID = SelectedCompany.EntryID;

@@ -327,6 +327,8 @@ namespace Impulse.Pages.Export.CustomInvoices
 
         private async Task<bool> SaveInvoice(bool closeAfterSave)
         {
+            if (IsLoading) return false;
+
             if (string.IsNullOrWhiteSpace(Invoice.CustomInvoiceNo))
             {
                 ShowError("Invoice No is required.");

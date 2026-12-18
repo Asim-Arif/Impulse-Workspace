@@ -446,6 +446,7 @@ namespace Impulse.Services.Setup
             ["PrlEmpList"] = new[] { "PayEmpProfile" },
             ["EmployeeList"] = new[] { "PayEmpProfile" },
             ["PrlEmployeeList"] = new[] { "PayEmpProfile" },
+            ["PrlTempEmpList"] = new[] { "PayEmpProfile" },
 
             ["PayNewEmp"] = new[] { "PrlNewEmp", "NewEmployee" },
             ["PrlNewEmp"] = new[] { "PayNewEmp" },

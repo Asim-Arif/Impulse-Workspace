@@ -7,6 +7,7 @@ namespace DataAccessLibrary.Models.ViewModels.Production
     {
         public long EntryID { get; set; }
         public string RecieptID { get; set; } = string.Empty;
+        public string MasterPONo { get; set; } = string.Empty;
         public long VendID { get; set; }
         public string VendorName { get; set; } = string.Empty;
         public string VendID1 { get; set; } = string.Empty;

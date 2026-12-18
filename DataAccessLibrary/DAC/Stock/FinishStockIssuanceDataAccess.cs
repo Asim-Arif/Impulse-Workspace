@@ -152,6 +152,34 @@ namespace DataAccessLibrary.DAC.Stock
 
                         foreach (var item in items)
                         {
+                            // 0. Serialize concurrent issuances on the same (ItemID, Shelf) and verify live shelf balance
+                            string lockResource = $"FinishShelf_{(item.ItemID ?? string.Empty).Trim()}_{item.Shelf_RefID}";
+                            int lockRes = await db.ExecuteScalarAsync<int>(
+                                @"DECLARE @res INT;
+                                  EXEC @res = sp_getapplock @Resource = @Resource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+                                  SELECT @res;",
+                                new { Resource = lockResource }, trans);
+                            if (lockRes < 0)
+                            {
+                                throw new InvalidOperationException($"Another stock transaction is currently updating [{item.ItemID}] on this shelf. Please retry.");
+                            }
+
+                            const string shelfBalSql = @"
+                                SELECT
+                                    ISNULL((SELECT SUM(p.RcvdQty)
+                                            FROM dbo.RcvItemsSimpleDetail_Placement p
+                                            INNER JOIN dbo.RcvItemsSimpleDetail d ON p.RISD_RefID = d.EntryID
+                                            WHERE d.ItemID = @ItemID AND p.Shelf_RefID = @ShelfID), 0)
+                                  - ISNULL((SELECT SUM(m.IssdQty)
+                                            FROM dbo.IssItemsSimpleDetail_More m
+                                            INNER JOIN dbo.IssItemsSimpleDetail d ON m.IISD_RefID = d.EntryID
+                                            WHERE d.ItemID = @ItemID AND m.Shelf_RefID = @ShelfID), 0);";
+                            int liveShelfQty = await db.ExecuteScalarAsync<int>(shelfBalSql, new { ItemID = item.ItemID, ShelfID = item.Shelf_RefID }, trans);
+                            if ((int)item.Qty > liveShelfQty)
+                            {
+                                throw new InvalidOperationException($"Insufficient shelf stock for [{item.ItemID}] at {item.LocationDisplay}. Available: {liveShelfQty}, Requested: {(int)item.Qty}.");
+                            }
+
                             // 1. Insert into ItemLedgerSimple
                             string desc = $"Item Issued To {master.AttnPerson} Of {master.Department}";
                             string ledgerSql = @"

@@ -13306,3 +13306,28 @@ BEGIN
 END
 GO
 
+
+
+-- ============================================================================
+-- Payroll Reports: Social Security & EOBI Holders Filter Visibility Flag
+-- Default: 'False' (hidden). Set to 'True' for clients (e.g. Tecno) that need
+-- Social Security Holders & EOBI Holders filter checkboxes on Payroll Reports.
+-- ============================================================================
+IF NOT EXISTS (SELECT 1 FROM dbo.GeneralData WHERE DataName = 'ShowSSEOBIFilterOnPayrollReports')
+BEGIN
+    INSERT INTO dbo.GeneralData (DataName, DataValue)
+    VALUES ('ShowSSEOBIFilterOnPayrollReports', 'False');
+END
+GO
+
+
+
+-- ============================================================================
+-- Departments: Add Department_Sort_Index (INT NULL) for custom sort order
+-- Used by Department List and Employee List sorting
+-- ============================================================================
+IF COL_LENGTH('dbo.Departments', 'Department_Sort_Index') IS NULL
+BEGIN
+    ALTER TABLE dbo.Departments ADD Department_Sort_Index INT NULL;
+END
+GO

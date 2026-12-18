@@ -10,17 +10,37 @@
 
 <div class="dashboard-shell" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
     <!-- Back button & Search Bar -->
-    <div class="d-flex align-items-center justify-content-between mb-3">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <button type="button" class="btn btn-sm btn-outline-secondary" style="border-radius: 8px; font-weight: 600;" @onclick="GoBack">
             <i class="fas fa-arrow-left me-1"></i> Dashboard
         </button>
 
-        <div class="w-50">
-            <div class="input-group input-group-sm shadow-sm" style="border-radius: 8px; overflow: hidden;">
-                <span class="input-group-text bg-white border-end-0 text-muted"><i class="fas fa-search"></i></span>
-                <input type="text" class="form-control border-start-0 ps-0"
-                       placeholder="Search payroll reports..."
-                       @bind="SearchText" @bind:event="oninput" style="height: 35px !important;" />
+        <div class="d-flex flex-wrap align-items-center gap-3 flex-grow-1 justify-content-end">
+            @if (ShowSSEOBIFilter)
+            {
+                <div class="d-flex align-items-center gap-3 px-3 py-1 bg-white border shadow-sm" style="border-radius: 8px; height: 35px;">
+                    <div class="form-check form-check-inline mb-0">
+                        <input class="form-check-input" type="checkbox" id="chkSocialSecurityFilter" @bind="FilterSocialSecurityOnly" />
+                        <label class="form-check-label fw-semibold text-secondary" for="chkSocialSecurityFilter" style="font-size: 0.84rem; cursor: pointer;">
+                            <i class="fas fa-shield-alt text-primary me-1"></i>Social Security Holders
+                        </label>
+                    </div>
+                    <div class="form-check form-check-inline mb-0">
+                        <input class="form-check-input" type="checkbox" id="chkEobiFilter" @bind="FilterEobiOnly" />
+                        <label class="form-check-label fw-semibold text-secondary" for="chkEobiFilter" style="font-size: 0.84rem; cursor: pointer;">
+                            <i class="fas fa-building-user text-success me-1"></i>EOBI Holders
+                        </label>
+                    </div>
+                </div>
+            }
+
+            <div style="min-width: 260px; max-width: 420px; width: 40%;">
+                <div class="input-group input-group-sm shadow-sm" style="border-radius: 8px; overflow: hidden;">
+                    <span class="input-group-text bg-white border-end-0 text-muted"><i class="fas fa-search"></i></span>
+                    <input type="text" class="form-control border-start-0 ps-0"
+                           placeholder="Search payroll reports..."
+                           @bind="SearchText" @bind:event="oninput" style="height: 35px !important;" />
+                </div>
             </div>
         </div>
     </div>
@@ -62,7 +82,7 @@
                         @bind-IsOpen="IsCriteriaModalOpen"
                         OnSubmit="HandleCriteriaModalSubmitAsync" />
 
-<MonthlyAttendanceRegisterModal Title="Monthly Attendance Register"
+<MonthlyAttendanceRegisterModal Title="@(ActiveReportItem?.Title ?? "Monthly Attendance Register")"
                                 @bind-IsOpen="IsMonthlyRegisterModalOpen"
                                 OnSubmit="HandleMonthlyRegisterSubmitAsync" />
 

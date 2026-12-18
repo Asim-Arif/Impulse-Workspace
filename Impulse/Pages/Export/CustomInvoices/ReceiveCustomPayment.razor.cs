@@ -87,6 +87,8 @@ namespace Impulse.Pages.Export.CustomInvoices
 
         public async Task SavePayment()
         {
+            if (IsLoading) return;
+
             if (string.IsNullOrEmpty(PaymentModel.CustomInvoice))
             {
                 NotificationService.Notify(new NotificationMessage { Severity = NotificationSeverity.Warning, Summary = "Warning", Detail = "Please select a valid invoice." });

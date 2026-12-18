@@ -68,6 +68,7 @@ namespace DataAccessLibrary.Models.ViewModels.Production
         public bool ShowReceiving { get; set; } = true;
         public bool ShowLotsOnly { get; set; } = true;
         public bool ShowNotYetStarted { get; set; } = true;
+        public bool ShowStockOrders { get; set; } = true;
         public bool ShowRegularLots { get; set; } = true;
         public bool ShowRepairLots { get; set; } = true;
     }

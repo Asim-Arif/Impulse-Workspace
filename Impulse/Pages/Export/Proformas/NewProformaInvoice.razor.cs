@@ -325,6 +325,7 @@ namespace Impulse.Pages.Export.Proformas
 
         private async Task<bool> SaveInternal(bool navigateAway)
         {
+            if (IsLoading) return false;
             if (!Validate()) return false;
 
             IsLoading = true;

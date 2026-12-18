@@ -163,6 +163,28 @@ namespace Impulse.Pages.Payroll.GatePassEntry
             }
         }
 
+        private async Task PrintDailyReportAsync()
+        {
+            try
+            {
+                string formula = $"{{EmpGPHrs.DT}}=Date({SelectedDate.Year}, {SelectedDate.Month}, {SelectedDate.Day})";
+                if (SelectedDepartment != null && !string.IsNullOrWhiteSpace(SelectedDepartment.DeptID) && SelectedDepartment.DeptID != "0")
+                {
+                    formula += $" AND {{VEmp.DeptID}}='{SelectedDepartment.DeptID.Replace("'", "''")}'";
+                }
+
+                await ReportNavigationService.PrintReportAsync(new ReportRequest
+                {
+                    ReportName = ReportNames.Payroll.DailyGatePass,
+                    SelectionFormula = formula
+                });
+            }
+            catch (Exception ex)
+            {
+                NotificationService.ShowError("Report Error", ex.Message);
+            }
+        }
+
         // ── Gate Pass Modal Editing & Duration Calculations ───────────────
         private void EditGatePass(GatePassRowModel row)
         {
@@ -260,6 +282,8 @@ namespace Impulse.Pages.Payroll.GatePassEntry
         // ── Save Action ────────────────────────────────────────────────────
         private async Task SaveAsync()
         {
+            if (IsSaving) return;
+
             IsSaving = true;
             StateHasChanged();
 

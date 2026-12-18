@@ -23,6 +23,9 @@ namespace Impulse.Pages.Production.MakerPO
         [Inject] public IReportNavigationService ReportNavigationService { get; set; } = default!;
         [Inject] public AuthenticationStateProvider AuthenticationStateProvider { get; set; } = default!;
         [Inject] public IHttpContextAccessor HttpContextAccessor { get; set; } = default!;
+        [Inject] public IDBHelperService DbHelper { get; set; } = default!;
+
+        public bool HideCustomerName { get; set; } = false;
 
         [Parameter] public string? OrderNo { get; set; }
         [SupplyParameterFromQuery(Name = "orderNo")] public string? QueryOrderNo { get; set; }
@@ -73,6 +76,16 @@ namespace Impulse.Pages.Production.MakerPO
         {
             try
             {
+                try
+                {
+                    string? hideVal = await DbHelper.getGeneralDataValueAsync("HideCustomerName");
+                    HideCustomerName = string.Equals(hideVal?.Trim(), "True", StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(hideVal?.Trim(), "1", StringComparison.Ordinal);
+                }
+                catch
+                {
+                    HideCustomerName = false;
+                }
                 IsLoading = true;
 
                 var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
@@ -186,6 +199,8 @@ namespace Impulse.Pages.Production.MakerPO
 
         public async Task GenerateAllPOsAsync()
         {
+            if (IsSaving) return;
+
             var pending = PlannedLines.Where(l => l.IsSelected && !l.IsPosted).ToList();
             if (!pending.Any())
             {
@@ -204,6 +219,8 @@ namespace Impulse.Pages.Production.MakerPO
 
         public async Task GenerateForMakerAsync(int vendId)
         {
+            if (IsSaving) return;
+
             var pending = PlannedLines.Where(l => l.VendID == vendId && l.IsSelected && !l.IsPosted).ToList();
             if (!pending.Any())
             {
@@ -222,6 +239,8 @@ namespace Impulse.Pages.Production.MakerPO
 
         private async Task GeneratePosInternalAsync(List<PpcMakerPoItemRowDto> linesToGenerate)
         {
+            if (IsSaving) return;
+
             // 1. Validate Required Selections: Issued By, Checked / Counted By, Default Steel Type
             if (SelectedIssEmp == null || string.IsNullOrWhiteSpace(SelectedIssEmp.EmpID))
             {
@@ -282,6 +301,7 @@ namespace Impulse.Pages.Production.MakerPO
             try
             {
                 IsSaving = true;
+                StateHasChanged();
 
                 var request = new GenerateMakerPoRequest
                 {
@@ -382,6 +402,23 @@ namespace Impulse.Pages.Production.MakerPO
             }
         }
 
+        public string FormatOrderDisplay(PpcMakerPoOrderHeaderDto? ord)
+        {
+            if (ord == null) return string.Empty;
+            if (HideCustomerName)
+            {
+                return string.IsNullOrWhiteSpace(ord.CustomerPoNo) ? ord.OrderNo : ord.CustomerPoNo;
+            }
+
+            if (!string.IsNullOrWhiteSpace(ord.CustomerPoNo) &&
+                !ord.CustomerPoNo.Equals(ord.OrderNo, StringComparison.OrdinalIgnoreCase))
+            {
+                return $"{ord.OrderNo} ({ord.CustomerPoNo})";
+            }
+
+            return ord.OrderNo;
+        }
+
         // BlazoredTypeahead search helpers
         public Task<IEnumerable<PpcMakerPoOrderHeaderDto>> SearchOrdersAsync(string searchText)
         {
@@ -393,8 +430,8 @@ namespace Impulse.Pages.Production.MakerPO
             var filtered = ActiveOrdersWithPurchases
                 .Where(o => (o.CustomerPoNo != null && o.CustomerPoNo.Contains(searchText, StringComparison.OrdinalIgnoreCase))
                          || (o.CustCode != null && o.CustCode.Contains(searchText, StringComparison.OrdinalIgnoreCase))
-                         || o.OrderNo.Contains(searchText, StringComparison.OrdinalIgnoreCase)
-                         || o.CustomerName.Contains(searchText, StringComparison.OrdinalIgnoreCase));
+                         || (!HideCustomerName && o.OrderNo.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+                         || (!HideCustomerName && o.CustomerName != null && o.CustomerName.Contains(searchText, StringComparison.OrdinalIgnoreCase)));
 
             return Task.FromResult(filtered);
         }

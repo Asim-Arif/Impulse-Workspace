@@ -267,7 +267,7 @@ namespace Impulse.Pages.Production.MakerBillingList
 
         public async Task PostPaymentVoucher()
         {
-            if (PaymentRequest == null) return;
+            if (IsPostingPayment || PaymentRequest == null) return;
 
             if (PaymentRequest.Amount <= 0)
             {

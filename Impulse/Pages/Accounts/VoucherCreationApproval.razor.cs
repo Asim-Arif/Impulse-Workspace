@@ -223,7 +223,7 @@ namespace Impulse.Pages.Accounts
 
         private async Task ApproveSelectedAsync()
         {
-            if (SelectedRequest == null) return;
+            if (IsProcessing || SelectedRequest == null) return;
 
             IsProcessing = true;
             await InvokeAsync(StateHasChanged);

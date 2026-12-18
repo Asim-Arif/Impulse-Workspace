@@ -69,6 +69,8 @@ namespace Impulse.Pages.Stock.NewRMPO
 
         private async Task SaveOrder()
         {
+            if (IsSaving) return;
+
             try
             {
                 IsSaving = true;

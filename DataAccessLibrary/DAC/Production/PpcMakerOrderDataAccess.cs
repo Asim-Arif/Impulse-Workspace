@@ -287,6 +287,45 @@ namespace DataAccessLibrary.DAC.Production
 
             try
             {
+                // 0. Serialize concurrent PO generations for the same Order and re-check already-posted PPC lines
+                string lockResource = $"PpcMakerOrder_{(request.OrderNo ?? string.Empty).Trim()}";
+                int lockResult = await conn.ExecuteScalarAsync<int>(
+                    @"DECLARE @res INT;
+                      EXEC @res = sp_getapplock @Resource = @Resource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+                      SELECT @res;",
+                    new { Resource = lockResource }, trans);
+
+                if (lockResult < 0)
+                {
+                    trans.Rollback();
+                    result.Success = false;
+                    result.ErrorMessage = $"Another Maker PO generation is currently in progress for Order [{request.OrderNo}]. Please wait and refresh.";
+                    return result;
+                }
+
+                var entryIds = pendingLines.Select(l => l.EntryID).Where(id => id > 0).Distinct().ToList();
+                if (entryIds.Any())
+                {
+                    var alreadyPostedIds = (await conn.QueryAsync<long>(
+                        @"SELECT EntryID
+                          FROM dbo.PPC_Order_Item_Purchases WITH (UPDLOCK, HOLDLOCK)
+                          WHERE EntryID IN @EntryIds
+                            AND ISNULL(VendIssued_RefID, 0) > 0",
+                        new { EntryIds = entryIds }, trans)).ToHashSet();
+
+                    if (alreadyPostedIds.Any())
+                    {
+                        pendingLines = pendingLines.Where(l => !alreadyPostedIds.Contains(l.EntryID)).ToList();
+                        if (!pendingLines.Any())
+                        {
+                            trans.Rollback();
+                            result.Success = false;
+                            result.ErrorMessage = "Selected planned purchase item(s) have already been posted to a Maker PO.";
+                            return result;
+                        }
+                    }
+                }
+
                 DateTime dt = DateTime.Today;
                 string dtFormatted = dt.ToString("ddMMyy");
                 string dtSearchFormatted = dt.ToString("dd MMM yy");

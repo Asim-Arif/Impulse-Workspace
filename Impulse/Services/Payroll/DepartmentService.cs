@@ -58,5 +58,15 @@ namespace Impulse.Services.Payroll
                 new { Active = active },
                 $"{(active ? "Activated" : "Deactivated")} Department '{deptId}'");
         }
+
+        public async Task UpdateDepartmentSortIndexAsync(string deptId, int? sortIndex)
+        {
+            DepartmentModel? before = await _dataAccess.GetDepartmentByIdAsync(deptId);
+            await _dataAccess.UpdateDepartmentSortIndexAsync(deptId, sortIndex);
+            await _auditLog.LogUpdateAsync("Payroll", "Department", deptId,
+                new { Department_Sort_Index = before?.Department_Sort_Index },
+                new { Department_Sort_Index = sortIndex },
+                $"Updated Sort Index for Department '{deptId}' to {(sortIndex.HasValue ? sortIndex.Value.ToString() : "None")}");
+        }
     }
 }

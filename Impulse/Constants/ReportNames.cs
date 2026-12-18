@@ -83,11 +83,13 @@ namespace Impulse.Constants
 
 
             public const string DailyOverTime          = Folder + "DailyOverTime.rpt";
+            public const string DailyGatePass          = Folder + "DailyGatePass.rpt";
             public const string EmployeesGatePass      = Folder + "Employees_Gate_Pass.rpt";
 
             // Biometric Ledger / Daily Attendance Reports
             public const string MonthlyAttendanceStatus   = Folder + "MonthlyAttendanceStatus.rpt";
             public const string MonthlyAttendanceRegister = Folder + "MonthlyAttendanceRegister.rpt";
+            public const string OverTimeMonthlyRegister   = Folder + "OverTimeMonthlyRegister.rpt";
             public const string MissingAttendance         = Folder + "MissingAttendance.rpt";
             public const string LateAttReportDeptwise   = Folder + "LateAttReportDeptwise.rpt";
             public const string DailyAttendance        = Folder + "rptDailyAttendance.rpt";

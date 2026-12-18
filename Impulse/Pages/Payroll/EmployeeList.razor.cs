@@ -219,9 +219,24 @@ namespace Impulse.Pages.Payroll
             await BlazorContextMenuService.ShowMenu("rowContextMenu", (int)e.ClientX, (int)e.ClientY + 15, emp);
         }
 
+        private void NavigateToNewEmployee()
+        {
+            if (ContractorsOnly)
+            {
+                var returnUrl = Uri.EscapeDataString("/payroll/employeelist?contractorsOnly=true");
+                NavigationManager.NavigateTo($"/payroll/newemployee?tempEmp=true&returnUrl={returnUrl}");
+            }
+            else
+            {
+                var returnUrl = Uri.EscapeDataString("/payroll/employeelist");
+                NavigationManager.NavigateTo($"/payroll/newemployee?returnUrl={returnUrl}");
+            }
+        }
+
         private void EditEmployee(string empId)
         {
-            NavigationManager.NavigateTo($"/payroll/new-employee/{empId}");
+            var returnUrl = Uri.EscapeDataString(ContractorsOnly ? "/payroll/employeelist?contractorsOnly=true" : "/payroll/employeelist");
+            NavigationManager.NavigateTo($"/payroll/new-employee/{empId}?returnUrl={returnUrl}");
         }
 
         private async Task LoadEmployeePicture(string empId)
@@ -430,11 +445,11 @@ namespace Impulse.Pages.Payroll
 
             if (ContractorsOnly)
             {
-                cond = string.IsNullOrEmpty(cond) ? " {VEmp.TempDept}=True " : cond + " AND {VEmp.TempDept}=True ";
+                cond = string.IsNullOrEmpty(cond) ? " {VEmp.TempEmp}=True " : cond + " AND {VEmp.TempEmp}=True ";
             }
             else
             {
-                cond = string.IsNullOrEmpty(cond) ? " {VEmp.TempDept}=False " : cond + " AND {VEmp.TempDept}=False ";
+                cond = string.IsNullOrEmpty(cond) ? " (IsNull({VEmp.TempEmp}) OR {VEmp.TempEmp}=False) " : cond + " AND (IsNull({VEmp.TempEmp}) OR {VEmp.TempEmp}=False) ";
             }
 
             if (tempEmpList)
@@ -493,9 +508,9 @@ namespace Impulse.Pages.Payroll
             string cond = "{Employees.Active}=True";
             
             if (ContractorsOnly)
-                cond += " AND {Departments.TempDept}=True";
+                cond += " AND {Employees.TempEmp}=True";
             else
-                cond += " AND {Departments.TempDept}=False";
+                cond += " AND (IsNull({Employees.TempEmp}) OR {Employees.TempEmp}=False)";
 
             if (!string.IsNullOrEmpty(empId))
             {
@@ -565,7 +580,9 @@ namespace Impulse.Pages.Payroll
         private async Task PrintEmpListSalaryPercentage()
         {
             int iPercentage = 75; 
-            string selectionFormula = "{VEmp.Active}=True AND {VEmp.TempDept}=False";
+            string selectionFormula = ContractorsOnly
+                ? "{VEmp.Active}=True AND {VEmp.TempEmp}=True"
+                : "{VEmp.Active}=True AND (IsNull({VEmp.TempEmp}) OR {VEmp.TempEmp}=False)";
 
             var formulaValues = new Dictionary<string, object>
             {
@@ -597,7 +614,9 @@ namespace Impulse.Pages.Payroll
 
         private async Task PrintEmpListDeptSelection()
         {
-            string selectionFormula = "{VEmp.Active}=True";
+            string selectionFormula = ContractorsOnly
+                ? "{VEmp.Active}=True AND {VEmp.TempEmp}=True"
+                : "{VEmp.Active}=True AND (IsNull({VEmp.TempEmp}) OR {VEmp.TempEmp}=False)";
             if (selectedDepartment != null)
             {
                 selectionFormula += $" AND {{VEmp.DeptID}}='{selectedDepartment.DeptID}'";

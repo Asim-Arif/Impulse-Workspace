@@ -215,6 +215,8 @@ namespace Impulse.Pages.Stock.FinishMovement
 
         private async Task SaveAsync(bool closeAfterSave)
         {
+            if (IsSaving) return;
+
             if (SelectedArticle == null)
             {
                 ShowWarning("Please select an article first.");

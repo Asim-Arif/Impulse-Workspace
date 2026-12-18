@@ -30,7 +30,7 @@ namespace DataAccessLibrary.DAC.Payroll
             {
                 using (IDbConnection db = new SqlConnection(_connectionString))
                 {
-                    string sql = "SELECT deptid AS DeptID, name AS Name, Active, Color, TempDept FROM Departments WHERE IsNull(TempDept, 0) = 0";
+                    string sql = "SELECT deptid AS DeptID, name AS Name, Active, Color, TempDept, Department_Sort_Index FROM Departments WHERE IsNull(TempDept, 0) = 0";
                     
                     if (!showInactive)
                     {
@@ -42,7 +42,7 @@ namespace DataAccessLibrary.DAC.Payroll
                         sql += " AND deptid = @DeptID";
                     }
 
-                    sql += " ORDER BY name";
+                    sql += " ORDER BY CASE WHEN Department_Sort_Index IS NULL THEN 1 ELSE 0 END, Department_Sort_Index, name";
 
                     var result = await db.QueryAsync<DepartmentListItemModel>(sql, new { DeptID = selectedDeptId });
                     return result.ToList();
@@ -83,11 +83,11 @@ namespace DataAccessLibrary.DAC.Payroll
 
                     if (tempEmpOnly)
                     {
-                        sql += " AND v.TempEmp = 1";
+                        sql += " AND ISNULL(e.TempEmp, 0) = 1";
                     }
                     else
                     {
-                        sql += " AND v.TempEmp = 0";
+                        sql += " AND ISNULL(e.TempEmp, 0) = 0";
                     }
 
                     if (!string.IsNullOrEmpty(selectedEmpId) && selectedEmpId != "0")
@@ -219,11 +219,11 @@ namespace DataAccessLibrary.DAC.Payroll
             }
         }
 
-        public async Task<string> GetNextEmpIDAsync(string deptId)
+        public async Task<string> GetNextEmpIDAsync(string deptId, bool isTempEmp = false)
         {
             try
             {
-                string prefix = await GetEmployeePrefixAsync();
+                string prefix = isTempEmp ? "TMP" : await GetEmployeePrefixAsync();
                 using (IDbConnection db = new SqlConnection(_connectionString))
                 {
                     string pattern = $"{prefix}-%";
@@ -242,7 +242,7 @@ namespace DataAccessLibrary.DAC.Payroll
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting next employee ID");
-                return "EMP-00001";
+                return isTempEmp ? "TMP-00001" : "EMP-00001";
             }
         }
 

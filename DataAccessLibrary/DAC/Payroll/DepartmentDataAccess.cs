@@ -33,7 +33,8 @@ namespace DataAccessLibrary.DAC.Payroll
                     string sql = @"
                         SELECT deptid, Name, Description, Active, Color, Dept_ID, TempDept, 
                                SalaryAccNo, AccruedAccNo, AccruedFoodAccNo, AccruedUnionAccNo, 
-                               SchAccNo, AccruedEOBIAccNo, TaxAccNo, OnePercentAccNo 
+                               SchAccNo, AccruedEOBIAccNo, TaxAccNo, OnePercentAccNo,
+                               Department_Sort_Index
                         FROM Departments
                         WHERE LTRIM(RTRIM(ISNULL(deptid, ''))) <> '' AND ISNULL(TempDept, 0) = 0";
 
@@ -42,7 +43,7 @@ namespace DataAccessLibrary.DAC.Payroll
                         sql += " AND Active = 1";
                     }
 
-                    sql += " ORDER BY deptid";
+                    sql += " ORDER BY CASE WHEN Department_Sort_Index IS NULL THEN 1 ELSE 0 END, Department_Sort_Index, Name, deptid";
 
                     var result = await db.QueryAsync<DepartmentModel>(sql);
                     return result.ToList();
@@ -64,7 +65,8 @@ namespace DataAccessLibrary.DAC.Payroll
                     string sql = @"
                         SELECT deptid, Name, Description, Active, Color, Dept_ID, TempDept, 
                                SalaryAccNo, AccruedAccNo, AccruedFoodAccNo, AccruedUnionAccNo, 
-                               SchAccNo, AccruedEOBIAccNo, TaxAccNo, OnePercentAccNo 
+                               SchAccNo, AccruedEOBIAccNo, TaxAccNo, OnePercentAccNo,
+                               Department_Sort_Index
                         FROM Departments 
                         WHERE deptid = @DeptID";
 
@@ -91,11 +93,11 @@ namespace DataAccessLibrary.DAC.Payroll
                             INSERT INTO Departments (
                                 DeptID, Name, Description, Active, Color, TempDept, 
                                 SalaryAccNo, AccruedAccNo, AccruedFoodAccNo, AccruedUnionAccNo, 
-                                SchAccNo, AccruedEOBIAccNo, TaxAccNo, OnePercentAccNo
+                                SchAccNo, AccruedEOBIAccNo, TaxAccNo, OnePercentAccNo, Department_Sort_Index
                             ) VALUES (
                                 @DeptID, @Name, @Description, @Active, @Color, @TempDept, 
                                 @SalaryAccNo, @AccruedAccNo, @AccruedFoodAccNo, @AccruedUnionAccNo, 
-                                @SchAccNo, @AccruedEOBIAccNo, @TaxAccNo, @OnePercentAccNo
+                                @SchAccNo, @AccruedEOBIAccNo, @TaxAccNo, @OnePercentAccNo, @Department_Sort_Index
                             )";
                         await db.ExecuteAsync(sql, department);
                     }
@@ -114,7 +116,8 @@ namespace DataAccessLibrary.DAC.Payroll
                                 SchAccNo = @SchAccNo, 
                                 AccruedEOBIAccNo = @AccruedEOBIAccNo, 
                                 TaxAccNo = @TaxAccNo, 
-                                OnePercentAccNo = @OnePercentAccNo 
+                                OnePercentAccNo = @OnePercentAccNo,
+                                Department_Sort_Index = @Department_Sort_Index
                             WHERE DeptID = @DeptID";
                         await db.ExecuteAsync(sql, department);
                     }
@@ -186,6 +189,23 @@ namespace DataAccessLibrary.DAC.Payroll
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error toggling active state for department {DeptID} to {Active}", deptId, active);
+                throw;
+            }
+        }
+
+        public async Task UpdateDepartmentSortIndexAsync(string deptId, int? sortIndex)
+        {
+            try
+            {
+                using (IDbConnection db = new SqlConnection(_connectionString))
+                {
+                    string sql = "UPDATE Departments SET Department_Sort_Index = @SortIndex WHERE DeptID = @DeptID";
+                    await db.ExecuteAsync(sql, new { DeptID = deptId, SortIndex = sortIndex });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error updating sort index for department {DeptID}", deptId);
                 throw;
             }
         }

@@ -20,13 +20,17 @@
                     <form>
                         <!-- Basic Info Section -->
                         <div class="row g-3 mb-4">
-                            <div class="col-md-4">
+                            <div class="col-md-3">
                                 <label class="form-label fw-bold text-secondary mb-1">Department ID</label>
-                                <input type="text" class="form-control" @bind="department.DeptID" readonly />
+                                <input type="text" class="form-control form-control-sm" @bind="department.DeptID" readonly />
                             </div>
-                            <div class="col-md-8">
+                            <div class="col-md-6">
                                 <label class="form-label fw-bold text-secondary mb-1">Department Name</label>
-                                <input type="text" class="form-control" @bind="department.Name" placeholder="Enter department name" />
+                                <input type="text" class="form-control form-control-sm" @bind="department.Name" placeholder="Enter department name" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold text-secondary mb-1">Sort Index</label>
+                                <input type="number" class="form-control form-control-sm" @bind="department.Department_Sort_Index" placeholder="e.g. 1" />
                             </div>
                             <div class="col-md-12">
                                 <label class="form-label fw-bold text-secondary mb-1">Description</label>

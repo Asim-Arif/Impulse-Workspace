@@ -191,6 +191,8 @@ namespace Impulse.Pages.Stock.SemiFinishOpenReceiving
 
         private async Task SaveOpeningAsync()
         {
+            if (IsSaving) return;
+
             if (SelectedArticle == null)
             {
                 NotificationService.ShowWarning("Validation", "Please select an Article.");

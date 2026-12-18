@@ -343,11 +343,15 @@ namespace Impulse.Pages.Production.ProductionItemList
 
         public async Task PrintListAsync(ItemClickEventArgs args)
         {
+            string formula = Filters.ShowStockOrders
+                ? string.Empty
+                : "NOT ({VRunningLots_POI.OrderNo} IN ['Stock-Order', 'Stock-OrderIss'])";
+
             await ReportNavigationService.PrintReportAsync(new ReportRequest
             {
                 ReportName = "ProductionItemList.rpt",
                 Parameters = BuildStoredProcedureParameters(),
-                SelectionFormula = string.Empty
+                SelectionFormula = formula
             });
         }
 

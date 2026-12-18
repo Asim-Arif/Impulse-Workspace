@@ -94,6 +94,18 @@ namespace DataAccessLibrary.DAC.Production
                 }
             }
 
+            bool explicitStockOrder = string.Equals(f.OrderNo?.Trim(), "Stock-Order", StringComparison.OrdinalIgnoreCase)
+                                   || string.Equals(f.OrderNo?.Trim(), "Stock-OrderIss", StringComparison.OrdinalIgnoreCase);
+            if (!f.ShowStockOrders && !explicitStockOrder)
+            {
+                results = results.Where(x =>
+                    !string.Equals(x.OrderNo?.Trim(), "Stock-Order", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(x.OrderNo?.Trim(), "Stock-OrderIss", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(x.InternalRefNo?.Trim(), "Stock-Order", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(x.InternalRefNo?.Trim(), "Stock-OrderIss", StringComparison.OrdinalIgnoreCase)
+                ).ToList();
+            }
+
             return results;
         }
 

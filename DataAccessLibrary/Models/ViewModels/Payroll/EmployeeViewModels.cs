@@ -11,6 +11,7 @@ namespace DataAccessLibrary.Models.ViewModels.Payroll
         public bool Active { get; set; }
         public int? Color { get; set; }
         public bool? TempDept { get; set; }
+        public int? Department_Sort_Index { get; set; }
     }
 
     public class EmployeeListItemModel
@@ -365,6 +366,7 @@ namespace DataAccessLibrary.Models.ViewModels.Payroll
         public string? AccruedEOBIAccNo { get; set; }
         public string? TaxAccNo { get; set; }
         public string? OnePercentAccNo { get; set; }
+        public int? Department_Sort_Index { get; set; }
     }
 
     public class ProcessLookupModel

@@ -306,11 +306,11 @@
                                     <td>@currentItem.FullArticle</td>
                                     <td class="text-end fw-bold">@currentItem.TotalValue.ToString("N2")</td>
                                     <td class="text-center">
-                                        @if (!string.IsNullOrWhiteSpace(currentItem.LotNo) && PendingSkipProcessLotNos.Contains(currentItem.LotNo))
+                                        @if (!string.IsNullOrWhiteSpace(currentItem.LotNo) && currentItem.LotNo != "0" && PendingSkipProcessLotNos.Contains(currentItem.LotNo))
                                         {
                                             <span class="badge bg-warning text-dark"><i class="fas fa-forward me-1"></i>Pending Skip</span>
                                         }
-                                        else if (PendingDeletionIssuanceEntryIds.Contains(currentItem.EntryID) || (!string.IsNullOrWhiteSpace(currentItem.LotNo) && PendingDeletionLotNos.Contains(currentItem.LotNo)))
+                                        else if (PendingDeletionIssuanceEntryIds.Contains(currentItem.EntryID) || (!string.IsNullOrWhiteSpace(currentItem.LotNo) && currentItem.LotNo != "0" && PendingDeletionLotNos.Contains(currentItem.LotNo)))
                                         {
                                             <span class="badge bg-danger text-white"><i class="fas fa-trash-alt me-1"></i>Pending Deletion</span>
                                         }

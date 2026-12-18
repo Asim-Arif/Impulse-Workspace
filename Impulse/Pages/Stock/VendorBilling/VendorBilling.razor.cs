@@ -302,6 +302,8 @@ namespace Impulse.Pages.Stock.VendorBilling
         // -----------------------------------------------------------------------
         private async Task PostSelected()
         {
+            if (IsPosting) return;
+
             // Validations
             if (string.IsNullOrEmpty(Filter.DebitHeadAccNo))
             {

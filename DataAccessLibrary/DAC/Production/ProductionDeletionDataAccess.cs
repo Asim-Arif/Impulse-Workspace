@@ -138,7 +138,7 @@ namespace DataAccessLibrary.DAC.Production
             const string sql = @"
                 SELECT DISTINCT LotNo
                 FROM dbo.ProductionDeletionRequests WITH (NOLOCK)
-                WHERE Status = 'Pending' AND RequestType = 'SkipProcess' AND LotNo IS NOT NULL AND LotNo <> ''";
+                WHERE Status = 'Pending' AND RequestType = 'SkipProcess' AND LotNo IS NOT NULL AND LTRIM(RTRIM(LotNo)) <> '' AND LTRIM(RTRIM(LotNo)) <> '0'";
 
             return (await db.QueryAsync<string>(sql)).ToList();
         }
@@ -149,7 +149,7 @@ namespace DataAccessLibrary.DAC.Production
             const string sql = @"
                 SELECT DISTINCT LotNo
                 FROM dbo.ProductionDeletionRequests WITH (NOLOCK)
-                WHERE Status = 'Pending' AND RequestType IN ('LotIssuance', 'LotReceiving', 'MasterPOIssuance') AND LotNo IS NOT NULL AND LotNo <> ''";
+                WHERE Status = 'Pending' AND RequestType IN ('LotIssuance', 'LotReceiving', 'MasterPOIssuance') AND LotNo IS NOT NULL AND LTRIM(RTRIM(LotNo)) <> '' AND LTRIM(RTRIM(LotNo)) <> '0'";
 
             return (await db.QueryAsync<string>(sql)).ToList();
         }
@@ -164,7 +164,7 @@ namespace DataAccessLibrary.DAC.Production
                       AND RequestType IN ('LotIssuance', 'MasterPOIssuance')
                       AND (
                           (@IssuanceEntryID > 0 AND EntityRefID = @IssuanceEntryID)
-                          OR (@LotNo IS NOT NULL AND @LotNo <> '' AND LotNo = @LotNo)
+                          OR (@LotNo IS NOT NULL AND LTRIM(RTRIM(@LotNo)) <> '' AND LTRIM(RTRIM(@LotNo)) <> '0' AND LotNo = @LotNo)
                       )
                 ) THEN 1 ELSE 0 END";
 

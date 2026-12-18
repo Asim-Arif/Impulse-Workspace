@@ -263,6 +263,8 @@ namespace Impulse.Pages.Stock.RMMovement
 
         private async Task SaveMovementAsync()
         {
+            if (IsSaving) return;
+
             if (SelectedMaterial == null)
             {
                 NotificationService.ShowError("Validation Error", "Please select a material.");
