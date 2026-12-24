@@ -135,7 +135,7 @@ namespace Impulse.Pages.Parts
 
         protected async Task ConfirmAdjustmentAsync()
         {
-            if (TargetWoPart == null) return;
+            if (IsSaving || TargetWoPart == null) return;
             var allocs = ShelfAllocations.Where(x => x.PullQty > 0).Select(x => (x.MtsfpRefId, x.PullQty)).ToList();
             if (allocs.Count == 0)
             {

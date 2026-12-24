@@ -124,17 +124,45 @@ namespace DataAccessLibrary.DAC.Production
             return await db.QueryFirstOrDefaultAsync<ProcessModel>(sql, new { ProcessID = processId });
         }
 
-        public async Task<ProcessLookups> GetLookupsAsync()
+        public async Task<ProcessLookups> GetLookupsAsync(int? catalogType = null)
         {
             using IDbConnection db = new SqlConnection(ConnectionString);
             const string makerSql = "SELECT VendID AS Id, VenderName AS Name FROM Makers WHERE ISNULL(Active, 1) = 1 ORDER BY VenderName";
             const string inspSql = "SELECT EntryID AS Id, '{' + Code + '} ' + ISNULL(ProcessName, '') AS Name FROM InspectionProcesses ORDER BY Code";
-            const string billSql = "SELECT ProcessID AS Id, '{' + Code + '} ' + ISNULL(Description, '') AS Name FROM Processes ORDER BY Code";
 
             var lookups = new ProcessLookups();
             lookups.Makers = (await db.QueryAsync<LookupItemInt>(makerSql)).ToList();
             lookups.InspectionProcesses = (await db.QueryAsync<LookupItemInt>(inspSql)).ToList();
-            lookups.BillingProcesses = (await db.QueryAsync<LookupItemInt>(billSql)).ToList();
+
+            if (catalogType.HasValue)
+            {
+                const string filteredBillSql = @"
+                    IF COL_LENGTH('dbo.Processes', 'Item_Catalog_Type') IS NOT NULL
+                    BEGIN
+                        EXEC sp_executesql
+                            N'SELECT ProcessID AS Id, ''{'' + ISNULL(Code, '''') + ''} '' + ISNULL(Description, '''') AS Name
+                              FROM dbo.Processes
+                              WHERE ISNULL(InspectionProcess, 0) = 0
+                                AND ISNULL(Item_Catalog_Type, 0) = @CatalogType
+                              ORDER BY Code',
+                            N'@CatalogType int',
+                            @CatalogType = @CatalogType;
+                    END
+                    ELSE
+                    BEGIN
+                        SELECT ProcessID AS Id, '{' + ISNULL(Code, '') + '} ' + ISNULL(Description, '') AS Name
+                        FROM dbo.Processes
+                        WHERE ISNULL(InspectionProcess, 0) = 0
+                        ORDER BY Code;
+                    END";
+
+                lookups.BillingProcesses = (await db.QueryAsync<LookupItemInt>(filteredBillSql, new { CatalogType = catalogType.Value })).ToList();
+            }
+            else
+            {
+                const string billSql = "SELECT ProcessID AS Id, '{' + ISNULL(Code, '') + '} ' + ISNULL(Description, '') AS Name FROM dbo.Processes WHERE ISNULL(InspectionProcess, 0) = 0 ORDER BY Code";
+                lookups.BillingProcesses = (await db.QueryAsync<LookupItemInt>(billSql)).ToList();
+            }
 
             return lookups;
         }

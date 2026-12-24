@@ -78,6 +78,7 @@ namespace Impulse.Pages.Production.Processes
             if (_loadedCatalogType != EffectiveCatalogType)
             {
                 _loadedCatalogType = EffectiveCatalogType;
+                ResetForm();
                 await LoadLookupsAsync();
                 await LoadProcessesAsync();
             }
@@ -87,7 +88,8 @@ namespace Impulse.Pages.Production.Processes
         {
             try
             {
-                Lookups = await ProcessService.GetLookupsAsync();
+                int? filterCatalogType = IsPartsLicensed ? EffectiveCatalogType : (int?)null;
+                Lookups = await ProcessService.GetLookupsAsync(filterCatalogType);
             }
             catch (Exception ex)
             {
@@ -232,6 +234,8 @@ namespace Impulse.Pages.Production.Processes
 
         public async Task SaveProcessAsync()
         {
+            if (IsSaving) return;
+
             CurrentProcess.Item_Catalog_Type = EffectiveCatalogType;
             if (string.IsNullOrWhiteSpace(CurrentProcess.Code))
             {
@@ -273,6 +277,7 @@ namespace Impulse.Pages.Production.Processes
                             Duration = 3000
                         });
                         ResetForm();
+                        await LoadLookupsAsync();
                         await LoadProcessesAsync();
                     }
                 }
@@ -289,6 +294,7 @@ namespace Impulse.Pages.Production.Processes
                             Duration = 3000
                         });
                         ResetForm();
+                        await LoadLookupsAsync();
                         await LoadProcessesAsync();
                     }
                 }
@@ -367,6 +373,7 @@ namespace Impulse.Pages.Production.Processes
 
                     ShowDeleteModal = false;
                     ProcessToDelete = null;
+                    await LoadLookupsAsync();
                     await LoadProcessesAsync();
                 }
             }

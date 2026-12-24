@@ -170,6 +170,8 @@ namespace Impulse.Pages.Parts
 
         protected async Task ConfirmFinishOpeningAsync()
         {
+            if (IsSaving) return;
+
             if (OpeningMainItem == null || OpeningShelf == null)
             {
                 NotificationService.ShowWarning("Validation", "Please select both a Main Item and a Store Shelf.");
@@ -209,6 +211,8 @@ namespace Impulse.Pages.Parts
 
         protected async Task ConfirmPlaceFinishAsync()
         {
+            if (IsSaving) return;
+
             if (PlaceFinishTarget == null || PlaceFinishShelf == null)
             {
                 NotificationService.ShowWarning("Validation", "Please select a Store Shelf.");
@@ -294,7 +298,7 @@ namespace Impulse.Pages.Parts
 
         protected async Task ConfirmAssembleAsync()
         {
-            if (AssembleTarget == null) return;
+            if (IsSaving || AssembleTarget == null) return;
 
             var consumed = ConsumeLines
                 .Where(c => c.ConsumeQty > 0)

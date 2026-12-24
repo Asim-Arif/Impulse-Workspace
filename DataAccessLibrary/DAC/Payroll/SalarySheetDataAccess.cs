@@ -575,7 +575,7 @@ namespace DataAccessLibrary.DAC.Payroll
                 }
                 else
                 {
-                    ltLoan = (remBal > 0 && lDedAmt > remBal) ? remBal : lDedAmt;
+                    ltLoan = remBal <= 0 ? 0m : Math.Min(lDedAmt, remBal);
                 }
 
                 decimal advSalPaid = GetDecimalValue(dict, "AdvSalpaid", "AdvSal", "AdvanceSalary");

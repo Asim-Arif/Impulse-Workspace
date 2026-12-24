@@ -115,6 +115,8 @@ namespace Impulse.Pages.FixedAssets
 
         private async Task SaveAsync(bool closeAfterSave)
         {
+            if (isSaving) return;
+
             if (selectedAsset == null || string.IsNullOrWhiteSpace(model.AssetID))
             {
                 NotificationService.ShowWarning("Validation", "Please select an Asset.");
@@ -140,6 +142,7 @@ namespace Impulse.Pages.FixedAssets
             }
 
             isSaving = true;
+            StateHasChanged();
             try
             {
                 int newId = await MaintenanceService.InsertFuelSlipAsync(model);

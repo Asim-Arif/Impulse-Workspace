@@ -1,5 +1,7 @@
 using Dapper;
+using DataAccessLibrary.Interface.Accounts;
 using DataAccessLibrary.Interface.Payroll;
+using DataAccessLibrary.Models.ViewModels.Accounts;
 using DataAccessLibrary.Models.ViewModels.Payroll;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
@@ -14,10 +16,12 @@ namespace DataAccessLibrary.DAC.Payroll
     public class ShortTermSheetDataAccess : IShortTermSheetDataAccess
     {
         private readonly IConfiguration _config;
+        private readonly IVouchersDataAccess _vouchersDataAccess;
 
-        public ShortTermSheetDataAccess(IConfiguration config)
+        public ShortTermSheetDataAccess(IConfiguration config, IVouchersDataAccess vouchersDataAccess)
         {
             _config = config;
+            _vouchersDataAccess = vouchersDataAccess;
         }
 
         private string ConnectionString => _config.GetConnectionString("DefaultConnection");
@@ -147,6 +151,21 @@ namespace DataAccessLibrary.DAC.Payroll
 
             try
             {
+                string sqlPostedCheck = @"SELECT COUNT(1)
+                                          FROM Employees_ST_Sheet_Posting
+                                          WHERE MONTH(DT) = @Month AND YEAR(DT) = @Year AND DeptID = '0'";
+
+                int postedCount = await db.ExecuteScalarAsync<int>(sqlPostedCheck, new
+                {
+                    Month = date.Month,
+                    Year = date.Year
+                }, trans);
+
+                if (postedCount > 0)
+                {
+                    throw new InvalidOperationException("Short Term Sheet for this month has already been posted. Editing is locked.");
+                }
+
                 string updateSql = "UPDATE Employees_ST_Sheet SET Demand=@Demand, Approved=@Approved WHERE EmpID=@EmpID AND DT=@DT";
                 string insertSql = "INSERT INTO Employees_ST_Sheet(EmpID, DT, Demand, Approved) VALUES(@EmpID, @DT, @Demand, @Approved)";
 
@@ -188,7 +207,7 @@ namespace DataAccessLibrary.DAC.Payroll
 
             string sql = @"SELECT TOP 1 CashVchrNo, BankVchrNo, UserName AS PostedBy, DTEntry AS PostedDate 
                            FROM Employees_ST_Sheet_Posting 
-                           WHERE MONTH(DT)=@Month AND YEAR(DT)=@Year AND DeptID=@DeptID 
+                           WHERE MONTH(DT)=@Month AND YEAR(DT)=@Year AND (DeptID = '0' OR DeptID=@DeptID) 
                            ORDER BY EntryID DESC";
 
             var row = await db.QueryFirstOrDefaultAsync(sql, new { Month = date.Month, Year = date.Year, DeptID = deptId });
@@ -208,15 +227,91 @@ namespace DataAccessLibrary.DAC.Payroll
             return new ShortTermPostingStatusModel { IsPosted = false };
         }
 
-        public async Task SavePostingRecordAsync(DateTime date, string deptId, string vchrNo, string bankVchrNo, string chqNo, DateTime chqDT, int postingType, string userName, string machineName, IEnumerable<ShortTermSheetItemViewModel> items)
+        public async Task<string> SavePostingRecordAtomicAsync(
+            DateTime sheetMonthDate,
+            DateTime postingDate,
+            string deptId,
+            VoucherViewModel? voucher,
+            string chqNo,
+            DateTime chqDT,
+            int postingType,
+            string userName,
+            string machineName,
+            IEnumerable<ShortTermSheetItemViewModel> items)
         {
-            var lastDayOfMonth = new DateTime(date.Year, date.Month, DateTime.DaysInMonth(date.Year, date.Month));
+            if (!string.Equals(deptId, "0", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Please select '< All Departments >' to post vouchers and advances.");
+            }
+
+            var lastDayOfMonth = new DateTime(sheetMonthDate.Year, sheetMonthDate.Month, DateTime.DaysInMonth(sheetMonthDate.Year, sheetMonthDate.Month));
+            var effectivePostingDate = postingDate == default ? DateTime.Today : postingDate.Date;
+
             using IDbConnection db = new SqlConnection(ConnectionString);
             db.Open();
             using var trans = db.BeginTransaction();
 
             try
             {
+                string sqlCheck = @"SELECT COUNT(1)
+                                    FROM Employees_ST_Sheet_Posting WITH (UPDLOCK, HOLDLOCK)
+                                    WHERE MONTH(DT) = @Month AND YEAR(DT) = @Year AND DeptID = '0'";
+
+                int existingCount = await db.ExecuteScalarAsync<int>(sqlCheck, new
+                {
+                    Month = sheetMonthDate.Month,
+                    Year = sheetMonthDate.Year
+                }, trans);
+
+                if (existingCount > 0)
+                {
+                    throw new InvalidOperationException("Short Term Sheet for this month and department has already been posted.");
+                }
+
+                string vchrNo = string.Empty;
+                string bankVchrNo = string.Empty;
+
+                if (voucher != null)
+                {
+                    voucher.DT = effectivePostingDate;
+                    long sNo = await _vouchersDataAccess.GetNextSNo(voucher.DT, "Vouchers", db, trans);
+                    long chequeSNo = 0;
+
+                    if (voucher.ChequeDetails != null)
+                    {
+                        chequeSNo = await _vouchersDataAccess.GetNextSNo(voucher.DT, "Cheque", db, trans);
+                        voucher.ChequeDetails.SNo = chequeSNo;
+                    }
+
+                    decimal largestDebit = 0;
+                    foreach (var line in voucher.LineItems)
+                    {
+                        line.SNo = sNo;
+                        sNo += 1;
+                        line.Balance = 0;
+                        line.CSNo = 0;
+                        line.VDate = voucher.DT;
+
+                        if (voucher.ChequeDetails != null)
+                        {
+                            if (line.AccNo == voucher.ChequeDetails.BankAccNo)
+                                line.CSNo = chequeSNo;
+
+                            if (line.Debit > largestDebit)
+                            {
+                                largestDebit = line.Debit;
+                                voucher.ChequeDetails.AccNo = line.AccNo;
+                            }
+                        }
+                    }
+
+                    vchrNo = await _vouchersDataAccess.ExecuteVoucherSave(voucher, db, trans);
+                    if (postingType == (int)ShortTermPostingMode.Bank)
+                    {
+                        bankVchrNo = vchrNo;
+                    }
+                }
+
                 string sqlPost = @"INSERT INTO Employees_ST_Sheet_Posting (DT, CashVchrNo, BankVchrNo, UserName, MachineName, DTEntry, ChqNo, ChqDT, DeptID, Posting_Type)
                                    VALUES (@DT, @CashVchrNo, @BankVchrNo, @UserName, @MachineName, GETDATE(), @ChqNo, @ChqDT, @DeptID, @PostingType)";
 
@@ -241,13 +336,14 @@ namespace DataAccessLibrary.DAC.Payroll
                     await db.ExecuteAsync(sqlAdv, new
                     {
                         EmpID = item.EmpID,
-                        DT = lastDayOfMonth,
+                        DT = effectivePostingDate,
                         Amount = item.Approved,
                         VchrNo = vchrNo
                     }, trans);
                 }
 
                 trans.Commit();
+                return vchrNo;
             }
             catch
             {

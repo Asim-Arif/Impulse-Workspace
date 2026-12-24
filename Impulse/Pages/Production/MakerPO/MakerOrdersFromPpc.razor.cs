@@ -35,6 +35,15 @@ namespace Impulse.Pages.Production.MakerPO
 
         public bool IsLoading { get; set; } = true;
         public bool IsSaving { get; set; } = false;
+        public bool ShowPrintPoDropdown { get; set; } = false;
+
+        public void TogglePrintPoDropdown() => ShowPrintPoDropdown = !ShowPrintPoDropdown;
+
+        public async Task PrintPoFromDropdownAsync(string masterPoNo)
+        {
+            ShowPrintPoDropdown = false;
+            await PrintMasterPoAsync(masterPoNo);
+        }
 
         public PpcMakerPoOrderHeaderDto? OrderHeader { get; set; }
         public List<PpcMakerPoItemRowDto> PlannedLines { get; set; } = new();

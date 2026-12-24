@@ -155,6 +155,11 @@ namespace DataAccessLibrary.DAC.Setup
                 var config = await GetWorkflowConfigByCodeAsync(workflowCode);
                 if (config == null)
                 {
+                    if (string.Equals(workflowCode, "VoucherCreation", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+
                     // Fallback if not configured: check if user is Director or Admin
                     return !userRoles.Any(r => r.Equals("Director", StringComparison.OrdinalIgnoreCase)
                                             || r.Equals("Admin", StringComparison.OrdinalIgnoreCase)
@@ -184,6 +189,11 @@ namespace DataAccessLibrary.DAC.Setup
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error checking workflow approval requirement for {WorkflowCode}", workflowCode);
+                if (string.Equals(workflowCode, "VoucherCreation", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
                 // Fallback safe default
                 return !userRoles.Any(r => r.Equals("Director", StringComparison.OrdinalIgnoreCase)
                                         || r.Equals("Admin", StringComparison.OrdinalIgnoreCase)

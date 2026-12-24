@@ -125,6 +125,8 @@ namespace Impulse.Pages.Payroll.EmployeeTransfer
 
         private async Task SaveTransferAsync(bool closeAfterSave)
         {
+            if (IsSaving) return;
+
             if (SelectedSourceDepartment == null)
             {
                 NotificationService.ShowWarning("Validation Warning", "Please select a source department.");

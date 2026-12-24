@@ -127,7 +127,7 @@ public partial class VisitorGateOut : ComponentBase
 
     protected async Task SaveAsync()
     {
-        if (Model.EntryId <= 0) return;
+        if (IsSaving || Model.EntryId <= 0) return;
 
         if (string.IsNullOrWhiteSpace(Model.VerificationInput))
         {

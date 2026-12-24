@@ -1666,13 +1666,15 @@ namespace Impulse.Pages.Production.ReceivingList
 
             var conditions = new List<string>
             {
-                $"{{VMakerRepair.DT}} in Date({Filter.DtFrom.Year}, {Filter.DtFrom.Month}, {Filter.DtFrom.Day}) to Date({Filter.DtTo.Year}, {Filter.DtTo.Month}, {Filter.DtTo.Day})"
+                $"{{VMakerRepair.OnlyDT}} in Date({Filter.DtFrom.Year}, {Filter.DtFrom.Month}, {Filter.DtFrom.Day}) to Date({Filter.DtTo.Year}, {Filter.DtTo.Month}, {Filter.DtTo.Day})"
             };
 
             var selectedMakerIds = Filter.MakerIds?.Where(id => id > 0).Distinct().ToList();
             if (selectedMakerIds != null && selectedMakerIds.Any())
             {
-                conditions.Add($"{{VMakerRepair.VendID}} in [{string.Join(",", selectedMakerIds)}]");
+                conditions.Add(selectedMakerIds.Count == 1
+                    ? $"{{VMakerRepair.VendID_ChargeTo}} = {selectedMakerIds[0]}"
+                    : $"{{VMakerRepair.VendID_ChargeTo}} in [{string.Join(",", selectedMakerIds)}]");
             }
 
             await ReportNavigationService.PrintReportAsync(new ReportRequest

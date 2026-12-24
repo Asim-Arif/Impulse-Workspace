@@ -117,7 +117,7 @@
 
     private async Task SaveReceivingAsync()
     {
-        if (Model == null) return;
+        if (IsSaving || Model == null) return;
 
         var totalQtyRcvdNow = Model.Items.Sum(x => x.QtyReceivedNow);
         if (totalQtyRcvdNow <= 0)

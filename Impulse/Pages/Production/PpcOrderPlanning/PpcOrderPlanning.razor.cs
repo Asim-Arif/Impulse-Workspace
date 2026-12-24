@@ -34,6 +34,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
         public string SelectedOrderNo { get; set; } = string.Empty;
         public PpcOrderHeaderDto? OrderHeader { get; set; }
         public string PlanningNotes { get; set; } = string.Empty;
+        private string _initialPlanningNotes = string.Empty;
 
         public string ActiveTab { get; set; } = "ToPlan"; // ToPlan | Planned
         public bool ShowAwaitingAuthSection { get; set; } = false;
@@ -128,17 +129,48 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
             return true;
         }
 
-        private static bool IsItemInvalid(PpcOrderItemDto i) =>
-            i.StockQty > i.AvailableInHandStock ||
-            i.StockQty < i.MinAllowedStockQty ||
-            i.SFStockAllocations.Any(a => a.AllocatedQty < a.AlreadyIssuedQty || a.AllocatedQty > a.AvailableQty) ||
-            i.Purchases.Where(p => !string.Equals(p.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
-                .Any(p => p.PurchaseQty <= 0 || p.ProcessID <= 0 || (p.IsIssued && p.PurchaseQty < p.ReceivedQty)) ||
-            i.HubSchedules.Any(h => h.StartDate > h.EndDate);
+        private static (bool Violated, string MasterPONo, int ReceivedQty) FindIssuedPurchaseFloorViolation(
+            IEnumerable<PpcItemPurchaseAllocationDto> activePurchases)
+        {
+            foreach (var group in activePurchases
+                .Where(p => p.IsIssued)
+                .GroupBy(p => p.VendIssued_RefID!.Value))
+            {
+                var totalPurchaseQty = group.Sum(p => p.PurchaseQty);
+                var maxReceivedQty = group.Max(p => p.ReceivedQty);
+                if (totalPurchaseQty < maxReceivedQty)
+                {
+                    var poNo = group.First().MasterPONo ?? group.Key.ToString();
+                    return (true, poNo, maxReceivedQty);
+                }
+            }
+            return (false, string.Empty, 0);
+        }
+
+        private static bool IsItemInvalid(PpcOrderItemDto i)
+        {
+            if (i.IsLockedInUi) return false;
+
+            var activePurchases = i.Purchases
+                .Where(p => !string.Equals(p.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (!i.IsDirty)
+            {
+                return activePurchases.Any(p => p.PurchaseQty <= 0 || p.ProcessID <= 0);
+            }
+
+            return (i.StockQty > 0 && i.StockQty > i.AvailableInHandStock) ||
+                   i.StockQty < i.MinAllowedStockQty ||
+                   i.SFStockAllocations.Any(a => a.AllocatedQty < a.AlreadyIssuedQty || (a.AllocatedQty > 0 && a.AllocatedQty > a.AvailableQty)) ||
+                   activePurchases.Any(p => p.PurchaseQty <= 0 || p.ProcessID <= 0) ||
+                   FindIssuedPurchaseFloorViolation(activePurchases).Violated ||
+                   ((i.IsPlanned || i.HasDeltaQty) && i.AllocatedQty > 0 && i.HubSchedules.Any(h => h.StartDate > h.EndDate));
+        }
 
         public List<PpcOrderItemDto> HiddenInvalidItems =>
             HasActiveItemSearch && OrderHeader != null
-                ? OrderHeader.Items.Where(i => i.Authorized && IsItemInvalid(i) && !MatchesItemSearch(i)).ToList()
+                ? OrderHeader.Items.Where(i => i.Authorized && !i.IsLockedInUi && IsItemInvalid(i) && !MatchesItemSearch(i)).ToList()
                 : new List<PpcOrderItemDto>();
 
         public void OnItemSearchInput(ChangeEventArgs e)
@@ -219,11 +251,46 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
             CancelPendingSearchDebounce();
         }
 
+        public void MarkItemDirty(PpcOrderItemDto item)
+        {
+            if (item != null && !item.IsLockedInUi)
+            {
+                item.IsDirty = true;
+            }
+        }
+
+        public void OnItemAllocationChanged(PpcOrderItemDto? item)
+        {
+            if (item == null || item.IsLockedInUi) return;
+            item.IsDirty = true;
+            SyncHubPlannedQty(item);
+        }
+
+        private static void SyncHubPlannedQty(PpcOrderItemDto item)
+        {
+            foreach (var hub in item.HubSchedules)
+            {
+                hub.PlannedQty = item.AllocatedQty > 0 ? item.AllocatedQty : 0;
+            }
+        }
+
+        private static bool IsItemReadyToSave(PpcOrderItemDto i) =>
+            i.Authorized && !i.IsLockedInUi && i.IsDirty && (i.IsPlanned || i.IsSavedPlan || i.HasDeltaQty);
+
+        public bool HasUnsavedNotes =>
+            !string.Equals((PlanningNotes ?? string.Empty).Trim(), (_initialPlanningNotes ?? string.Empty).Trim(), StringComparison.Ordinal);
+
+        public bool HasUnsavedChanges =>
+            OrderHeader != null && (OrderHeader.Items.Any(IsItemReadyToSave) || HasUnsavedNotes);
+
+        public int UnsavedItemsCount =>
+            OrderHeader?.Items.Count(IsItemReadyToSave) ?? 0;
+
         public bool CanSavePlan =>
             OrderHeader != null &&
+            HasUnsavedChanges &&
             OrderHeader.Items.Any(i => i.Authorized) &&
-            OrderHeader.Items.Any(i => i.Authorized && (i.IsPlanned || i.HasDeltaQty)) &&
-            !OrderHeader.Items.Where(i => i.Authorized).Any(IsItemInvalid);
+            !OrderHeader.Items.Where(i => i.Authorized && !i.IsLockedInUi).Any(IsItemInvalid);
 
         // ── SF Stock Modal State ───────────────────────────────────────────────
         public PpcOrderItemDto? ActiveSfItem { get; set; }
@@ -280,6 +347,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
         public void SetMaxSfAllocation(PpcItemSFAllocationDto alloc)
         {
             alloc.AllocatedQty = alloc.AvailableQty;
+            OnItemAllocationChanged(ActiveSfItem);
         }
 
         public void ClearSfAllocation(PpcItemSFAllocationDto alloc)
@@ -287,9 +355,11 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
             if (alloc.AlreadyIssuedQty > 0)
             {
                 alloc.AllocatedQty = alloc.AlreadyIssuedQty;
+                OnItemAllocationChanged(ActiveSfItem);
                 return;
             }
             alloc.AllocatedQty = 0;
+            OnItemAllocationChanged(ActiveSfItem);
         }
 
         protected override async Task OnInitializedAsync()
@@ -514,6 +584,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                 if (OrderHeader != null)
                 {
                     PlanningNotes = OrderHeader.Notes ?? string.Empty;
+                    _initialPlanningNotes = PlanningNotes;
 
                     foreach (var item in OrderHeader.Items)
                     {
@@ -524,9 +595,9 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
 
                         foreach (var hub in item.HubSchedules)
                         {
-                            if (hub.PlannedQty == 0)
+                            if (!item.IsSavedPlan && hub.PlannedQty == 0)
                             {
-                                hub.PlannedQty = item.ProductionQty;
+                                hub.PlannedQty = item.AllocatedQty > 0 ? item.AllocatedQty : item.OrderQty;
                             }
                         }
                     }
@@ -626,7 +697,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
             }
         }
 
-        private void UpdateDefaultExceptionQty()
+        public void UpdateDefaultExceptionQty()
         {
             if (ExceptionItem == null)
             {
@@ -767,7 +838,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                 ProcessName = "",
                 VendID = null,
                 MakerName = null,
-                PurchaseQty = Math.Max(0, item.ProductionQty),
+                PurchaseQty = Math.Max(0, item.RemainingToPlanQty),
                 PurchaseRate = 0,
                 ExcessQtyPercentage = DefaultExcessQtyPercentage,
                 Status = "Active"
@@ -782,6 +853,8 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
             }
 
             item.Purchases.Add(split);
+            item.IsDirty = true;
+            SyncHubPlannedQty(item);
             await InvokeAsync(StateHasChanged);
         }
 
@@ -789,6 +862,8 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
         {
             if (split.IsIssued) return;
             item.Purchases.Remove(split);
+            SyncHubPlannedQty(item);
+            item.IsDirty = item.IsSavedPlan || item.HasDeltaQty || item.IsPlanned || item.Purchases.Any();
         }
 
         public async Task OnPurchaseProcessChanged(PpcOrderItemDto item, PpcItemPurchaseAllocationDto split, ChangeEventArgs e)
@@ -801,6 +876,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                 split.ProcessName = proc?.ProcessName ?? string.Empty;
                 split.VendID = null;
                 split.MakerName = null;
+                item.IsDirty = true;
 
                 await LoadMakersForSplitAsync(item, split);
             }
@@ -833,7 +909,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
             await InvokeAsync(StateHasChanged);
         }
 
-        public void OnMakerChanged(PpcItemPurchaseAllocationDto split, ChangeEventArgs e)
+        public void OnMakerChanged(PpcOrderItemDto item, PpcItemPurchaseAllocationDto split, ChangeEventArgs e)
         {
             if (split.IsIssued) return;
             if (int.TryParse(e.Value?.ToString(), out int vendId) && vendId > 0)
@@ -849,6 +925,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                 split.MakerName = null;
                 split.PurchaseRate = 0;
             }
+            item.IsDirty = true;
         }
 
         public async Task SavePlanAsync()
@@ -868,20 +945,20 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                 return;
             }
 
-            var plannedItems = authorizedItems.Where(i => i.IsPlanned || i.HasDeltaQty).ToList();
-            if (!plannedItems.Any())
+            var itemsToSave = authorizedItems.Where(IsItemReadyToSave).ToList();
+            if (!itemsToSave.Any() && !HasUnsavedNotes)
             {
                 NotificationService.Notify(new NotificationMessage
                 {
-                    Severity = NotificationSeverity.Warning,
-                    Summary = "No Items Planned",
-                    Detail = "Please plan at least one item (add a maker purchase split, issue stock, or mark as in-house planned) before saving.",
-                    Duration = 5000
+                    Severity = NotificationSeverity.Info,
+                    Summary = "No Unsaved Changes",
+                    Detail = "Please modify an item (allocate Finish Stock, SF Stock, or add/edit a Maker PO split) before saving.",
+                    Duration = 4000
                 });
                 return;
             }
 
-            foreach (var item in plannedItems)
+            foreach (var item in itemsToSave)
             {
                 if (item.StockQty < item.MinAllowedStockQty)
                 {
@@ -896,7 +973,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                     return;
                 }
 
-                if (item.StockQty > item.AvailableInHandStock)
+                if (item.StockQty > 0 && item.StockQty > item.AvailableInHandStock)
                 {
                     if (HasActiveItemSearch && !MatchesItemSearch(item)) JumpToItem(item.CompItemID, "ToPlan");
                     NotificationService.Notify(new NotificationMessage
@@ -924,7 +1001,7 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                         return;
                     }
 
-                    if (sfAlloc.AllocatedQty > sfAlloc.AvailableQty)
+                    if (sfAlloc.AllocatedQty > 0 && sfAlloc.AllocatedQty > sfAlloc.AvailableQty)
                     {
                         if (HasActiveItemSearch && !MatchesItemSearch(item)) JumpToItem(item.CompItemID, "ToPlan");
                         NotificationService.Notify(new NotificationMessage
@@ -952,23 +1029,21 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                     return;
                 }
 
-                foreach (var p in activePurchases.Where(x => x.IsIssued))
+                var poFloorViolation = FindIssuedPurchaseFloorViolation(activePurchases);
+                if (poFloorViolation.Violated)
                 {
-                    if (p.PurchaseQty < p.ReceivedQty)
+                    if (HasActiveItemSearch && !MatchesItemSearch(item)) JumpToItem(item.CompItemID, "ToPlan");
+                    NotificationService.Notify(new NotificationMessage
                     {
-                        if (HasActiveItemSearch && !MatchesItemSearch(item)) JumpToItem(item.CompItemID, "ToPlan");
-                        NotificationService.Notify(new NotificationMessage
-                        {
-                            Severity = NotificationSeverity.Warning,
-                            Summary = "PO Qty Floor Violated",
-                            Detail = $"PO #{p.MasterPONo} for {item.CompItemID} cannot be less than already received qty ({p.ReceivedQty} pcs).",
-                            Duration = 5000
-                        });
-                        return;
-                    }
+                        Severity = NotificationSeverity.Warning,
+                        Summary = "PO Qty Floor Violated",
+                        Detail = $"PO #{poFloorViolation.MasterPONo} for {item.CompItemID} cannot be less than already received qty ({poFloorViolation.ReceivedQty} pcs).",
+                        Duration = 5000
+                    });
+                    return;
                 }
 
-                if (item.HubSchedules.Any(h => h.StartDate > h.EndDate))
+                if (item.AllocatedQty > 0 && item.HubSchedules.Any(h => h.StartDate > h.EndDate))
                 {
                     if (HasActiveItemSearch && !MatchesItemSearch(item)) JumpToItem(item.CompItemID, "ToPlan");
                     NotificationService.Notify(new NotificationMessage
@@ -983,9 +1058,13 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
 
                 foreach (var hub in item.HubSchedules)
                 {
-                    if (hub.PlannedQty == 0 && item.ProductionQty > 0)
+                    if (item.AllocatedQty <= 0)
                     {
-                        hub.PlannedQty = item.ProductionQty;
+                        hub.PlannedQty = 0;
+                    }
+                    else if (hub.PlannedQty == 0)
+                    {
+                        hub.PlannedQty = item.AllocatedQty;
                     }
                 }
             }
@@ -1015,7 +1094,9 @@ namespace Impulse.Pages.Production.PpcOrderPlanning
                     {
                         Severity = NotificationSeverity.Success,
                         Summary = "PPC Plan Saved & Dispatched",
-                        Detail = $"Plan for Order {GetDisplayOrderNo(OrderHeader)} saved successfully. Tasks dispatched to Stock, Purchaser, and Hub Supervisors.",
+                        Detail = itemsToSave.Any()
+                            ? $"Saved {itemsToSave.Count} item(s) for Order {GetDisplayOrderNo(OrderHeader)}. Tasks dispatched to Stock, Purchaser, and Hub Supervisors."
+                            : $"Planning notes updated for Order {GetDisplayOrderNo(OrderHeader)}.",
                         Duration = 5000
                     });
 

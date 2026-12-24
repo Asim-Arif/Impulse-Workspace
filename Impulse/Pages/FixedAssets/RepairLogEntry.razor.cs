@@ -64,6 +64,8 @@ namespace Impulse.Pages.FixedAssets
 
         private async Task SaveAsync(bool closeAfterSave)
         {
+            if (isSaving) return;
+
             if (selectedAsset == null || string.IsNullOrWhiteSpace(model.AssetID))
             {
                 NotificationService.ShowWarning("Validation", "Please select an Asset.");

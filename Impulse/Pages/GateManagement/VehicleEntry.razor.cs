@@ -102,6 +102,8 @@ public partial class VehicleEntry : ComponentBase
 
     protected async Task SaveAsync()
     {
+        if (IsSaving) return;
+
         if (string.IsNullOrWhiteSpace(Model.VehicleNumber))
         {
             NotificationService.Notify(NotificationSeverity.Warning, "Validation", "Vehicle Registration Number is required.");

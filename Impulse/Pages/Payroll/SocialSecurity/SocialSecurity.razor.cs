@@ -126,6 +126,8 @@ namespace Impulse.Pages.Payroll.SocialSecurity
 
         private async Task SaveSheetAsync()
         {
+            if (IsSaving) return;
+
             if (Sheet.Rows == null || !Sheet.Rows.Any(r => r.IsSelected))
             {
                 NotificationService.Notify(new NotificationMessage

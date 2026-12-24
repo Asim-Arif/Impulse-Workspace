@@ -154,6 +154,8 @@ namespace Impulse.Pages.Payroll.OverTimeAuth
 
         private async Task SaveOverTimeAuthAsync()
         {
+            if (IsSaving) return;
+
             if (SelectedDepartment == null)
             {
                 NotificationService.ShowWarning("Warning", "Please select a department.");

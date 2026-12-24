@@ -135,7 +135,7 @@ namespace Impulse.Pages.Payroll.AttendanceApproval
 
         private async Task ApproveRequestAsync()
         {
-            if (SelectedRequest == null || SelectedTaskId <= 0) return;
+            if (IsProcessing || SelectedRequest == null || SelectedTaskId <= 0) return;
 
             IsProcessing = true;
             ErrorMessage = null;
@@ -182,7 +182,7 @@ namespace Impulse.Pages.Payroll.AttendanceApproval
 
         private async Task ConfirmRejectAsync()
         {
-            if (SelectedRequest == null || SelectedTaskId <= 0) return;
+            if (IsProcessing || SelectedRequest == null || SelectedTaskId <= 0) return;
             if (string.IsNullOrWhiteSpace(RejectReasonText))
             {
                 NotificationService.ShowWarning("Reason Required", "Please enter rejection remarks.");

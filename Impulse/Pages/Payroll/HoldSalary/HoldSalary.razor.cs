@@ -156,6 +156,8 @@ namespace Impulse.Pages.Payroll.HoldSalary
 
         private async Task SaveHoldSalaryAsync()
         {
+            if (IsSaving) return;
+
             if (SelectedEmployee == null)
             {
                 NotificationService.ShowWarning("Validation", "Please select an employee.");

@@ -21,11 +21,13 @@ namespace Impulse.Pages.Production.Statistics
         [Inject] private NavigationManager NavigationManager { get; set; } = null!;
         [Inject] private IEmployeeService EmployeeService { get; set; } = null!;
         [Inject] private IProcessService ProcessService { get; set; } = null!;
+        [Inject] private IProductionStockReportService ProductionStockReportService { get; set; } = null!;
 
         private DateRangeWithTripleSelectModal productivityModal = null!;
         private DateRangeWithSubHeadsSelectModal deptEmpDateRangeModal = null!;
         private DateSingleWithSelectModal singleDeptModal = null!;
         private DateRangeModal rangeModal = null!;
+        private LocationWiseStockFilterModal locationWiseStockModal = null!;
 
         // Order Status & Booked Inventory Valuation Modal State
         private bool IsValuationModalOpen { get; set; } = false;
@@ -61,7 +63,9 @@ namespace Impulse.Pages.Production.Statistics
             new StatCard { Name = "Order Status Valuation (Shipped)", Icon = "fas fa-shipping-fast" },
             new StatCard { Name = "Order Status Valuation (Packed)", Icon = "fas fa-box" },
             new StatCard { Name = "Booked Inventory Valuation (Lot-wise)", Icon = "fas fa-boxes-stacked" },
-            new StatCard { Name = "Booked Inventory Valuation (Order-wise)", Icon = "fas fa-clipboard-list" }
+            new StatCard { Name = "Booked Inventory Valuation (Order-wise)", Icon = "fas fa-clipboard-list" },
+            new StatCard { Name = "Location Wise Semi-Finish Stock", Icon = "fas fa-map-marker-alt" },
+            new StatCard { Name = "Location Wise Finished Stock", Icon = "fas fa-warehouse" }
         };
 
         protected override async Task OnInitializedAsync()
@@ -228,6 +232,14 @@ namespace Impulse.Pages.Production.Statistics
                 {
                     OpenValuationModal("orderwise", name, "Packed", showLot: false);
                 }
+                else if (name == "Location Wise Semi-Finish Stock")
+                {
+                    await PrintLocationWiseSemiFinishStockAsync();
+                }
+                else if (name == "Location Wise Finished Stock")
+                {
+                    await PrintLocationWiseFinishedStockAsync();
+                }
             }
             catch (Exception ex)
             {
@@ -239,6 +251,26 @@ namespace Impulse.Pages.Production.Statistics
                     Duration = 5000
                 });
             }
+        }
+
+        private async Task PrintLocationWiseSemiFinishStockAsync()
+        {
+            if (locationWiseStockModal == null) return;
+            var filter = await locationWiseStockModal.ShowAsync("Location Wise Semi-Finish Stock");
+            if (!filter.Confirmed) return;
+
+            var req = ProductionStockReportService.BuildSemiFinishLocationWiseReportRequest(filter, useProdStatsReport: true);
+            await ReportNavigation.PrintReportAsync(req);
+        }
+
+        private async Task PrintLocationWiseFinishedStockAsync()
+        {
+            if (locationWiseStockModal == null) return;
+            var filter = await locationWiseStockModal.ShowAsync("Location Wise Finished Stock");
+            if (!filter.Confirmed) return;
+
+            var req = ProductionStockReportService.BuildFinishLocationWiseReportRequest(filter, useProdStatsReport: true);
+            await ReportNavigation.PrintReportAsync(req);
         }
 
         private async Task PrintOpenMakerOrdersAsync()

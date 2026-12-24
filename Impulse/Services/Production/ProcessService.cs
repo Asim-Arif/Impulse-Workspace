@@ -24,7 +24,7 @@ namespace Impulse.Services.Production
 
         public Task<ProcessModel?> GetProcessByIdAsync(int processId) => _dataAccess.GetProcessByIdAsync(processId);
 
-        public Task<ProcessLookups> GetLookupsAsync() => _dataAccess.GetLookupsAsync();
+        public Task<ProcessLookups> GetLookupsAsync(int? catalogType = null) => _dataAccess.GetLookupsAsync(catalogType);
 
         public async Task<int> SaveProcessAsync(ProcessModel model)
         {

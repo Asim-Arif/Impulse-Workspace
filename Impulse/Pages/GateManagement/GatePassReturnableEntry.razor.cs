@@ -273,6 +273,7 @@ public partial class GatePassReturnableEntry : ComponentBase
 
     protected async Task SaveAsync()
     {
+        if (IsSaving) return;
         var savedId = await ExecuteSaveAsync();
         if (savedId.HasValue)
         {
@@ -287,6 +288,7 @@ public partial class GatePassReturnableEntry : ComponentBase
 
     protected async Task SaveAndNewAsync()
     {
+        if (IsSaving) return;
         var savedId = await ExecuteSaveAsync();
         if (savedId.HasValue)
         {

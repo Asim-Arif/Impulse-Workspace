@@ -213,7 +213,7 @@ namespace Impulse.Pages.Accounts
 
         protected async Task ApproveAndDeleteAsync()
         {
-            if (string.IsNullOrEmpty(CurrentVchrNo))
+            if (IsProcessing || string.IsNullOrEmpty(CurrentVchrNo))
                 return;
 
             try

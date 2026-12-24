@@ -161,6 +161,7 @@ namespace Impulse.Pages.Payroll.AdvanceShort
             SelectedDepartment = dept;
             SelectedEmployee   = null;
             EmployeeSummary    = null;
+            Description        = "Short Term";
 
             string deptId = dept?.DeptID ?? "0";
             AllEmployees = await _employeeService.GetEmployeesAsync(deptId, false, IsContractor);
@@ -171,10 +172,12 @@ namespace Impulse.Pages.Payroll.AdvanceShort
             SelectedEmployee = emp;
             if (emp != null)
             {
+                Description     = $"Short Term to [{emp.EmpID.Trim()}] {emp.Name.Trim()}";
                 EmployeeSummary = await _advanceShortService.GetEmployeeSummaryAsync(emp.EmpID);
             }
             else
             {
+                Description     = "Short Term";
                 EmployeeSummary = null;
             }
         }
@@ -428,10 +431,15 @@ namespace Impulse.Pages.Payroll.AdvanceShort
             }
 
             // ── Build DTO ─────────────────────────────────────────────────────
+            string fNamePart = string.IsNullOrWhiteSpace(SelectedEmployee.FName) ? "" : $" - {SelectedEmployee.FName.Trim()}";
+            string desigPart = string.IsNullOrWhiteSpace(SelectedEmployee.Designation) ? "" : $" {{{SelectedEmployee.Designation.Trim()}}}";
+            string empLabel  = $"{{{SelectedEmployee.EmpID.Trim()}}} {SelectedEmployee.Name.Trim()}{fNamePart}{desigPart}";
+
             var dto = new AdvanceShortDto
             {
-                EmpID            = SelectedEmployee.EmpID,
-                IssueDate        = IssueDate,
+                EmpID                = SelectedEmployee.EmpID,
+                EmployeeDisplayLabel = empLabel,
+                IssueDate            = IssueDate,
                 DeductionStartDT = DeductionStartDT,
                 Amount           = Amount,
                 Description      = string.IsNullOrWhiteSpace(Description) ? "Short Term" : Description,

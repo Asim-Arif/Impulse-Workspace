@@ -73,14 +73,21 @@ namespace Impulse.Services.Payroll
                         "Employee Short-Term Loan Account (EmpShortTermAccNo) is not configured in General Data. " +
                         "Please contact your system administrator.");
 
-                // 2. Build description and preview VchrNo
-                string theDesc = string.IsNullOrWhiteSpace(dto.Description)
-                    ? $"Short Term Advance Paid — Amount: {dto.Amount:N2}"
-                    : dto.Description;
+                // 2. Build legacy-matching voucher narration & preview VchrNo
+                string empTarget = !string.IsNullOrWhiteSpace(dto.EmployeeDisplayLabel)
+                    ? dto.EmployeeDisplayLabel
+                    : $"{{{dto.EmpID}}}";
+
+                string theDesc = $"Temp. Advance Paid To {empTarget}";
+                if (!string.IsNullOrWhiteSpace(dto.Description) &&
+                    !dto.Description.Trim().Equals("Short Term", StringComparison.OrdinalIgnoreCase))
+                {
+                    theDesc += $" ({dto.Description.Trim()})";
+                }
 
                 string vchrNo = await GetPreviewVchrNoAsync(dto.IssueDate, dto.PaymentMode);
 
-                // 3. Build voucher
+                // 3. Build voucher (Debit first, Credit second — matches legacy CPV layout)
                 var voucher = new VoucherViewModel
                 {
                     VchrNo      = vchrNo,
@@ -90,14 +97,6 @@ namespace Impulse.Services.Payroll
                     Notes       = theDesc,
                     LineItems   = new List<VoucherLineItemViewModel>
                     {
-                        // Credit side: payment account (cash / other acc / bank)
-                        new VoucherLineItemViewModel
-                        {
-                            AccNo       = dto.PaymentAccNo,
-                            Description = theDesc,
-                            Debit       = 0,
-                            Credit      = dto.Amount
-                        },
                         // Debit side: employee short-term loan account
                         new VoucherLineItemViewModel
                         {
@@ -105,6 +104,14 @@ namespace Impulse.Services.Payroll
                             Description = theDesc,
                             Debit       = dto.Amount,
                             Credit      = 0
+                        },
+                        // Credit side: payment account (cash / other acc / bank)
+                        new VoucherLineItemViewModel
+                        {
+                            AccNo       = dto.PaymentAccNo,
+                            Description = theDesc,
+                            Debit       = 0,
+                            Credit      = dto.Amount
                         }
                     }
                 };

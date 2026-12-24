@@ -397,6 +397,8 @@ namespace Impulse.Pages.Export.Quotations
 
         private async Task<bool> SaveInternal()
         {
+            if (IsSaving) return false;
+
             if (SelectedCompany != null)
             {
                 Quotation.CompanyRefID = SelectedCompany.EntryID;

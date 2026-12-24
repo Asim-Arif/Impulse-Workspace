@@ -108,25 +108,79 @@ namespace DataAccessLibrary.DAC.FixedAssets
         public async Task<int> InsertFuelSlipAsync(FixedAssetFuelSlipDto dto)
         {
             using var db = CreateConnection();
-            const string sql = @"
-                INSERT INTO dbo.FixedAssets_FuelSlips
-                    (AssetID, DT, MeterReading, Qty, EmpID, UserName, MachineName, DTEntry, Fuel, Remarks)
-                VALUES
-                    (@AssetID, @DT, @MeterReading, @Qty, @EmpID, @UserName, @MachineName, GETDATE(), @Fuel, @Remarks);
-                SELECT CAST(SCOPE_IDENTITY() AS INT);";
-
-            return await db.ExecuteScalarAsync<int>(sql, new
+            db.Open();
+            using var tx = db.BeginTransaction();
+            try
             {
-                AssetID = dto.AssetID.Trim(),
-                DT = dto.DT.Date,
-                dto.MeterReading,
-                dto.Qty,
-                EmpID = dto.EmpID.Trim(),
-                dto.UserName,
-                dto.MachineName,
-                Fuel = dto.Fuel.Trim(),
-                Remarks = dto.Remarks?.Trim() ?? string.Empty
-            });
+                string assetId = dto.AssetID.Trim();
+                string empId = dto.EmpID.Trim();
+                string fuel = dto.Fuel.Trim();
+                string remarks = dto.Remarks?.Trim() ?? string.Empty;
+
+                // Serialize concurrent double-click submissions for the same asset
+                await db.ExecuteAsync(
+                    "EXEC sp_getapplock @Resource = @Res, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 5000;",
+                    new { Res = $"FuelSlip_Insert_{assetId}" }, tx);
+
+                // Idempotency guard: if an identical slip was just inserted within 15 seconds, return it instead of duplicating
+                const string dupSql = @"
+                    SELECT TOP 1 EntryID
+                    FROM dbo.FixedAssets_FuelSlips
+                    WHERE AssetID = @AssetID
+                      AND DT = @DT
+                      AND ISNULL(MeterReading, 0) = @MeterReading
+                      AND ISNULL(Qty, 0) = @Qty
+                      AND EmpID = @EmpID
+                      AND ISNULL(Fuel, '') = @Fuel
+                      AND ISNULL(UserName, '') = ISNULL(@UserName, '')
+                      AND DTEntry >= DATEADD(SECOND, -15, GETDATE())
+                    ORDER BY EntryID DESC;";
+
+                var existingId = await db.QueryFirstOrDefaultAsync<int?>(dupSql, new
+                {
+                    AssetID = assetId,
+                    DT = dto.DT.Date,
+                    dto.MeterReading,
+                    dto.Qty,
+                    EmpID = empId,
+                    Fuel = fuel,
+                    dto.UserName
+                }, tx);
+
+                if (existingId.HasValue && existingId.Value > 0)
+                {
+                    tx.Commit();
+                    return existingId.Value;
+                }
+
+                const string sql = @"
+                    INSERT INTO dbo.FixedAssets_FuelSlips
+                        (AssetID, DT, MeterReading, Qty, EmpID, UserName, MachineName, DTEntry, Fuel, Remarks)
+                    VALUES
+                        (@AssetID, @DT, @MeterReading, @Qty, @EmpID, @UserName, @MachineName, GETDATE(), @Fuel, @Remarks);
+                    SELECT CAST(SCOPE_IDENTITY() AS INT);";
+
+                int newId = await db.ExecuteScalarAsync<int>(sql, new
+                {
+                    AssetID = assetId,
+                    DT = dto.DT.Date,
+                    dto.MeterReading,
+                    dto.Qty,
+                    EmpID = empId,
+                    dto.UserName,
+                    dto.MachineName,
+                    Fuel = fuel,
+                    Remarks = remarks
+                }, tx);
+
+                tx.Commit();
+                return newId;
+            }
+            catch
+            {
+                tx.Rollback();
+                throw;
+            }
         }
 
         public async Task<List<FixedAssetRepairLogListItem>> GetRepairLogsAsync(DateTime dtFrom, DateTime dtTo, string? assetId = null)

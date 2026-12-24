@@ -116,6 +116,8 @@ namespace Impulse.Pages.Payroll.GratuityCalculation
 
         private async Task SaveGratuitySheetAsync()
         {
+            if (IsSaving) return;
+
             if (Sheet.IsPosted)
             {
                 NotificationService.Notify(new NotificationMessage

@@ -125,7 +125,7 @@ namespace Impulse.Pages.Production.MakerRateApproval
 
         private async Task ApproveRequestAsync()
         {
-            if (SelectedRequest == null || SelectedTaskId <= 0) return;
+            if (IsProcessing || SelectedRequest == null || SelectedTaskId <= 0) return;
 
             IsProcessing = true;
             ErrorMessage = null;
@@ -175,7 +175,7 @@ namespace Impulse.Pages.Production.MakerRateApproval
 
         private async Task ConfirmRejectAsync()
         {
-            if (SelectedRequest == null || SelectedTaskId <= 0) return;
+            if (IsProcessing || SelectedRequest == null || SelectedTaskId <= 0) return;
             if (string.IsNullOrWhiteSpace(RejectReasonText))
             {
                 NotificationService.Notify(new Radzen.NotificationMessage

@@ -62,14 +62,14 @@
                         {
                             <button type="button" class="btn btn-sm btn-success fw-bold px-4" @onclick="SavePlanAsync" disabled="@(!CanSavePlan)">
                                 <i class="fas fa-paper-plane me-1"></i>
-                                <span>Save Delta / Revised Plan</span>
+                                <span>Save Delta / Revised Plan@(UnsavedItemsCount > 0 ? $" ({UnsavedItemsCount})" : "")</span>
                             </button>
                         }
                         else
                         {
                             <button type="button" class="btn btn-sm btn-success fw-bold px-4" @onclick="SavePlanAsync" disabled="@(!CanSavePlan)">
                                 <i class="fas fa-paper-plane me-1"></i>
-                                <span>Save &amp; Dispatch Tasks</span>
+                                <span>Save &amp; Dispatch Tasks@(UnsavedItemsCount > 0 ? $" ({UnsavedItemsCount})" : "")</span>
                             </button>
                         }
                     }
@@ -335,6 +335,27 @@
                                                         <i class="fas fa-plus-circle me-1 text-danger"></i> Delta: +@item.DeltaQty.ToString("N0") pcs (Prev: @item.PreviouslyPlannedOrderQty.ToString("N0"))
                                                     </span>
                                                 }
+                                                else if (item.IsFullyAllocated)
+                                                {
+                                                    @if (item.Purchases.Any(p => !string.Equals(p.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) && (p.ProcessID <= 0 || p.PurchaseQty <= 0)))
+                                                    {
+                                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning px-2 py-1">
+                                                            <i class="fas fa-exclamation-circle me-1"></i> Select Process to Complete
+                                                        </span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                                                            <i class="fas fa-check-circle me-1"></i> Fully Allocated — Save to Lock
+                                                        </span>
+                                                    }
+                                                }
+                                                else if (item.IsPartiallyAllocated)
+                                                {
+                                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning px-2 py-1">
+                                                        <i class="fas fa-tasks me-1"></i> Partially Planned: @item.AllocatedQty.ToString("N0") / @item.OrderQty.ToString("N0") (@item.RemainingToPlanQty.ToString("N0") remaining)
+                                                    </span>
+                                                }
                                                 else
                                                 {
                                                     <span class="badge bg-warning-subtle text-warning-emphasis border border-warning px-2 py-1">
@@ -342,15 +363,18 @@
                                                     </span>
                                                 }
 
-                                                @if (!item.Purchases.Any(p => !string.Equals(p.Status, "Cancelled", StringComparison.OrdinalIgnoreCase)) && item.StockQty == 0 && item.SFStockQty == 0)
+                                                @if (item.IsDirty)
                                                 {
-                                                    <button type="button" class="btn btn-sm @(item.IsPlanned ? "btn-outline-success" : "btn-outline-secondary") py-0 px-2 shadow-sm" style="font-size: 0.78rem;"
-                                                            @onclick="() => item.IsPlanned = !item.IsPlanned"
-                                                            disabled="@IsSaving"
-                                                            title="Toggle whether this article is planned for 100% in-house manufacturing">
-                                                        <i class="fas @(item.IsPlanned ? "fa-check-circle text-success" : "fa-industry") me-1"></i>
-                                                        @(item.IsPlanned ? "In-House Planned" : "Plan In-House")
-                                                    </button>
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1" style="font-size: 0.72rem;">
+                                                        <i class="fas fa-dot-circle me-1"></i> Unsaved
+                                                    </span>
+                                                }
+
+                                                @if (item.IsOverPlanned)
+                                                {
+                                                    <span class="badge bg-info-subtle text-info-emphasis border border-info px-2 py-1" title="Planned allocations exceed order quantity">
+                                                        <i class="fas fa-arrow-up me-1"></i> Over-Planned (+@item.OverPlannedQty.ToString("N0") pcs)
+                                                    </span>
                                                 }
 
                                                 <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2 py-1">
@@ -365,7 +389,7 @@
                                                     </button>
                                                 }
 
-                                                @if (item.IsUnlockedForRevision && item.IsSavedPlan && !item.HasDeltaQty && item.IsBalanced)
+                                                @if (item.IsUnlockedForRevision && item.IsSavedFullyAllocated)
                                                 {
                                                     <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size: 0.78rem;"
                                                             @onclick="async () => await LockItemRevisionAsync(item)" disabled="@IsSaving"
@@ -401,11 +425,12 @@
                                                         </label>
                                                         <div class="input-group input-group-sm">
                                                             <input type="number"
-                                                                   class="form-control fw-bold @(item.StockQty > item.AvailableInHandStock || item.StockQty < item.MinAllowedStockQty ? "is-invalid text-danger" : "text-primary")"
+                                                                   class="form-control fw-bold @((item.StockQty > 0 && item.StockQty > item.AvailableInHandStock) || item.StockQty < item.MinAllowedStockQty ? "is-invalid text-danger" : "text-primary")"
                                                                    min="@item.MinAllowedStockQty"
                                                                    max="@item.AvailableInHandStock"
                                                                    @bind="item.StockQty"
                                                                    @bind:event="oninput"
+                                                                   @bind:after="() => OnItemAllocationChanged(item)"
                                                                    disabled="@IsSaving" />
                                                             <span class="input-group-text bg-white text-muted">pcs</span>
                                                         </div>
@@ -482,12 +507,16 @@
                                                             <strong class="text-info">@item.EffectiveSFStockQty.ToString("N0") pcs</strong>
                                                         </div>
                                                         <div class="d-flex justify-content-between mb-1">
-                                                            <span>Purchases (Maker):</span>
+                                                            <span>Maker Purchases (POs):</span>
                                                             <strong class="text-dark">@item.TotalPurchaseQty.ToString("N0") pcs</strong>
                                                         </div>
-                                                        <div class="d-flex justify-content-between border-top pt-1 text-primary">
-                                                            <span class="fw-bold">Remaining Production:</span>
-                                                            <strong class="fw-bold">@item.ProductionQty.ToString("N0") pcs</strong>
+                                                        <div class="d-flex justify-content-between mb-1 border-top pt-1">
+                                                            <span>Total Allocated:</span>
+                                                            <strong class="@(item.IsFullyAllocated ? "text-success" : "text-dark")">@item.AllocatedQty.ToString("N0") pcs</strong>
+                                                        </div>
+                                                        <div class="d-flex justify-content-between text-primary">
+                                                            <span class="fw-bold">Remaining to Plan:</span>
+                                                            <strong class="fw-bold @(item.RemainingToPlanQty > 0 ? "text-warning-emphasis" : "text-success")">@item.RemainingToPlanQty.ToString("N0") pcs</strong>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -530,7 +559,7 @@
                                                                     {
                                                                         <tr @key="split">
                                                                             <td>
-                                                                                <select class="form-select form-select-sm"
+                                                                                <select class="form-select form-select-sm @(split.ProcessID <= 0 ? "is-invalid" : "")"
                                                                                         value="@split.ProcessID"
                                                                                         @onchange="@(e => OnPurchaseProcessChanged(item, split, e))"
                                                                                         disabled="@(IsSaving || split.IsIssued)">
@@ -544,7 +573,7 @@
                                                                             <td>
                                                                                 <select class="form-select form-select-sm"
                                                                                         value="@(split.VendID ?? 0)"
-                                                                                        @onchange="@(e => OnMakerChanged(split, e))"
+                                                                                        @onchange="@(e => OnMakerChanged(item, split, e))"
                                                                                         disabled="@(IsSaving || split.IsIssued)">
                                                                                     <option value="0">-- Leave for Purchaser --</option>
                                                                                     @foreach (var mkr in split.AvailableMakers)
@@ -555,11 +584,12 @@
                                                                             </td>
                                                                             <td class="text-center">
                                                                                 <input type="number"
-                                                                                       class="form-control form-control-sm fw-bold text-center mx-auto"
+                                                                                       class="form-control form-control-sm fw-bold text-center mx-auto @(split.PurchaseQty <= 0 ? "is-invalid" : "")"
                                                                                        style="width: 100%; max-width: 85px;"
                                                                                        min="@(split.IsIssued ? split.ReceivedQty : 1)"
                                                                                        @bind="split.PurchaseQty"
                                                                                        @bind:event="oninput"
+                                                                                       @bind:after="() => OnItemAllocationChanged(item)"
                                                                                        disabled="@(IsSaving || split.IsIssued)" />
                                                                             </td>
                                                                             <td class="text-center">
@@ -570,6 +600,7 @@
                                                                                            min="0" max="1000" step="1"
                                                                                            @bind="split.ExcessQtyPercentage"
                                                                                            @bind:event="oninput"
+                                                                                           @bind:after="() => MarkItemDirty(item)"
                                                                                            disabled="@(IsSaving || split.IsIssued)" />
                                                                                     <span class="text-muted fw-semibold" style="font-size: 0.78rem;">%</span>
                                                                                 </div>
@@ -669,13 +700,13 @@
                                                                                     }
                                                                                 </td>
                                                                                 <td>
-                                                                                    <input type="date" class="form-control form-control-sm" @bind="hub.StartDate" disabled="@IsSaving" />
+                                                                                    <input type="date" class="form-control form-control-sm" @bind="hub.StartDate" @bind:after="() => MarkItemDirty(item)" disabled="@IsSaving" />
                                                                                 </td>
                                                                                 <td>
-                                                                                    <input type="date" class="form-control form-control-sm @(hub.StartDate > hub.EndDate ? "is-invalid" : "")" @bind="hub.EndDate" disabled="@IsSaving" />
+                                                                                    <input type="date" class="form-control form-control-sm @(item.AllocatedQty > 0 && hub.StartDate > hub.EndDate ? "is-invalid" : "")" @bind="hub.EndDate" @bind:after="() => MarkItemDirty(item)" disabled="@IsSaving" />
                                                                                 </td>
                                                                                 <td>
-                                                                                    <input type="number" class="form-control form-control-sm text-center fw-bold" @bind="hub.PlannedQty" disabled="@IsSaving" />
+                                                                                    <input type="number" class="form-control form-control-sm text-center fw-bold" min="0" @bind="hub.PlannedQty" @bind:after="() => MarkItemDirty(item)" disabled="@IsSaving" />
                                                                                 </td>
                                                                             </tr>
                                                                         }
@@ -783,6 +814,12 @@
                                                 <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
                                                     <i class="fas fa-check-circle me-1"></i> Fully Planned &amp; Locked
                                                 </span>
+                                                @if (item.IsOverPlanned)
+                                                {
+                                                    <span class="badge bg-info-subtle text-info-emphasis border border-info px-2 py-1" title="Planned allocations exceed order quantity">
+                                                        <i class="fas fa-arrow-up me-1"></i> Over-Planned (+@item.OverPlannedQty.ToString("N0") pcs)
+                                                    </span>
+                                                }
                                                 <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.78rem;"
                                                         @onclick="() => item.IsExpandedInLockedTab = !item.IsExpandedInLockedTab">
                                                     <i class="fas @(item.IsExpandedInLockedTab ? "fa-compress-alt" : "fa-expand-alt") me-1"></i>
@@ -845,7 +882,7 @@
                                                                 @foreach (var p in item.Purchases)
                                                                 {
                                                                     <span class="badge @(p.IsIssued ? "bg-success-subtle text-success border border-success-subtle" : "bg-light text-secondary border")" style="font-size:0.7rem;">
-                                                                        @(p.IsIssued ? $"PO #{p.MasterPONo} ({p.ReceivedQty}/{p.IssuedQty})" : $"{p.ProcessName}: {p.PurchaseQty} (Pending PO)")
+                                                                        @(p.IsIssued ? $"PO #{p.MasterPONo} • {p.PurchaseQty:N0} pcs (Rcvd {p.ReceivedQty}/{p.IssuedQty})" : $"{p.ProcessName}: {p.PurchaseQty:N0} pcs (Pending PO)")
                                                                     </span>
                                                                 }
                                                             </div>
@@ -853,13 +890,13 @@
                                                     </div>
                                                 </div>
 
-                                                <!-- 4. In-House Production & Hubs -->
+                                                <!-- 4. Hub Schedules -->
                                                 <div class="col-md-3 col-sm-6">
                                                     <div class="p-2 rounded bg-white border h-100">
                                                         <div class="text-secondary fw-bold mb-1" style="font-size:0.76rem; text-transform:uppercase;">
-                                                            <i class="fas fa-industry text-primary me-1"></i> In-House &amp; Hubs
+                                                            <i class="fas fa-calendar-alt text-primary me-1"></i> Hub Schedules
                                                         </div>
-                                                        <div class="fw-bold text-primary">Production: @item.ProductionQty.ToString("N0") pcs</div>
+                                                        <div class="fw-bold text-primary">Scheduled: @item.AllocatedQty.ToString("N0") pcs</div>
                                                         @if (item.HubSchedules.Any())
                                                         {
                                                             <div class="d-flex flex-wrap gap-1 mt-1">
@@ -986,6 +1023,7 @@
                                        class="form-control form-control-sm"
                                        placeholder="Add any specific notes for store, purchasers, or hub supervisors..."
                                        @bind="PlanningNotes"
+                                       @bind:event="oninput"
                                        disabled="@IsSaving" />
                             </div>
                             <div class="col-md-4 text-end">
@@ -1007,7 +1045,7 @@
                                 {
                                     <button type="button" class="btn btn-sm btn-success fw-bold px-4 shadow-sm" @onclick="SavePlanAsync" disabled="@(!CanSavePlan)">
                                         <i class="fas fa-paper-plane me-1"></i>
-                                        <span>@(OrderHeader.IsPartiallyPlanned || OrderHeader.HasDeltaItems ? "Save Delta / Revised Plan" : "Save & Dispatch Tasks")</span>
+                                        <span>@(OrderHeader.IsPartiallyPlanned || OrderHeader.HasDeltaItems ? "Save Delta / Revised Plan" : "Save & Dispatch Tasks")@(UnsavedItemsCount > 0 ? $" ({UnsavedItemsCount})" : "")</span>
                                     </button>
                                 }
                             </div>
@@ -1078,6 +1116,7 @@
                                                max="@alloc.AvailableQty"
                                                @bind="alloc.AllocatedQty"
                                                @bind:event="oninput"
+                                               @bind:after="() => OnItemAllocationChanged(ActiveSfItem)"
                                                disabled="@ActiveSfItem.IsLockedInUi" />
                                     </td>
                                     <td class="text-center text-nowrap">
@@ -1117,7 +1156,7 @@
                         <strong class="text-primary fs-6">@ActiveSfItem.SFStockQty.ToString("N0") pcs</strong>
                     </div>
                     <div class="small text-muted">
-                        Order Qty: <strong>@ActiveSfItem.OrderQty</strong> | Effective Finish Stock: <strong>@ActiveSfItem.EffectiveStockQty</strong> | Purchases: <strong>@ActiveSfItem.TotalPurchaseQty</strong> | Remaining: <strong class="text-primary">@ActiveSfItem.ProductionQty</strong>
+                        Order Qty: <strong>@ActiveSfItem.OrderQty</strong> | Effective Finish Stock: <strong>@ActiveSfItem.EffectiveStockQty</strong> | Maker POs: <strong>@ActiveSfItem.TotalPurchaseQty</strong> | Remaining to Plan: <strong class="text-primary">@ActiveSfItem.RemainingToPlanQty</strong>
                     </div>
                 </div>
             </div>
@@ -1178,8 +1217,8 @@
                             <strong>@ExceptionItem.SFStockQty</strong> <span class="text-muted">(@ExceptionItem.AlreadyIssuedSFQty / @ExceptionItem.RejectedSFQty)</span>
                         </div>
                         <div class="col-3">
-                            <div class="text-muted">Maker POs / In-House</div>
-                            <strong>@ExceptionItem.TotalPurchaseQty / @ExceptionItem.ProductionQty</strong>
+                            <div class="text-muted">Maker POs / Remaining to Plan</div>
+                            <strong>@ExceptionItem.TotalPurchaseQty / @ExceptionItem.RemainingToPlanQty</strong>
                         </div>
                     </div>
                 </div>
@@ -1255,14 +1294,14 @@
                         int maxRel = Math.Max(0, ExceptionItem.StockQty - ExceptionItem.AlreadyAdjustedStockQty);
                         <label class="form-label small fw-bold">Quantity to Release from Planned Finish Stock (Max unissued: @maxRel pcs)</label>
                         <input type="number" class="form-control form-control-sm fw-bold" min="1" max="@maxRel" @bind="ExceptionAffectedQty" />
-                        <small class="text-muted">Reduces Store's adjustment requirement and adds @ExceptionAffectedQty pcs back to Production/Re-Planning.</small>
+                        <small class="text-muted">Reduces Store's adjustment requirement and adds @ExceptionAffectedQty pcs back to Remaining to Plan.</small>
                     }
                     else if (ExceptionType == "FinishStockRejection")
                     {
                         int maxRej = Math.Max(0, ExceptionItem.AlreadyAdjustedStockQty - ExceptionItem.RejectedStockQty);
                         <label class="form-label small fw-bold text-danger">Withdrawn Finish Stock Quantity Failed Quality Check (Max: @maxRej pcs)</label>
                         <input type="number" class="form-control form-control-sm fw-bold border-danger" min="1" max="@maxRej" @bind="ExceptionAffectedQty" />
-                        <small class="text-muted">Preserves Store's withdrawal audit trail while opening @ExceptionAffectedQty replacement pcs for Maker PO or In-House Production.</small>
+                        <small class="text-muted">Preserves Store's withdrawal audit trail while opening @ExceptionAffectedQty replacement pcs for Stock, SF Stock, or Maker POs.</small>
                     }
                     else if (ExceptionType == "SFStockRelease")
                     {
@@ -1286,18 +1325,18 @@
                     else if (ExceptionType == "CancelMakerPO")
                     {
                         <label class="form-label small fw-bold text-danger">Select Unreceived Maker PO to Cancel (0 Received)</label>
-                        <select class="form-select form-select-sm mb-2" @bind="ExceptionSelectedPurchaseEntryId">
+                        <select class="form-select form-select-sm mb-2" @bind="ExceptionSelectedPurchaseEntryId" @bind:after="UpdateDefaultExceptionQty">
                             @foreach (var p in ExceptionItem.Purchases.Where(x => x.CanCancelIssuedPo))
                             {
                                 <option value="@p.EntryID">PO #@p.MasterPONo — @p.MakerName [@p.ProcessName] (@p.PurchaseQty pcs, 0 rcvd)</option>
                             }
                         </select>
-                        <small class="text-danger">Voids the unreceived Maker PO line and frees 100% of its quantity to assign to another maker or in-house production.</small>
+                        <small class="text-danger">Voids the unreceived Maker PO line and frees 100% of its quantity for re-planning (Stock, SF Stock, or another Maker PO).</small>
                     }
                     else if (ExceptionType == "ShortCloseMakerPO")
                     {
                         <label class="form-label small fw-bold text-warning-emphasis">Select Partially Received Maker PO to Short-Close</label>
-                        <select class="form-select form-select-sm mb-2" @bind="ExceptionSelectedPurchaseEntryId">
+                        <select class="form-select form-select-sm mb-2" @bind="ExceptionSelectedPurchaseEntryId" @bind:after="UpdateDefaultExceptionQty">
                             @foreach (var p in ExceptionItem.Purchases.Where(x => x.CanShortCloseIssuedPo))
                             {
                                 <option value="@p.EntryID">PO #@p.MasterPONo — @p.MakerName (Issued: @p.IssuedQty, Received: @p.ReceivedQty, Balance to Free: @(p.PurchaseQty - p.ReceivedQty))</option>

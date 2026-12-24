@@ -56,13 +56,15 @@ namespace Impulse.Services.Production
             bool ok = await _dataAccess.SavePpcPlanAsync(request);
             if (!ok) return false;
 
+            int modifiedCount = request.Items?.Count(i => i.IsDirty) ?? 0;
             await _auditLog.LogActionAsync("Production", "PPC_Order_Item_Planning", request.OrderNo, "Update",
-                $"Saved PPC Order Plan for Order '{request.OrderNo}' ({request.Items?.Count ?? 0} item(s))",
+                $"Saved PPC Order Plan for Order '{request.OrderNo}' ({modifiedCount} modified item(s))",
                 null,
                 new Dictionary<string, object?>
                 {
                     ["OrderNo"] = request.OrderNo,
                     ["ItemCount"] = request.Items?.Count ?? 0,
+                    ["ModifiedItemCount"] = modifiedCount,
                     ["TotalStockQty"] = request.Items?.Sum(i => i.StockQty) ?? 0,
                     ["Notes"] = request.Notes
                 });
@@ -116,7 +118,7 @@ namespace Impulse.Services.Production
             // ── 1. Stock User Role Task & Notification (Pending Finish Stock Only) ──
             int totalPendingStockQty = request.Items.Sum(i => Math.Max(0, i.StockQty - i.AlreadyAdjustedStockQty));
             int pendingStockItemsCount = request.Items.Count(i => (i.StockQty - i.AlreadyAdjustedStockQty) > 0);
-            bool hasActiveUnissuedStock = request.Items.Any(i => !i.IsLockedInUi && (i.StockQty - i.AlreadyAdjustedStockQty) > 0);
+            bool hasActiveUnissuedStock = request.Items.Any(i => i.IsDirty && !i.IsLockedInUi && (i.StockQty - i.AlreadyAdjustedStockQty) > 0);
 
             if (totalPendingStockQty > 0 && hasActiveUnissuedStock)
             {
@@ -147,7 +149,7 @@ namespace Impulse.Services.Production
             // ── 1b. Semi-Finished (SF) Stock Role Task & Notification (Pending SF Stock Only) ──
             int totalPendingSFQty = request.Items.Sum(i => i.SFStockAllocations.Sum(a => Math.Max(0, a.AllocatedQty - a.AlreadyIssuedQty)));
             int pendingSfItemsCount = request.Items.Count(i => i.SFStockAllocations.Sum(a => Math.Max(0, a.AllocatedQty - a.AlreadyIssuedQty)) > 0);
-            bool hasActiveUnissuedSF = request.Items.Any(i => !i.IsLockedInUi && i.SFStockAllocations.Sum(a => Math.Max(0, a.AllocatedQty - a.AlreadyIssuedQty)) > 0);
+            bool hasActiveUnissuedSF = request.Items.Any(i => i.IsDirty && !i.IsLockedInUi && i.SFStockAllocations.Sum(a => Math.Max(0, a.AllocatedQty - a.AlreadyIssuedQty)) > 0);
 
             if (totalPendingSFQty > 0 && hasActiveUnissuedSF)
             {
@@ -181,7 +183,7 @@ namespace Impulse.Services.Production
             int pendingPurchaseItemsCount = request.Items.Count(i =>
                 i.Purchases.Any(IsPendingUnissuedPurchase));
             bool hasActiveUnissuedPurchase = request.Items.Any(i =>
-                !i.IsLockedInUi && i.Purchases.Any(IsPendingUnissuedPurchase));
+                i.IsDirty && !i.IsLockedInUi && i.Purchases.Any(IsPendingUnissuedPurchase));
 
             if (totalPendingPurchaseQty > 0 && hasActiveUnissuedPurchase)
             {
@@ -222,11 +224,11 @@ namespace Impulse.Services.Production
                 }
             }
 
-            // ── 3. Hub Supervisors Tasks (Active/Unlocked Items with In-House Production Only) ──
-            foreach (var item in request.Items.Where(i => !i.IsLockedInUi && (i.IsPlanned || i.HasDeltaQty)))
+            // ── 3. Hub Supervisors Tasks (Modified Unlocked Items with Allocated Qty Only) ──
+            foreach (var item in request.Items.Where(i => i.IsDirty && !i.IsLockedInUi && (i.IsPlanned || i.HasDeltaQty)))
             {
-                // Only dispatch hub tasks if manufacturing quantity is allocated
-                if (item.ProductionQty <= 0)
+                // Only dispatch hub tasks if quantity is allocated via Finish Stock, SF Stock, or Maker POs
+                if (item.AllocatedQty <= 0)
                 {
                     continue;
                 }
@@ -246,7 +248,7 @@ namespace Impulse.Services.Production
 
                     try
                     {
-                        int plannedQty = hub.PlannedQty > 0 ? hub.PlannedQty : item.ProductionQty;
+                        int plannedQty = hub.PlannedQty > 0 ? hub.PlannedQty : item.AllocatedQty;
 
                         await _workflowTaskEngine.CreateRoleTaskAsync(new WorkflowTaskCreateRequest
                         {
@@ -259,7 +261,8 @@ namespace Impulse.Services.Production
                             ActionUrl = $"/production/process-groups",
                             Priority = 1, // Medium
                             DueDate = hub.EndDate, // Due date as per End Date selected
-                            CreatedBy = plannerUser
+                            CreatedBy = plannerUser,
+                            UpdateExistingIfExists = true
                         });
 
                         _logger.LogInformation("Hub task dispatched for Item {ItemID} Hub {Hub} targeting {UserCount} supervisors with due date {DueDate:dd-MMM-yyyy}",

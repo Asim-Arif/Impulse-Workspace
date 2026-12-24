@@ -175,6 +175,8 @@ namespace Impulse.Pages.Parts
 
         protected async Task ConfirmSfOpeningAsync()
         {
+            if (IsSaving) return;
+
             if (OpeningPart == null || OpeningShelf == null)
             {
                 NotificationService.ShowWarning("Validation", "Select both a Part and a Store Shelf.");
@@ -213,7 +215,7 @@ namespace Impulse.Pages.Parts
 
         protected async Task ConfirmEditOpeningAsync()
         {
-            if (EditOpeningTarget == null) return;
+            if (IsSaving || EditOpeningTarget == null) return;
             IsSaving = true;
             try
             {
@@ -264,6 +266,8 @@ namespace Impulse.Pages.Parts
 
         protected async Task ConfirmPlaceAsync()
         {
+            if (IsSaving) return;
+
             if (PlaceTarget == null || SelectedShelf == null)
             {
                 NotificationService.ShowWarning("Validation", "Please select a shelf.");

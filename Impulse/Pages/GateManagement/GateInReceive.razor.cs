@@ -45,7 +45,7 @@ public partial class GateInReceive : ComponentBase
 
     protected async Task SaveAsync()
     {
-        if (Model == null) return;
+        if (IsSaving || Model == null) return;
 
         var toReceive = Model.Lines.Where(x => x.ReceiveQty > 0).ToList();
         if (toReceive.Count == 0)

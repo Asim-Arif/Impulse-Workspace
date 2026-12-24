@@ -126,6 +126,8 @@ public partial class VisitorEntry : ComponentBase
 
     protected async Task SaveAsync()
     {
+        if (IsSaving) return;
+
         if (string.IsNullOrWhiteSpace(Model.VisitorName))
         {
             NotificationService.Notify(NotificationSeverity.Warning, "Validation", "Visitor name is required.");

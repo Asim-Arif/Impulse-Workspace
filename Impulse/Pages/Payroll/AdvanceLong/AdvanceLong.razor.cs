@@ -434,10 +434,15 @@ namespace Impulse.Pages.Payroll.AdvanceLong
             }
 
             // ── Build DTO ─────────────────────────────────────────────────────
+            string fNamePart = string.IsNullOrWhiteSpace(SelectedEmployee.FName) ? "" : $" - {SelectedEmployee.FName.Trim()}";
+            string desigPart = string.IsNullOrWhiteSpace(SelectedEmployee.Designation) ? "" : $" {{{SelectedEmployee.Designation.Trim()}}}";
+            string empLabel  = $"{{{SelectedEmployee.EmpID.Trim()}}} {SelectedEmployee.Name.Trim()}{fNamePart}{desigPart}";
+
             var dto = new AdvanceLongDto
             {
-                EmpID            = SelectedEmployee.EmpID,
-                IssueDate        = IssueDate,
+                EmpID                = SelectedEmployee.EmpID,
+                EmployeeDisplayLabel = empLabel,
+                IssueDate            = IssueDate,
                 DeductionStartDT = DeductionStartDT,
                 Amount           = Amount,
                 DAmount          = MonthlyDeduction,

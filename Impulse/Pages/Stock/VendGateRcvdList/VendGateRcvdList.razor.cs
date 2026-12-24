@@ -296,13 +296,50 @@ namespace Impulse.Pages.Stock.VendGateRcvdList
 
         private async Task OnPrintListWithValue(ItemClickEventArgs e)
         {
-            // Legacy uses a specific SQL query string injected, but standard approach passes report name.
+            if (ReceivingList == null || ReceivingList.Count == 0)
+            {
+                NotificationService.ShowWarning("No Data", "No receiving records match the current filters to print.");
+                return;
+            }
+
+            string selection = $"{{VVenderRcvs.RcvDate}} in Date({Filter.DateFrom.Year}, {Filter.DateFrom.Month}, {Filter.DateFrom.Day}) to Date({Filter.DateTo.Year}, {Filter.DateTo.Month}, {Filter.DateTo.Day})";
+            selection += $" AND {{VVenderRcvs.SampleOrder}}={(IsSampleList ? "True" : "False")}";
+
+            if (SelectedVendor != null)
+            {
+                string vendId = (((dynamic)SelectedVendor).AccNo?.ToString() ?? string.Empty).Replace("'", "''");
+                if (!string.IsNullOrWhiteSpace(vendId) && vendId != "0")
+                {
+                    selection += $" AND {{VVenderRcvs.VendID}}='{vendId}'";
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(Filter.OrderNo))
+            {
+                string safePo = Filter.OrderNo.Trim().Replace("'", "''");
+                selection += $" AND InStr(1, {{VVenderRcvs.PORefNo}}, '{safePo}', 1) > 0";
+            }
+
+            // RM Group and Parts (CatalogType) are not direct columns on VVenderRcvs,
+            // so scope to the exact filtered RcvIDs already displayed on the page.
+            if (SelectedRMGroup != null || CatalogType != 0)
+            {
+                var rcvIds = ReceivingList
+                    .Where(x => !string.IsNullOrWhiteSpace(x.RcvID))
+                    .Select(x => $"'{x.RcvID.Replace("'", "''")}'")
+                    .Distinct()
+                    .ToList();
+
+                if (rcvIds.Count > 0)
+                {
+                    selection += $" AND {{VVenderRcvs.RcvID}} in [{string.Join(", ", rcvIds)}]";
+                }
+            }
+
             var req = new Impulse.Services.ReportRequest
             {
                 ReportName = "RMReceivingListWValue.rpt",
-                // Assuming it relies on the same date filter logic or is just called. In legacy, it passes a SQL string.
-                // For now, we will just call it with no selection formula, standard practice is handled inside the report.
-                SelectionFormula = ""
+                SelectionFormula = selection
             };
             await ReportNavigation.PrintReportAsync(req);
         }

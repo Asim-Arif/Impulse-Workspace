@@ -71,28 +71,30 @@ namespace Impulse.Services.Payroll
                         "Employee Long-Term Loan Account (EmpLongTermAccNo) is not configured in General Data. " +
                         "Please contact your system administrator.");
 
-                // 2. Build description and get next Voucher Number
-                string theDesc = $"Long Term Advance Paid — Amount: {dto.Amount:N2}  Monthly Deduction: {dto.DAmount:N2}";
+                // 2. Build legacy-matching voucher narration & get next Voucher Number
+                string empTarget = !string.IsNullOrWhiteSpace(dto.EmployeeDisplayLabel)
+                    ? dto.EmployeeDisplayLabel
+                    : $"{{{dto.EmpID}}}";
+
+                string theDesc = $"Long Term Advance Paid To {empTarget}";
+                if (!string.IsNullOrWhiteSpace(dto.Description) &&
+                    !dto.Description.Trim().Equals("Long Term Loan", StringComparison.OrdinalIgnoreCase))
+                {
+                    theDesc += $" ({dto.Description.Trim()})";
+                }
+
                 string vchrNo  = await GetPreviewVchrNoAsync(dto.IssueDate, dto.PaymentMode);
 
-                // 3. Build voucher
+                // 3. Build voucher (Debit first, Credit second — matches legacy CPV layout)
                 var voucher = new VoucherViewModel
                 {
                     VchrNo     = vchrNo,
                     DT         = dto.IssueDate,
                     UserName   = _auditService.GetCurrentUserName(),
                     MachineName= _auditService.GetClientIpAddress(),
-                    Notes      = dto.Description,
+                    Notes      = theDesc,
                     LineItems  = new System.Collections.Generic.List<VoucherLineItemViewModel>
                     {
-                        // Credit side: payment account (cash / other acc / bank)
-                        new VoucherLineItemViewModel
-                        {
-                            AccNo       = dto.PaymentAccNo,
-                            Description = theDesc,
-                            Debit       = 0,
-                            Credit      = dto.Amount
-                        },
                         // Debit side: employee long-term loan account
                         new VoucherLineItemViewModel
                         {
@@ -100,6 +102,14 @@ namespace Impulse.Services.Payroll
                             Description = theDesc,
                             Debit       = dto.Amount,
                             Credit      = 0
+                        },
+                        // Credit side: payment account (cash / other acc / bank)
+                        new VoucherLineItemViewModel
+                        {
+                            AccNo       = dto.PaymentAccNo,
+                            Description = theDesc,
+                            Debit       = 0,
+                            Credit      = dto.Amount
                         }
                     }
                 };

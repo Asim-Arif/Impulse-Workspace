@@ -7,7 +7,7 @@
     <!-- Page Header & Action Bar -->
     <div class="card border-0 shadow-sm mb-3" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 12px; position: relative !important; z-index: 1050 !important;">
         <div class="card-body py-2 px-3">
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 border-bottom pb-2 mb-2">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 border-bottom pb-2 mb-2" style="position: relative; z-index: 10050;">
                 <div class="d-flex align-items-center gap-2">
                     <button class="btn btn-outline-secondary btn-sm" @onclick="NavigateBack" title="Go Back">
                         <i class="fas fa-arrow-left"></i>
@@ -20,7 +20,7 @@
                     </div>
                 </div>
 
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center flex-wrap gap-2">
                     @if (OrderHeader != null && PlannedLines.Any(l => l.IsSelected && !l.IsPosted))
                     {
                         <button class="btn btn-primary btn-sm px-3 shadow-sm" @onclick="GenerateAllPOsAsync" disabled="@IsSaving">
@@ -39,15 +39,51 @@
 
                     @if (PlannedLines.Any(l => l.IsPosted))
                     {
-                        var postedPoNumbers = PlannedLines.Where(l => l.IsPosted && !string.IsNullOrWhiteSpace(l.MasterPONo))
-                                                         .Select(l => l.MasterPONo!)
-                                                         .Distinct()
-                                                         .ToList();
-                        @foreach (var poNo in postedPoNumbers)
+                        var postedPos = PlannedLines
+                            .Where(l => l.IsPosted && !string.IsNullOrWhiteSpace(l.MasterPONo))
+                            .GroupBy(l => l.MasterPONo!)
+                            .Select(g => new { MasterPONo = g.Key, MakerName = g.First().MakerName, LineCount = g.Count() })
+                            .ToList();
+
+                        if (postedPos.Any())
                         {
-                            <button class="btn btn-outline-success btn-sm px-2" @onclick="() => PrintMasterPoAsync(poNo)" title="Print Issuance Slip for Master PO #@poNo">
-                                <i class="fas fa-print me-1"></i>Print PO #@poNo
-                            </button>
+                            <div class="position-relative" style="z-index: 10050;">
+                                <button type="button"
+                                        class="btn btn-outline-success btn-sm px-2 d-flex align-items-center gap-1"
+                                        @onclick="TogglePrintPoDropdown"
+                                        title="Select an issued Master PO to print">
+                                    <i class="fas fa-print"></i>
+                                    <span>Print Issued POs (@postedPos.Count)</span>
+                                    <i class="fas fa-chevron-down ms-1" style="font-size: 0.7rem;"></i>
+                                </button>
+
+                                @if (ShowPrintPoDropdown)
+                                {
+                                    <div style="position: fixed; inset: 0; z-index: 10040;" @onclick="() => ShowPrintPoDropdown = false"></div>
+                                    <div class="dropdown-menu show shadow border py-1"
+                                         style="position: absolute; right: 0; top: calc(100% + 4px); min-width: 260px; max-height: 320px; overflow-y: auto; z-index: 10050;">
+                                        <div class="px-3 py-1 border-bottom text-muted fw-semibold" style="font-size: 0.72rem; text-transform: uppercase;">
+                                            Issued Master POs (@postedPos.Count)
+                                        </div>
+                                        @foreach (var po in postedPos)
+                                        {
+                                            <button type="button"
+                                                    class="dropdown-item d-flex align-items-center justify-content-between gap-2 py-1 px-3"
+                                                    style="font-size: 0.84rem;"
+                                                    @onclick="() => PrintPoFromDropdownAsync(po.MasterPONo)">
+                                                <span class="text-truncate" style="max-width: 190px;" title="@po.MakerName">
+                                                    <i class="fas fa-print text-success me-2"></i><strong>#@po.MasterPONo</strong>
+                                                    @if (!string.IsNullOrWhiteSpace(po.MakerName))
+                                                    {
+                                                        <span class="text-muted ms-1">— @po.MakerName</span>
+                                                    }
+                                                </span>
+                                                <span class="badge bg-light text-secondary border" style="font-size: 0.7rem;">@po.LineCount</span>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                            </div>
                         }
                     }
 
@@ -278,15 +314,28 @@
                                 }
                                 else
                                 {
-                                    var groupPoNo = groupLines.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l.MasterPONo))?.MasterPONo;
-                                    <span class="badge bg-success-subtle text-success border border-success px-3 py-1 fs-6">
-                                        <i class="fas fa-check-circle me-1"></i>Master PO #@groupPoNo Issued
-                                    </span>
-                                    if (!string.IsNullOrWhiteSpace(groupPoNo))
+                                    var groupPoNumbers = groupLines
+                                        .Where(l => !string.IsNullOrWhiteSpace(l.MasterPONo))
+                                        .Select(l => l.MasterPONo!)
+                                        .Distinct()
+                                        .ToList();
+
+                                    if (groupPoNumbers.Count == 1)
                                     {
-                                        <button class="btn btn-outline-success btn-sm py-0 px-2" @onclick="() => PrintMasterPoAsync(groupPoNo)" title="Print Issuance Slip">
+                                        var singlePoNo = groupPoNumbers[0];
+                                        <span class="badge bg-success-subtle text-success border border-success px-3 py-1 fs-6">
+                                            <i class="fas fa-check-circle me-1"></i>Master PO #@singlePoNo Issued
+                                        </span>
+                                        <button class="btn btn-outline-success btn-sm py-0 px-2" @onclick="() => PrintMasterPoAsync(singlePoNo)" title="Print Issuance Slip">
                                             <i class="fas fa-print me-1"></i>Print Slip
                                         </button>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-success-subtle text-success border border-success px-3 py-1 fs-6"
+                                              title="Use the print icon on each row to print individual PO slips">
+                                            <i class="fas fa-check-circle me-1"></i>@groupPoNumbers.Count Master POs Issued
+                                        </span>
                                     }
                                 }
                             </div>
@@ -314,8 +363,10 @@
                                         <th class="text-center" style="width: 75px; min-width: 75px; max-width: 75px; white-space: nowrap;">PO Qty</th>
                                         <th class="text-center" style="width: 75px; min-width: 75px; max-width: 75px; white-space: nowrap;">Excess %</th>
                                         <th style="width: 95px; min-width: 95px; max-width: 95px; white-space: nowrap;">Rate (PKR)</th>
+                                        <th style="width: 100px; min-width: 100px; max-width: 100px; white-space: nowrap;">PO Date</th>
                                         <th style="width: 130px; min-width: 130px; max-width: 130px; white-space: nowrap;">Return Date</th>
                                         <th style="width: 95px; min-width: 95px; max-width: 95px; white-space: nowrap;">Batch #</th>
+                                        <th style="width: 135px; min-width: 135px; max-width: 135px; white-space: nowrap;">Receipt ID</th>
                                         <th style="width: 140px; min-width: 140px; max-width: 140px; white-space: nowrap;">Status / Master PO</th>
                                     </tr>
                                 </thead>
@@ -394,6 +445,17 @@
                                                 }
                                             </td>
 
+                                            <td style="width: 100px; min-width: 100px; max-width: 100px; white-space: nowrap;">
+                                                @if (line.IsPosted && (line.PoDate.HasValue || line.IssuedAt.HasValue))
+                                                {
+                                                    <span>@((line.PoDate ?? line.IssuedAt)!.Value.ToString("dd/MM/yyyy"))</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">—</span>
+                                                }
+                                            </td>
+
                                             <td style="width: 130px; min-width: 130px; max-width: 130px; white-space: nowrap;">
                                                 @if (!line.IsPosted)
                                                 {
@@ -417,6 +479,19 @@
                                                 else
                                                 {
                                                     <span class="badge bg-light text-secondary border">@line.BatchNo</span>
+                                                }
+                                            </td>
+
+                                            <td style="width: 135px; min-width: 135px; max-width: 135px; white-space: nowrap;">
+                                                @if (line.IsPosted && !string.IsNullOrWhiteSpace(line.ReceiptID))
+                                                {
+                                                    <span class="badge bg-info-subtle text-dark border border-info-subtle font-monospace" style="user-select: all;" title="Receipt ID used for Maker PO Receiving">
+                                                        @line.ReceiptID
+                                                    </span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">—</span>
                                                 }
                                             </td>
 

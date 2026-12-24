@@ -102,6 +102,8 @@ public partial class MaterialInwardEntry : ComponentBase
 
     protected async Task SaveAsync()
     {
+        if (IsSaving) return;
+
         if (string.IsNullOrWhiteSpace(Model.SupplierName))
         {
             NotificationService.Notify(NotificationSeverity.Warning, "Validation", "Supplier name is required.");

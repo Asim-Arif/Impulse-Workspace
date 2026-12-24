@@ -48,6 +48,8 @@ namespace DataAccessLibrary.Models.ViewModels.Production
         // Fulfilled / Issued State
         public long? VendIssued_RefID { get; set; }
         public string? MasterPONo { get; set; }
+        public DateTime? PoDate { get; set; }
+        public string? ReceiptID { get; set; }
         public DateTime? IssuedAt { get; set; }
         public string? IssuedBy { get; set; }
 

@@ -3,6 +3,7 @@ using DataAccessLibrary.Models.ViewModels.Company;
 using DataAccessLibrary.Models.ViewModels.Stock;
 using Impulse.Constants;
 using Impulse.Services;
+using Impulse.Services.Production;
 using Impulse.Services.Stock;
 using Impulse.Shared.Components;
 using Microsoft.AspNetCore.Components;
@@ -16,6 +17,8 @@ namespace Impulse.Pages.Stock.FinishTransactions
 {
     public partial class FinishTransactions : ComponentBase
     {
+        [Inject] private IProductionStockReportService ProductionStockReportService { get; set; } = default!;
+
         private bool IsLoading = false;
         private string CurrentUserName = "System";
 
@@ -34,6 +37,7 @@ namespace Impulse.Pages.Stock.FinishTransactions
 
         private List<FinishTransactionModel> Transactions = new();
         private StoreSelectionModal? storeSelectionModal;
+        private LocationWiseStockFilterModal? locationWiseStockModal;
 
         protected override async Task OnInitializedAsync()
         {
@@ -225,7 +229,22 @@ namespace Impulse.Pages.Stock.FinishTransactions
         }
 
         private async Task PrintLocationWiseReport()
-            => await PrintShelfWiseReportAsync(ReportNames.Stock.BinWiseFinishStockStatus, "Select Stores — Location Wise Stock");
+        {
+            try
+            {
+                if (locationWiseStockModal == null) return;
+                string? preselectedItem = (SelectedArticle != null && SelectedArticle.ItemID != "0") ? SelectedArticle.ItemID : null;
+                var filter = await locationWiseStockModal.ShowAsync("Location Wise Finished Stock", preselectedItem);
+                if (!filter.Confirmed) return;
+
+                var req = ProductionStockReportService.BuildFinishLocationWiseReportRequest(filter);
+                await ReportNavigation.PrintReportAsync(req);
+            }
+            catch (Exception ex)
+            {
+                NotificationService.ShowError("Report Error", ex.Message);
+            }
+        }
 
         private async Task PrintRackWiseReport()
             => await PrintShelfWiseReportAsync(ReportNames.Stock.RackWiseFinishStockStatus, "Select Stores — Rack Wise Stock");

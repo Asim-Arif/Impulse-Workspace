@@ -130,6 +130,8 @@ namespace Impulse.Pages.Payroll.EOBI
 
         private async Task SaveSheetAsync()
         {
+            if (IsSaving) return;
+
             if (Sheet.Rows == null || !Sheet.Rows.Any(r => r.IsSelected))
             {
                 NotificationService.Notify(new NotificationMessage

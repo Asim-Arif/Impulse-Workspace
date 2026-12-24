@@ -159,6 +159,8 @@ namespace DataAccessLibrary.DAC.Production
                     ISNULL(pip.ExcessQtyPercentage, 50) AS ExcessQtyPercentage,
                     COALESCE(pip.VendIssued_RefID, vid.RefID) AS VendIssued_RefID,
                     COALESCE(pip.MasterPONo, vi.MasterPONo) AS MasterPONo,
+                    vi.DT AS PoDate,
+                    vi.RecieptID AS ReceiptID,
                     COALESCE(pip.IssuedAt, vi.DT) AS IssuedAt,
                     COALESCE(pip.IssuedBy, vi.UserName) AS IssuedBy
                 FROM PPC_Order_Item_Purchases pip
@@ -170,15 +172,24 @@ namespace DataAccessLibrary.DAC.Production
                     SELECT TOP 1 vid_inner.RefID, vid_inner.EntryID AS DetailEntryID
                     FROM VendIssdDetail vid_inner
                     INNER JOIN VendIssued vi_inner ON vid_inner.RefID = vi_inner.EntryID
-                    WHERE vid_inner.OrderNo = pip.OrderNo 
+                    WHERE pip.VendIssued_RefID IS NULL
+                      AND vid_inner.OrderNo = pip.OrderNo 
                       AND vid_inner.ItemCode = pip.ItemID 
                       AND vid_inner.RcvProcessID = pip.ProcessID
+                      AND (pip.VendID IS NULL OR pip.VendID = 0 OR vi_inner.VendID = pip.VendID)
                       AND vi_inner.MasterPONo IS NOT NULL 
                       AND vi_inner.MasterPONo <> ''
                       AND vid_inner.LotNo = '0'
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM PPC_Order_Item_Purchases claimed
+                          WHERE claimed.OrderNo = pip.OrderNo
+                            AND claimed.VendIssued_RefID = vid_inner.RefID
+                            AND ISNULL(claimed.Status, 'Active') <> 'Cancelled'
+                      )
                     ORDER BY vid_inner.EntryID DESC
                 ) vid
-                LEFT JOIN VendIssued vi ON vid.RefID = vi.EntryID
+                LEFT JOIN VendIssued vi ON vi.EntryID = COALESCE(pip.VendIssued_RefID, vid.RefID)
                 WHERE pip.OrderNo = @OrderNo
                   AND ISNULL(pip.Status, 'Active') <> 'Cancelled'
                 ORDER BY pip.EntryID";
@@ -186,20 +197,53 @@ namespace DataAccessLibrary.DAC.Production
             var list = (await conn.QueryAsync<PpcMakerPoItemRowDto>(sql, new { OrderNo = orderNo })).ToList();
 
             // Auto-heal synchronization: if any row was found issued via VendIssdDetail but missing on pip, persist it back
+            // Guard against multiple unlinked splits claiming the same VendIssued_RefID
+            var newlyHealedRefIds = new HashSet<long>();
             foreach (var row in list.Where(r => r.VendIssued_RefID.HasValue && r.VendIssued_RefID.Value > 0 && !string.IsNullOrWhiteSpace(r.MasterPONo) && !r.MasterPONo.StartsWith("M-ISU", StringComparison.OrdinalIgnoreCase) && !r.MasterPONo.StartsWith("ISU", StringComparison.OrdinalIgnoreCase)))
             {
+                long refId = row.VendIssued_RefID!.Value;
+                if (newlyHealedRefIds.Contains(refId))
+                {
+                    int stillUnlinked = await conn.ExecuteScalarAsync<int>(
+                        "SELECT COUNT(1) FROM PPC_Order_Item_Purchases WHERE EntryID = @EntryID AND VendIssued_RefID IS NULL",
+                        new { row.EntryID });
+                    if (stillUnlinked > 0)
+                    {
+                        row.VendIssued_RefID = null;
+                        row.MasterPONo = null;
+                        row.PoDate = null;
+                        row.ReceiptID = null;
+                        row.IssuedAt = null;
+                        row.IssuedBy = null;
+                    }
+                    continue;
+                }
+
                 const string healSql = @"
                     UPDATE PPC_Order_Item_Purchases
                     SET VendIssued_RefID = @RefID,
                         MasterPONo = @MasterPONo,
                         IssuedAt = ISNULL(IssuedAt, GETUTCDATE())
-                    WHERE EntryID = @EntryID AND VendIssued_RefID IS NULL";
-                await conn.ExecuteAsync(healSql, new
+                    WHERE EntryID = @EntryID
+                      AND VendIssued_RefID IS NULL
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM PPC_Order_Item_Purchases claimed
+                          WHERE claimed.OrderNo = @OrderNo
+                            AND claimed.VendIssued_RefID = @RefID
+                            AND ISNULL(claimed.Status, 'Active') <> 'Cancelled'
+                      )";
+                int updated = await conn.ExecuteAsync(healSql, new
                 {
-                    RefID = row.VendIssued_RefID.Value,
+                    OrderNo = orderNo,
+                    RefID = refId,
                     MasterPONo = row.MasterPONo,
                     EntryID = row.EntryID
                 });
+                if (updated > 0)
+                {
+                    newlyHealedRefIds.Add(refId);
+                }
             }
 
             // Populate fallback rates from VendAssItems if Rate is 0 and Maker is assigned

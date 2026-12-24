@@ -208,6 +208,7 @@ namespace Impulse.Constants
             public const string SFTransactions = Folder + "SFStockTransactions.rpt";
             public const string SFStockDetail = Folder + "Items_SFStock_Detail.rpt";
             public const string BinWiseSFStockStatus = Folder + "BinWiseSemiFinishStockStatus.rpt";
+            public const string BinWiseSFStockStatus_ProdStats = Folder + "BinWiseSemiFinishStockStatus_ProdStats.rpt";
             public const string RackWiseSFStockStatus = Folder + "RackWiseSemiFinishStockStatus.rpt";
             public const string DailyStockList = Folder + "DailyStockList.rpt";
             public const string DailyStockListZero = Folder + "DailyStockList_Zero.rpt";
@@ -217,6 +218,7 @@ namespace Impulse.Constants
             public const string StockTransactions = Folder + "StockTransactions.rpt";
             public const string FinishStockDetail = Folder + "Items_FinishedStock_Detail.rpt";
             public const string BinWiseFinishStockStatus = Folder + "BinWiseStockStatusOfItems_Lot_Batch_Wise.rpt";
+            public const string BinWiseFinishStockStatus_ProdStats = Folder + "BinWiseFinishStockStatus_ProdStats.rpt";
             public const string RackWiseFinishStockStatus = Folder + "RackWiseFinishStockStatus.rpt";
             public const string FinishStockReceivingSlip = Folder + "Finished_Stock_Receiving_Slip.rpt";
             public const string FinishStockIssuanceSlip = Folder + "Finished_Stock_Issuance_Slip.rpt";

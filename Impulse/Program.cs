@@ -350,6 +350,8 @@ builder.Services.AddScoped<DataAccessLibrary.Interface.Production.IMakerBillingL
 builder.Services.AddScoped<Impulse.Services.Production.IMakerBillingListService, Impulse.Services.Production.MakerBillingListService>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Production.IProcessDataAccess, DataAccessLibrary.DAC.Production.ProcessDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Production.IProcessService, Impulse.Services.Production.ProcessService>();
+builder.Services.AddScoped<DataAccessLibrary.Interface.Production.IProductionStockReportDataAccess, DataAccessLibrary.DAC.Production.ProductionStockReportDataAccess>();
+builder.Services.AddScoped<Impulse.Services.Production.IProductionStockReportService, Impulse.Services.Production.ProductionStockReportService>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Production.IProcessGroupDataAccess, DataAccessLibrary.DAC.Production.ProcessGroupDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Production.IProcessGroupService, Impulse.Services.Production.ProcessGroupService>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Production.IRepairTypeDataAccess, DataAccessLibrary.DAC.Production.RepairTypeDataAccess>();

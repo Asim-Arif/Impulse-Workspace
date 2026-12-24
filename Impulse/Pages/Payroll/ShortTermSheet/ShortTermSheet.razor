@@ -44,7 +44,7 @@
                     <button type="button" class="btn btn-sm btn-outline-primary px-3" style="border-radius: 6px;" @onclick="LoadDataAsync" disabled="@IsLoading">
                         <i class="fas fa-sync-alt me-1 @(IsLoading ? "fa-spin" : "")"></i> Refresh
                     </button>
-                    <button type="button" class="btn btn-sm btn-success px-3 fw-bold shadow-sm" style="border-radius: 6px;" @onclick="SaveAsync" disabled="@(IsLoading || IsSaving)">
+                    <button type="button" class="btn btn-sm btn-success px-3 fw-bold shadow-sm" style="border-radius: 6px;" @onclick="SaveAsync" disabled="@(IsLoading || IsSaving || PostingStatus.IsPosted)">
                         <i class="fas fa-save me-1"></i> @(IsSaving ? "Saving..." : "Save")
                     </button>
 
@@ -105,6 +105,10 @@
                                     <ResultTemplate>[@context.AccNo] @context.AccTitle</ResultTemplate>
                                 </BlazoredTypeahead>
                             </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold text-secondary mb-1" style="font-size:0.85rem;">Voucher / Posting Date <span class="text-danger">*</span></label>
+                                <input type="date" class="form-control form-control-sm" @bind="PostingDate" style="height:35px;" />
+                            </div>
                         }
                         else if (PaymentMode == ShortTermPostingMode.OtherAccount)
                         {
@@ -119,10 +123,14 @@
                                     <ResultTemplate>[@context.AccNo] @context.AccTitle</ResultTemplate>
                                 </BlazoredTypeahead>
                             </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold text-secondary mb-1" style="font-size:0.85rem;">Voucher / Posting Date <span class="text-danger">*</span></label>
+                                <input type="date" class="form-control form-control-sm" @bind="PostingDate" style="height:35px;" />
+                            </div>
                         }
                         else if (PaymentMode == ShortTermPostingMode.Bank)
                         {
-                            <div class="col-md-6" style="position: relative !important; z-index: 10002 !important;">
+                            <div class="col-md-4" style="position: relative !important; z-index: 10002 !important;">
                                 <label class="form-label fw-bold text-secondary mb-1" style="font-size:0.85rem;">Bank Account <span class="text-danger">*</span></label>
                                 <BlazoredTypeahead SearchMethod="SearchBankAccountsAsync"
                                                    @bind-Value="SelectedBankAccount"
@@ -136,7 +144,7 @@
                                     </ResultTemplate>
                                 </BlazoredTypeahead>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-5">
                                 <div class="cheque-panel">
                                     <div class="row g-2">
                                         <div class="col-4">
@@ -156,7 +164,10 @@
                                         </div>
                                     </div>
                                 </div>
-
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold text-secondary mb-1" style="font-size:0.85rem;">Voucher / Posting Date <span class="text-danger">*</span></label>
+                                <input type="date" class="form-control form-control-sm" @bind="PostingDate" style="height:35px;" />
                             </div>
                         }
 
@@ -167,9 +178,17 @@
                                     Don't post voucher (Record advances only)
                                 </label>
                             </div>
-                            <button type="button" class="btn btn-sm btn-primary px-4 fw-bold shadow-sm" @onclick="PostVoucherAsync" disabled="@(IsLoading || IsPosting || PostingStatus.IsPosted)">
-                                <i class="fas fa-paper-plane me-1"></i> @(IsPosting ? "Posting..." : "Post Voucher & Advances")
-                            </button>
+                            <div class="d-flex align-items-center gap-2">
+                                @if (SelectedDeptID != "0" && !PostingStatus.IsPosted)
+                                {
+                                    <small class="text-warning-emphasis me-2">
+                                        <i class="fas fa-info-circle me-1"></i>Select &lt; All Departments &gt; to post
+                                    </small>
+                                }
+                                <button type="button" class="btn btn-sm btn-primary px-4 fw-bold shadow-sm" @onclick="PostVoucherAsync" disabled="@(IsLoading || IsPosting || PostingStatus.IsPosted || SelectedDeptID != "0")">
+                                    <i class="fas fa-paper-plane me-1"></i> @(IsPosting ? "Posting..." : "Post Voucher & Advances")
+                                </button>
+                            </div>
                         </div>
                     </div>
                 }
@@ -262,7 +281,8 @@
                                                style="max-width: 140px; margin-left: auto; background: rgba(13, 110, 253, 0.03);"
                                                @bind="item.Approved" 
                                                @bind:event="oninput" 
-                                               min="0" step="500" />
+                                               min="0" step="500"
+                                               disabled="@PostingStatus.IsPosted" />
                                     </td>
                                 </tr>
                             }

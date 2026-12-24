@@ -2170,7 +2170,11 @@ namespace Impulse.Services.WorkflowTasks
             }
 
             decimal totalAmount = model.TotalDebit > 0 ? model.TotalDebit : model.TotalCredit;
-            DateTime vDate = model.LineItems.FirstOrDefault()?.VDate ?? (model.DT == default ? DateTime.Today : model.DT);
+            DateTime minSqlDate = new DateTime(1753, 1, 1);
+            DateTime firstLineDate = model.LineItems.FirstOrDefault()?.VDate ?? default;
+            DateTime vDate = model.DT >= minSqlDate
+                ? model.DT
+                : (firstLineDate >= minSqlDate ? firstLineDate : DateTime.Today);
             string firstAccount = model.LineItems.FirstOrDefault()?.AccTitle ?? model.LineItems.FirstOrDefault()?.AccNo ?? string.Empty;
             string payeePart = !string.IsNullOrWhiteSpace(model.Payee) ? $" | Payee: {model.Payee}" : string.Empty;
             string chqPart = !string.IsNullOrWhiteSpace(chequeNo) ? $" | Chq: {chequeNo}" : string.Empty;

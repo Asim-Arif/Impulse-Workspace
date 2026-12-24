@@ -59,6 +59,7 @@ namespace DataAccessLibrary.Models.ViewModels.Production
         public bool Authorized { get; set; } = true;
         public int AuthorizedQty { get; set; }
         public bool IsSavedPlan { get; set; } = false;
+        public bool IsSavedFullyAllocated { get; set; } = false;
         public int PreviouslyPlannedOrderQty { get; set; } = 0;
         public bool HasDeltaQty => Authorized && OrderQty > PreviouslyPlannedOrderQty && PreviouslyPlannedOrderQty > 0;
         public int DeltaQty => Math.Max(0, OrderQty - PreviouslyPlannedOrderQty);
@@ -72,6 +73,7 @@ namespace DataAccessLibrary.Models.ViewModels.Production
 
         // Live execution & exception tracking
         public bool IsUnlockedForRevision { get; set; } = false;
+        public bool IsDirty { get; set; } = false;
         public bool IsExpandedInLockedTab { get; set; } = false;
         public int AlreadyAdjustedStockQty { get; set; } = 0;
         public int RejectedStockQty { get; set; } = 0;
@@ -104,11 +106,17 @@ namespace DataAccessLibrary.Models.ViewModels.Production
 
         // Derived Properties
         public int TotalPurchaseQty => Purchases.Where(p => !string.Equals(p.Status, "Cancelled", StringComparison.OrdinalIgnoreCase)).Sum(p => p.PurchaseQty);
-        public int ProductionQty => Math.Max(0, OrderQty - EffectiveStockQty - EffectiveSFStockQty - TotalPurchaseQty);
-        public int TotalPlannedQty => EffectiveStockQty + EffectiveSFStockQty + TotalPurchaseQty + ProductionQty;
-        public bool IsBalanced => TotalPlannedQty == OrderQty;
-        public bool NeedsPlanningAction => !IsSavedPlan || HasDeltaQty || IsUnlockedForRevision || !IsBalanced;
-        public bool IsLockedInUi => Authorized && IsSavedPlan && !HasDeltaQty && !IsUnlockedForRevision && IsBalanced;
+        public int AllocatedQty => EffectiveStockQty + EffectiveSFStockQty + TotalPurchaseQty;
+        public int RemainingToPlanQty => Math.Max(0, OrderQty - AllocatedQty);
+        public bool IsPartiallyAllocated => AllocatedQty > 0 && AllocatedQty < OrderQty;
+        public bool IsFullyAllocated => AllocatedQty >= OrderQty;
+        public int ProductionQty => RemainingToPlanQty; // Backward-compatible alias for downstream callers
+        public int TotalPlannedQty => AllocatedQty;
+        public bool IsOverPlanned => AllocatedQty > OrderQty;
+        public int OverPlannedQty => Math.Max(0, AllocatedQty - OrderQty);
+        public bool IsBalanced => IsFullyAllocated;
+        public bool NeedsPlanningAction => !IsSavedFullyAllocated || IsUnlockedForRevision || IsDirty;
+        public bool IsLockedInUi => Authorized && IsSavedFullyAllocated && !IsUnlockedForRevision && !IsDirty;
     }
 
     public class PpcItemSFLotDto

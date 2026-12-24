@@ -21,6 +21,7 @@ namespace DataAccessLibrary.Models.ViewModels.Payroll
     {
         // ── Employee ──────────────────────────────────────────────────────────
         public string EmpID { get; set; } = string.Empty;
+        public string EmployeeDisplayLabel { get; set; } = string.Empty;
 
         // ── Advance Details ───────────────────────────────────────────────────
         /// <summary>Issue date of the loan (stored in Advances.DT)</summary>

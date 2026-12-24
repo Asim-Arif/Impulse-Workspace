@@ -3,6 +3,7 @@ using DataAccessLibrary.Models.ViewModels.Company;
 using DataAccessLibrary.Models.ViewModels.Stock;
 using Impulse.Constants;
 using Impulse.Services;
+using Impulse.Services.Production;
 using Impulse.Shared.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -16,6 +17,7 @@ namespace Impulse.Pages.Stock.SFTransactions
     public partial class SFTransactions : ComponentBase
     {
         [Inject] private NavigationManager NavigationManager { get; set; }
+        [Inject] private IProductionStockReportService ProductionStockReportService { get; set; } = default!;
 
         private bool IsLoading = false;
         private string CurrentUserName = "System";
@@ -38,6 +40,7 @@ namespace Impulse.Pages.Stock.SFTransactions
 
         private List<SFTransactionModel> Transactions = new();
         private StoreSelectionModal? storeSelectionModal;
+        private LocationWiseStockFilterModal? locationWiseStockModal;
 
         protected override async Task OnInitializedAsync()
         {
@@ -233,7 +236,22 @@ namespace Impulse.Pages.Stock.SFTransactions
         }
 
         private async Task PrintLocationWiseReport()
-            => await PrintShelfWiseReportAsync(ReportNames.Stock.BinWiseSFStockStatus, "Select Stores — Location Wise Stock");
+        {
+            try
+            {
+                if (locationWiseStockModal == null) return;
+                string? preselectedItem = (SelectedArticle != null && SelectedArticle.ItemID != "0") ? SelectedArticle.ItemID : null;
+                var filter = await locationWiseStockModal.ShowAsync("Location Wise Semi-Finish Stock", preselectedItem);
+                if (!filter.Confirmed) return;
+
+                var req = ProductionStockReportService.BuildSemiFinishLocationWiseReportRequest(filter);
+                await ReportNavigation.PrintReportAsync(req);
+            }
+            catch (Exception ex)
+            {
+                NotificationService.ShowError("Report Error", ex.Message);
+            }
+        }
 
         private async Task PrintRackWiseReport()
             => await PrintShelfWiseReportAsync(ReportNames.Stock.RackWiseSFStockStatus, "Select Stores — Rack Wise Stock");

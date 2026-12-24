@@ -132,6 +132,8 @@ namespace Impulse.Pages.FixedAssets
 
         private async Task<bool> SaveAssetAsync()
         {
+            if (isBusy) return false;
+
             if (string.IsNullOrWhiteSpace(model.AssetId))
             {
                 NotificationService.Notify(NotificationSeverity.Warning, "Validation", "Asset ID is required.", 4000);

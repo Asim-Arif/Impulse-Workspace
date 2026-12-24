@@ -124,13 +124,13 @@ namespace DataAccessLibrary.DAC.Production
                         ISNULL(o.CustCode, '') AS CustCode,
                         ISNULL(fc.Name, '') AS CustomerName,
                         ISNULL(o.Country, '') AS Country,
-                        ISNULL(v_counts.TotalItems, ISNULL(oi_counts.TotalItems, 0)) AS TotalItems,
-                        ISNULL(pip_counts.PlannedItems, 0) AS PlannedItems,
-                        ISNULL(oi_counts.TotalOrderQty, 0) AS TotalOrderQty,
+                        ISNULL(vc.TotalItems, 0) AS TotalItems,
+                        ISNULL(vc.FullyPlannedItems, 0) AS PlannedItems,
+                        ISNULL(vc.TotalOrderQty, 0) AS TotalOrderQty,
                         CASE 
-                            WHEN pm.Status = 'Planned' 
-                             AND ISNULL(oi_counts.TotalOrderQty, 0) <= ISNULL(pip_counts.TotalPlannedQty, 0)
-                             AND ISNULL(pip_counts.PlannedItems, 0) >= ISNULL(v_counts.TotalItems, ISNULL(oi_counts.TotalItems, 0))
+                            WHEN ISNULL(o.Authorized, 0) = 1
+                             AND ISNULL(vc.TotalItems, 0) > 0
+                             AND ISNULL(vc.FullyPlannedItems, 0) >= ISNULL(vc.TotalItems, 0)
                             THEN 1 
                             ELSE 0 
                         END AS IsPlanned,
@@ -140,20 +140,21 @@ namespace DataAccessLibrary.DAC.Production
                     LEFT JOIN ForeignCustomers fc ON o.CustCode = fc.CustCode AND o.Country = fc.Country
                     LEFT JOIN PPC_Order_Planning_Master pm ON o.OrderNo = pm.OrderNo
                     OUTER APPLY (
-                        SELECT COUNT(DISTINCT CompItemID) AS TotalItems
+                        SELECT
+                            COUNT(DISTINCT v.CompItemID) AS TotalItems,
+                            SUM(v.Qty) AS TotalOrderQty,
+                            COUNT(DISTINCT CASE WHEN p.ItemID IS NOT NULL
+                                AND p.OrderQty >= v.Qty
+                                AND (
+                                    (CASE WHEN ISNULL(p.StockQty, 0) > ISNULL(p.RejectedStockQty, 0) THEN ISNULL(p.StockQty, 0) - ISNULL(p.RejectedStockQty, 0) ELSE 0 END)
+                                    + (CASE WHEN ISNULL(p.SFStockQty, 0) > ISNULL(p.RejectedSFQty, 0) THEN ISNULL(p.SFStockQty, 0) - ISNULL(p.RejectedSFQty, 0) ELSE 0 END)
+                                    + ISNULL(p.TotalPurchaseQty, 0)
+                                ) >= v.Qty
+                                THEN v.CompItemID END) AS FullyPlannedItems
                         FROM VrptOrders_ForProduction v
+                        LEFT JOIN PPC_Order_Item_Planning p ON p.OrderNo = v.OrderNo AND p.ItemID = v.CompItemID
                         WHERE v.OrderNo = o.OrderNo
-                    ) v_counts
-                    OUTER APPLY (
-                        SELECT COUNT(DISTINCT ItemID) AS PlannedItems, SUM(OrderQty) AS TotalPlannedQty
-                        FROM PPC_Order_Item_Planning pip
-                        WHERE pip.OrderNo = o.OrderNo
-                    ) pip_counts
-                    OUTER APPLY (
-                        SELECT COUNT(DISTINCT CompItemCode) AS TotalItems, SUM(Qty) AS TotalOrderQty
-                        FROM FOrderItems oi
-                        WHERE oi.OrderNo = o.OrderNo
-                    ) oi_counts
+                    ) vc
                     WHERE (o.Authorized = 1 OR EXISTS (SELECT 1 FROM FOrderItems foi WHERE foi.OrderNo = o.OrderNo AND ISNULL(foi.Authorized, 0) = 1))
                       AND (@StartDate IS NULL OR o.DT >= @StartDate)
                     ORDER BY o.DT DESC, o.OrderNo DESC";
@@ -338,7 +339,20 @@ namespace DataAccessLibrary.DAC.Production
                           AND vid.RcvProcessID = pip.ProcessID
                           AND (
                               (pip.VendIssued_RefID IS NOT NULL AND pip.VendIssued_RefID > 0 AND vid.RefID = pip.VendIssued_RefID)
-                              OR (pip.VendIssued_RefID IS NULL AND vi.MasterPONo IS NOT NULL AND vi.MasterPONo <> '' AND vid.LotNo = '0')
+                              OR (
+                                  pip.VendIssued_RefID IS NULL
+                                  AND vi.MasterPONo IS NOT NULL
+                                  AND vi.MasterPONo <> ''
+                                  AND vid.LotNo = '0'
+                                  AND (pip.VendID IS NULL OR pip.VendID = 0 OR vi.VendID = pip.VendID)
+                                  AND NOT EXISTS (
+                                      SELECT 1
+                                      FROM PPC_Order_Item_Purchases claimed
+                                      WHERE claimed.OrderNo = pip.OrderNo
+                                        AND claimed.VendIssued_RefID = vid.RefID
+                                        AND ISNULL(claimed.Status, 'Active') <> 'Cancelled'
+                                  )
+                              )
                           )
                         ORDER BY vid.EntryID DESC
                     ) po_exec
@@ -429,7 +443,7 @@ namespace DataAccessLibrary.DAC.Production
                         item.RejectedStockQty = (int)plan.RejectedStockQty;
                         item.RejectedSFQty = (int)plan.RejectedSFQty;
                         // Effective available stock accounts for finish stock already allocated/adjusted to this order
-                        item.AvailableInHandStock = Math.Max(item.AvailableInHandStock + item.AlreadyAdjustedStockQty, item.StockQty);
+                        item.AvailableInHandStock = Math.Max(0, Math.Max(item.AvailableInHandStock + item.AlreadyAdjustedStockQty, item.StockQty));
 
                         if (item.OrderQty > planOrderQty)
                         {
@@ -448,6 +462,7 @@ namespace DataAccessLibrary.DAC.Production
                         item.StockQty = 0;
                         item.RejectedStockQty = 0;
                         item.RejectedSFQty = 0;
+                        item.AvailableInHandStock = Math.Max(0, item.AvailableInHandStock);
                         item.IsSavedPlan = false;
                         item.IsPlanned = false;
                     }
@@ -462,8 +477,8 @@ namespace DataAccessLibrary.DAC.Production
                             int allocQty = (int)sa.AllocatedQty;
                             int alreadyIssuedQty = (int)sa.AlreadyIssuedQty;
                             var matchingLot = item.AvailableSFLots.FirstOrDefault(l => l.EntryID == sooRefId);
-                            int effectiveAvailable = matchingLot != null 
-                                ? Math.Max(matchingLot.AvailableQty + allocQty, allocQty)
+                            int effectiveAvailable = matchingLot != null
+                                ? Math.Max(matchingLot.AvailableQty + alreadyIssuedQty, allocQty)
                                 : allocQty;
 
                             if (matchingLot != null)
@@ -522,6 +537,9 @@ namespace DataAccessLibrary.DAC.Production
                         item.Purchases.Add(alloc);
                     }
 
+                    // Snapshot persisted full-allocation status from DB so live unsaved edits never lock an item mid-edit
+                    item.IsSavedFullyAllocated = item.Authorized && item.IsSavedPlan && !item.HasDeltaQty && item.IsFullyAllocated;
+
                     // Configure hub schedules for this item
                     if (item.GroupID > 0)
                     {
@@ -537,9 +555,11 @@ namespace DataAccessLibrary.DAC.Production
                             var sched = new PpcItemHubScheduleDto
                             {
                                 Hub_Name = hubName,
-                                PlannedQty = item.Authorized ? item.ProductionQty : 0,
+                                PlannedQty = item.Authorized ? (item.AllocatedQty > 0 ? item.AllocatedQty : item.OrderQty) : 0,
                                 StartDate = DateTime.Today,
-                                EndDate = header.DeliveryDate ?? DateTime.Today.AddDays(14)
+                                EndDate = header.DeliveryDate.HasValue
+                                    ? (header.DeliveryDate.Value.Date < DateTime.Today ? DateTime.Today : header.DeliveryDate.Value.Date)
+                                    : DateTime.Today.AddDays(14)
                             };
 
                             // Check if previously saved
@@ -548,7 +568,9 @@ namespace DataAccessLibrary.DAC.Production
                                 var savedSched = savedSchedules.FirstOrDefault(s => (string)s.ItemID == item.CompItemID && (string)s.Hub_Name == hubName);
                                 if (savedSched != null)
                                 {
-                                    sched.PlannedQty = item.HasDeltaQty ? item.ProductionQty : (int)savedSched.PlannedQty;
+                                    sched.PlannedQty = item.HasDeltaQty
+                                        ? (item.AllocatedQty > 0 ? item.AllocatedQty : item.OrderQty)
+                                        : (int)savedSched.PlannedQty;
                                     sched.StartDate = (DateTime)savedSched.StartDate;
                                     sched.EndDate = (DateTime)savedSched.EndDate;
                                 }
@@ -564,8 +586,8 @@ namespace DataAccessLibrary.DAC.Production
                     }
                 }
 
-                // Header is fully planned only if the order is authorized and all items are authorized & planned (without unallocated delta qty)
-                header.IsPlanned = header.Authorized && items.Any() && items.All(i => i.Authorized && i.IsPlanned && !i.HasDeltaQty);
+                // Header is fully planned only if the order is authorized and all items are authorized, saved, fully allocated, and without unallocated delta qty
+                header.IsPlanned = header.Authorized && items.Any() && items.All(i => i.IsSavedFullyAllocated);
 
                 return header;
             }
@@ -642,9 +664,9 @@ namespace DataAccessLibrary.DAC.Production
                 var orderNo = request.OrderNo.Trim();
                 var user = request.PlannedBy ?? "System";
 
-                // Filter to only items that were actually planned
-                var plannedItems = request.Items
-                    .Where(i => i.Authorized && (i.IsPlanned || i.HasDeltaQty))
+                // Filter to ONLY explicitly modified/queued unlocked authorized items (never silently commit untouched deltas or wipe locked items)
+                var itemsToSave = request.Items
+                    .Where(i => i.Authorized && !i.IsLockedInUi && i.IsDirty && (i.IsPlanned || i.IsSavedPlan || i.HasDeltaQty))
                     .ToList();
 
                 // Server-side floor validations against live downstream execution
@@ -664,7 +686,7 @@ namespace DataAccessLibrary.DAC.Production
                     GROUP BY VID.ItemCode, SOOI.SOO_RefID";
                 var liveSfRows = (await conn.QueryAsync(liveSfSql, new { OrderNo = orderNo }, trans)).ToList();
 
-                foreach (var item in plannedItems)
+                foreach (var item in itemsToSave)
                 {
                     int liveAdjusted = liveAdjMap.TryGetValue(item.CompItemID, out int a) ? a : 0;
                     int minStockFloor = Math.Max(liveAdjusted, item.RejectedStockQty);
@@ -684,60 +706,64 @@ namespace DataAccessLibrary.DAC.Production
                         }
                     }
 
-                    foreach (var p in item.Purchases.Where(x => !string.Equals(x.Status, "Cancelled", StringComparison.OrdinalIgnoreCase)))
+                    var activeIssuedGroups = item.Purchases
+                        .Where(x => !string.Equals(x.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) && x.IsIssued)
+                        .GroupBy(x => x.VendIssued_RefID!.Value);
+
+                    foreach (var poGroup in activeIssuedGroups)
                     {
-                        if (p.IsIssued && p.PurchaseQty < p.ReceivedQty)
+                        int totalPurchaseQty = poGroup.Sum(x => x.PurchaseQty);
+                        int maxReceivedQty = poGroup.Max(x => x.ReceivedQty);
+                        if (totalPurchaseQty < maxReceivedQty)
                         {
-                            throw new InvalidOperationException($"Maker PO #{p.MasterPONo} for {item.CompItemID} cannot be less than already received quantity ({p.ReceivedQty} pcs).");
+                            string poNo = poGroup.First().MasterPONo ?? poGroup.Key.ToString();
+                            throw new InvalidOperationException($"Maker PO #{poNo} for {item.CompItemID} cannot be less than already received quantity ({maxReceivedQty} pcs).");
                         }
                     }
                 }
 
-                int totalAuthorizedCount = request.Items.Count(i => i.Authorized);
-                string status = (plannedItems.Count >= totalAuthorizedCount && totalAuthorizedCount > 0)
-                    ? "Planned"
-                    : (plannedItems.Count > 0 ? "Partially Planned" : "Draft");
-
-                // 1. Delete previous hub schedules, item planning, SF allocations, and master records (Purchases are upserted to preserve issued POs)
-                await conn.ExecuteAsync("DELETE FROM PPC_Order_Item_Hub_Schedules WHERE OrderNo = @OrderNo", new { OrderNo = orderNo }, trans);
-                await conn.ExecuteAsync("DELETE FROM PPC_Order_Item_SF_Allocations WHERE OrderNo = @OrderNo", new { OrderNo = orderNo }, trans);
-                await conn.ExecuteAsync("DELETE FROM PPC_Order_Item_Planning WHERE OrderNo = @OrderNo", new { OrderNo = orderNo }, trans);
-                await conn.ExecuteAsync("DELETE FROM PPC_Order_Planning_Master WHERE OrderNo = @OrderNo", new { OrderNo = orderNo }, trans);
-
-                // Fetch existing purchase allocations to protect already-issued Master POs
-                const string existingPurchasesSql = @"
-                    SELECT EntryID, ItemID, ProcessID, VendID, PurchaseQty, PurchaseRate, ExcessQtyPercentage, VendIssued_RefID, MasterPONo
-                    FROM PPC_Order_Item_Purchases
-                    WHERE OrderNo = @OrderNo";
-                var existingPurchases = (await conn.QueryAsync<dynamic>(existingPurchasesSql, new { OrderNo = orderNo }, trans)).ToList();
-                var retainedEntryIds = new List<int>();
                 double defaultExcessPct = await GetDefaultExcessQtyPercentageAsync(conn, trans);
 
-                // 2. Insert Master record
-                const string masterSql = @"
-                    INSERT INTO PPC_Order_Planning_Master (OrderNo, PlannedBy, PlannedAt, Status, Notes)
-                    VALUES (@OrderNo, @PlannedBy, GETUTCDATE(), @Status, @Notes)";
+                // Non-destructive per-item upsert SQL statements
+                const string updateItemPlanSql = @"
+                    UPDATE PPC_Order_Item_Planning
+                    SET OrderQty = @OrderQty,
+                        StockQty = @StockQty,
+                        SFStockQty = @SFStockQty,
+                        RejectedStockQty = @RejectedStockQty,
+                        RejectedSFQty = @RejectedSFQty,
+                        TotalPurchaseQty = @TotalPurchaseQty,
+                        ProductionQty = @ProductionQty,
+                        Remarks = @Remarks
+                    WHERE OrderNo = @OrderNo AND ItemID = @ItemID";
 
-                await conn.ExecuteAsync(masterSql, new
-                {
-                    OrderNo = orderNo,
-                    PlannedBy = user,
-                    Status = status,
-                    Notes = request.Notes
-                }, trans);
-
-                // 3. Insert Item Planning & Upsert Purchases & Hub Schedules (only for planned items)
-                const string itemPlanSql = @"
+                const string insertItemPlanSql = @"
                     INSERT INTO PPC_Order_Item_Planning 
                         (OrderNo, ItemID, OrderQty, StockQty, SFStockQty, RejectedStockQty, RejectedSFQty, TotalPurchaseQty, ProductionQty, Remarks, CreatedAt, CreatedBy)
                     VALUES 
                         (@OrderNo, @ItemID, @OrderQty, @StockQty, @SFStockQty, @RejectedStockQty, @RejectedSFQty, @TotalPurchaseQty, @ProductionQty, @Remarks, GETUTCDATE(), @CreatedBy)";
+
+                const string updateSfAllocSql = @"
+                    UPDATE PPC_Order_Item_SF_Allocations
+                    SET ProcessID = @ProcessID,
+                        ProcessName = @ProcessName,
+                        LotNo = @LotNo,
+                        BatchNo = @BatchNo,
+                        Shelf_RefID = @Shelf_RefID,
+                        StoreLocation = @StoreLocation,
+                        AllocatedQty = @AllocatedQty
+                    WHERE OrderNo = @OrderNo AND ItemID = @ItemID AND SOO_RefID = @SOO_RefID";
 
                 const string insertSfAllocSql = @"
                     INSERT INTO PPC_Order_Item_SF_Allocations
                         (OrderNo, ItemID, SOO_RefID, ProcessID, ProcessName, LotNo, BatchNo, Shelf_RefID, StoreLocation, AllocatedQty, CreatedAt, CreatedBy)
                     VALUES
                         (@OrderNo, @ItemID, @SOO_RefID, @ProcessID, @ProcessName, @LotNo, @BatchNo, @Shelf_RefID, @StoreLocation, @AllocatedQty, GETUTCDATE(), @CreatedBy)";
+
+                const string existingItemPurchasesSql = @"
+                    SELECT EntryID, ItemID, ProcessID, VendID, PurchaseQty, PurchaseRate, ExcessQtyPercentage, VendIssued_RefID, MasterPONo
+                    FROM PPC_Order_Item_Purchases
+                    WHERE OrderNo = @OrderNo AND ItemID = @ItemID";
 
                 const string insertPurchaseSql = @"
                     INSERT INTO PPC_Order_Item_Purchases 
@@ -755,16 +781,23 @@ namespace DataAccessLibrary.DAC.Production
                         ExcessQtyPercentage = @ExcessQtyPercentage
                     WHERE EntryID = @EntryID AND (VendIssued_RefID IS NULL OR VendIssued_RefID = 0)";
 
+                const string updateSchedSql = @"
+                    UPDATE PPC_Order_Item_Hub_Schedules
+                    SET PlannedQty = @PlannedQty,
+                        StartDate = @StartDate,
+                        EndDate = @EndDate
+                    WHERE OrderNo = @OrderNo AND ItemID = @ItemID AND Hub_Name = @Hub_Name";
+
                 const string schedSql = @"
                     INSERT INTO PPC_Order_Item_Hub_Schedules 
                         (OrderNo, ItemID, Hub_Name, PlannedQty, StartDate, EndDate, CreatedAt, CreatedBy)
                     VALUES 
                         (@OrderNo, @ItemID, @Hub_Name, @PlannedQty, @StartDate, @EndDate, GETUTCDATE(), @CreatedBy)";
 
-                foreach (var item in plannedItems)
+                foreach (var item in itemsToSave)
                 {
-                    // Item summary row
-                    await conn.ExecuteAsync(itemPlanSql, new
+                    // 1. Upsert item summary row (preserves original EntryID / CreatedAt / CreatedBy)
+                    int updatedPlanRows = await conn.ExecuteAsync(updateItemPlanSql, new
                     {
                         OrderNo = orderNo,
                         ItemID = item.CompItemID,
@@ -775,14 +808,33 @@ namespace DataAccessLibrary.DAC.Production
                         RejectedSFQty = item.RejectedSFQty,
                         TotalPurchaseQty = item.TotalPurchaseQty,
                         ProductionQty = item.ProductionQty,
-                        Remarks = "",
-                        CreatedBy = user
+                        Remarks = ""
                     }, trans);
 
-                    // Semi-finished stock allocations
+                    if (updatedPlanRows == 0)
+                    {
+                        await conn.ExecuteAsync(insertItemPlanSql, new
+                        {
+                            OrderNo = orderNo,
+                            ItemID = item.CompItemID,
+                            OrderQty = item.OrderQty,
+                            StockQty = item.StockQty,
+                            SFStockQty = item.SFStockQty,
+                            RejectedStockQty = item.RejectedStockQty,
+                            RejectedSFQty = item.RejectedSFQty,
+                            TotalPurchaseQty = item.TotalPurchaseQty,
+                            ProductionQty = item.ProductionQty,
+                            Remarks = "",
+                            CreatedBy = user
+                        }, trans);
+                    }
+
+                    // 2. Upsert SF allocations row-by-row for this item (preserving EntryID / CreatedAt / CreatedBy)
+                    var retainedSooRefIds = new List<int>();
                     foreach (var sfAlloc in item.SFStockAllocations.Where(a => a.AllocatedQty > 0))
                     {
-                        await conn.ExecuteAsync(insertSfAllocSql, new
+                        retainedSooRefIds.Add(sfAlloc.SOO_RefID);
+                        int updatedSfRows = await conn.ExecuteAsync(updateSfAllocSql, new
                         {
                             OrderNo = orderNo,
                             ItemID = item.CompItemID,
@@ -793,15 +845,51 @@ namespace DataAccessLibrary.DAC.Production
                             sfAlloc.BatchNo,
                             sfAlloc.Shelf_RefID,
                             sfAlloc.StoreLocation,
-                            sfAlloc.AllocatedQty,
-                            CreatedBy = user
+                            sfAlloc.AllocatedQty
                         }, trans);
+
+                        if (updatedSfRows == 0)
+                        {
+                            await conn.ExecuteAsync(insertSfAllocSql, new
+                            {
+                                OrderNo = orderNo,
+                                ItemID = item.CompItemID,
+                                sfAlloc.SOO_RefID,
+                                sfAlloc.ProcessID,
+                                sfAlloc.ProcessName,
+                                sfAlloc.LotNo,
+                                sfAlloc.BatchNo,
+                                sfAlloc.Shelf_RefID,
+                                sfAlloc.StoreLocation,
+                                sfAlloc.AllocatedQty,
+                                CreatedBy = user
+                            }, trans);
+                        }
                     }
 
-                    // Multi-purchase split rows: upsert without breaking already-issued POs
+                    // Delete ONLY SF lot allocations explicitly removed or zeroed out on THIS item
+                    if (retainedSooRefIds.Any())
+                    {
+                        await conn.ExecuteAsync(
+                            @"DELETE FROM PPC_Order_Item_SF_Allocations
+                              WHERE OrderNo = @OrderNo AND ItemID = @ItemID AND SOO_RefID NOT IN @RetainedSooRefIds",
+                            new { OrderNo = orderNo, ItemID = item.CompItemID, RetainedSooRefIds = retainedSooRefIds }, trans);
+                    }
+                    else
+                    {
+                        await conn.ExecuteAsync(
+                            "DELETE FROM PPC_Order_Item_SF_Allocations WHERE OrderNo = @OrderNo AND ItemID = @ItemID",
+                            new { OrderNo = orderNo, ItemID = item.CompItemID }, trans);
+                    }
+
+                    // 3. Upsert purchase splits ONLY for this item without breaking already-issued POs
+                    var existingItemPurchases = (await conn.QueryAsync<dynamic>(
+                        existingItemPurchasesSql, new { OrderNo = orderNo, ItemID = item.CompItemID }, trans)).ToList();
+                    var retainedEntryIds = new List<int>();
+
                     foreach (var p in item.Purchases.Where(x => x.PurchaseQty > 0 && x.ProcessID > 0))
                     {
-                        var existing = existingPurchases.FirstOrDefault(e => (int)e.EntryID == p.EntryID);
+                        var existing = existingItemPurchases.FirstOrDefault(e => (int)e.EntryID == p.EntryID);
                         if (existing != null)
                         {
                             retainedEntryIds.Add(p.EntryID);
@@ -839,40 +927,137 @@ namespace DataAccessLibrary.DAC.Production
                         }
                     }
 
-                    // Hub schedule rows
+                    // Delete only UNISSUED active purchase splits removed from THIS item
+                    if (retainedEntryIds.Any())
+                    {
+                        const string deleteUnretainedSql = @"
+                            DELETE FROM PPC_Order_Item_Purchases 
+                            WHERE OrderNo = @OrderNo 
+                              AND ItemID = @ItemID
+                              AND ISNULL(Status, 'Active') = 'Active'
+                              AND (VendIssued_RefID IS NULL OR VendIssued_RefID = 0)
+                              AND EntryID NOT IN @RetainedEntryIds";
+                        await conn.ExecuteAsync(deleteUnretainedSql, new { OrderNo = orderNo, ItemID = item.CompItemID, RetainedEntryIds = retainedEntryIds }, trans);
+                    }
+                    else
+                    {
+                        await conn.ExecuteAsync(
+                            @"DELETE FROM PPC_Order_Item_Purchases 
+                              WHERE OrderNo = @OrderNo 
+                                AND ItemID = @ItemID 
+                                AND ISNULL(Status, 'Active') = 'Active' 
+                                AND (VendIssued_RefID IS NULL OR VendIssued_RefID = 0)",
+                            new { OrderNo = orderNo, ItemID = item.CompItemID }, trans);
+                    }
+
+                    // 4. Upsert hub schedules row-by-row for this item (preserving EntryID / CreatedAt / CreatedBy)
+                    var retainedHubNames = new List<string>();
                     foreach (var hub in item.HubSchedules)
                     {
-                        await conn.ExecuteAsync(schedSql, new
+                        retainedHubNames.Add(hub.Hub_Name);
+                        int effectiveHubQty = item.AllocatedQty > 0
+                            ? Math.Max(0, hub.PlannedQty > 0 ? hub.PlannedQty : item.AllocatedQty)
+                            : 0;
+
+                        int updatedHubRows = await conn.ExecuteAsync(updateSchedSql, new
                         {
                             OrderNo = orderNo,
                             ItemID = item.CompItemID,
                             Hub_Name = hub.Hub_Name,
-                            PlannedQty = hub.PlannedQty,
+                            PlannedQty = effectiveHubQty,
                             StartDate = hub.StartDate,
-                            EndDate = hub.EndDate,
-                            CreatedBy = user
+                            EndDate = hub.EndDate
                         }, trans);
+
+                        if (updatedHubRows == 0)
+                        {
+                            await conn.ExecuteAsync(schedSql, new
+                            {
+                                OrderNo = orderNo,
+                                ItemID = item.CompItemID,
+                                Hub_Name = hub.Hub_Name,
+                                PlannedQty = effectiveHubQty,
+                                StartDate = hub.StartDate,
+                                EndDate = hub.EndDate,
+                                CreatedBy = user
+                            }, trans);
+                        }
+                    }
+
+                    // Delete ONLY hub schedule rows no longer present for THIS item
+                    if (retainedHubNames.Any())
+                    {
+                        await conn.ExecuteAsync(
+                            @"DELETE FROM PPC_Order_Item_Hub_Schedules
+                              WHERE OrderNo = @OrderNo AND ItemID = @ItemID AND Hub_Name NOT IN @RetainedHubNames",
+                            new { OrderNo = orderNo, ItemID = item.CompItemID, RetainedHubNames = retainedHubNames }, trans);
+                    }
+                    else
+                    {
+                        await conn.ExecuteAsync(
+                            "DELETE FROM PPC_Order_Item_Hub_Schedules WHERE OrderNo = @OrderNo AND ItemID = @ItemID",
+                            new { OrderNo = orderNo, ItemID = item.CompItemID }, trans);
                     }
                 }
 
-                // Delete only UNISSUED active purchase allocations that were removed from the plan
-                if (retainedEntryIds.Any())
+                // Recompute order status accurately from all saved items in DB (must be fully allocated >= OrderQty)
+                var savedOrderQtys = (await conn.QueryAsync<(string ItemID, int OrderQty, int AllocatedQty)>(
+                    @"SELECT ItemID, OrderQty,
+                             (
+                                 (CASE WHEN ISNULL(StockQty, 0) > ISNULL(RejectedStockQty, 0) THEN ISNULL(StockQty, 0) - ISNULL(RejectedStockQty, 0) ELSE 0 END)
+                                 + (CASE WHEN ISNULL(SFStockQty, 0) > ISNULL(RejectedSFQty, 0) THEN ISNULL(SFStockQty, 0) - ISNULL(RejectedSFQty, 0) ELSE 0 END)
+                                 + ISNULL(TotalPurchaseQty, 0)
+                             ) AS AllocatedQty
+                      FROM PPC_Order_Item_Planning
+                      WHERE OrderNo = @OrderNo",
+                    new { OrderNo = orderNo }, trans))
+                    .ToDictionary(x => x.ItemID, x => (x.OrderQty, x.AllocatedQty), StringComparer.OrdinalIgnoreCase);
+
+                int totalAuthorizedCount = request.Items.Count(i => i.Authorized);
+                int fullyPlannedAuthorizedCount = request.Items.Count(i =>
+                    i.Authorized &&
+                    savedOrderQtys.TryGetValue(i.CompItemID, out var saved) &&
+                    saved.OrderQty >= i.OrderQty &&
+                    saved.AllocatedQty >= i.OrderQty);
+
+                string status = (totalAuthorizedCount > 0 && fullyPlannedAuthorizedCount >= totalAuthorizedCount)
+                    ? "Planned"
+                    : (savedOrderQtys.Count > 0 ? "Partially Planned" : "Draft");
+
+                // Upsert Master record without deleting it
+                const string updateMasterSql = @"
+                    UPDATE PPC_Order_Planning_Master
+                    SET PlannedBy = @PlannedBy,
+                        PlannedAt = GETUTCDATE(),
+                        Status = @Status,
+                        Notes = @Notes
+                    WHERE OrderNo = @OrderNo";
+
+                int updatedMasterRows = await conn.ExecuteAsync(updateMasterSql, new
                 {
-                    const string deleteUnretainedSql = @"
-                        DELETE FROM PPC_Order_Item_Purchases 
-                        WHERE OrderNo = @OrderNo 
-                          AND ISNULL(Status, 'Active') = 'Active'
-                          AND (VendIssued_RefID IS NULL OR VendIssued_RefID = 0)
-                          AND EntryID NOT IN @RetainedEntryIds";
-                    await conn.ExecuteAsync(deleteUnretainedSql, new { OrderNo = orderNo, RetainedEntryIds = retainedEntryIds }, trans);
-                }
-                else
+                    OrderNo = orderNo,
+                    PlannedBy = user,
+                    Status = status,
+                    Notes = request.Notes
+                }, trans);
+
+                if (updatedMasterRows == 0)
                 {
-                    await conn.ExecuteAsync("DELETE FROM PPC_Order_Item_Purchases WHERE OrderNo = @OrderNo AND ISNULL(Status, 'Active') = 'Active' AND (VendIssued_RefID IS NULL OR VendIssued_RefID = 0)", new { OrderNo = orderNo }, trans);
+                    const string insertMasterSql = @"
+                        INSERT INTO PPC_Order_Planning_Master (OrderNo, PlannedBy, PlannedAt, Status, Notes)
+                        VALUES (@OrderNo, @PlannedBy, GETUTCDATE(), @Status, @Notes)";
+
+                    await conn.ExecuteAsync(insertMasterSql, new
+                    {
+                        OrderNo = orderNo,
+                        PlannedBy = user,
+                        Status = status,
+                        Notes = request.Notes
+                    }, trans);
                 }
 
                 trans.Commit();
-                _logger.LogInformation("PPC Plan successfully saved for Order #{OrderNo} with {ItemCount} planned items (Status: {Status}).", orderNo, plannedItems.Count, status);
+                _logger.LogInformation("PPC Plan successfully saved for Order #{OrderNo} ({ModifiedCount} modified item(s), Status: {Status}).", orderNo, itemsToSave.Count, status);
                 return true;
             }
             catch (Exception ex)
@@ -1058,34 +1243,45 @@ namespace DataAccessLibrary.DAC.Production
 
                         if (vendIssuedRefId.HasValue && vendIssuedRefId.Value > 0)
                         {
-                            var detailRow = await conn.QueryFirstOrDefaultAsync<dynamic>(
-                                @"SELECT TOP 1 EntryID, CAST(ISNULL(IssQty, 0) AS INT) AS IssQty
-                                  FROM VendIssdDetail
-                                  WHERE RefID = @RefID AND OrderNo = @OrderNo AND ItemCode = @ItemID AND RcvProcessID = @ProcessID
-                                  ORDER BY EntryID DESC",
-                                new { RefID = vendIssuedRefId.Value, OrderNo = orderNo, ItemID = itemId, ProcessID = (int)purch.ProcessID }, trans);
+                            int otherClaimants = await conn.ExecuteScalarAsync<int>(
+                                @"SELECT COUNT(1)
+                                  FROM PPC_Order_Item_Purchases
+                                  WHERE VendIssued_RefID = @RefID
+                                    AND EntryID <> @EntryID
+                                    AND ISNULL(Status, 'Active') <> 'Cancelled'",
+                                new { RefID = vendIssuedRefId.Value, EntryID = (int)purch.EntryID }, trans);
 
-                            if (detailRow != null)
+                            if (otherClaimants == 0)
                             {
-                                long detailEntryId = (long)detailRow.EntryID;
-                                int rcvdQty = await conn.ExecuteScalarAsync<int>(
-                                    "SELECT CAST(ISNULL(SUM(RcvdQty), 0) AS INT) FROM VendRcvdDetail WHERE Issue_RefID = @DetailEntryID",
-                                    new { DetailEntryID = detailEntryId }, trans);
+                                var detailRow = await conn.QueryFirstOrDefaultAsync<dynamic>(
+                                    @"SELECT TOP 1 EntryID, CAST(ISNULL(IssQty, 0) AS INT) AS IssQty
+                                      FROM VendIssdDetail
+                                      WHERE RefID = @RefID AND OrderNo = @OrderNo AND ItemCode = @ItemID AND RcvProcessID = @ProcessID
+                                      ORDER BY EntryID DESC",
+                                    new { RefID = vendIssuedRefId.Value, OrderNo = orderNo, ItemID = itemId, ProcessID = (int)purch.ProcessID }, trans);
 
-                                if (rcvdQty > 0)
-                                    throw new InvalidOperationException($"PO #{masterPoNo} already has {rcvdQty} pcs received. Use 'Short-Close PO' instead of Cancel.");
-
-                                await conn.ExecuteAsync("DELETE FROM VendIssdDetail_ReturnDTs WHERE VIS_RefID = @DetailEntryID", new { DetailEntryID = detailEntryId }, trans);
-                                await conn.ExecuteAsync("DELETE FROM VendIssdDetail_MoreDetails WHERE VID_RefID = @DetailEntryID", new { DetailEntryID = detailEntryId }, trans);
-                                await conn.ExecuteAsync("DELETE FROM VendIssAuthDetail WHERE IssID = @DetailEntryID", new { DetailEntryID = detailEntryId }, trans);
-                                await conn.ExecuteAsync("DELETE FROM VendIssdDetail WHERE EntryID = @DetailEntryID", new { DetailEntryID = detailEntryId }, trans);
-
-                                int remainingLines = await conn.ExecuteScalarAsync<int>(
-                                    "SELECT COUNT(1) FROM VendIssdDetail WHERE RefID = @RefID",
-                                    new { RefID = vendIssuedRefId.Value }, trans);
-                                if (remainingLines == 0)
+                                if (detailRow != null)
                                 {
-                                    await conn.ExecuteAsync("DELETE FROM VendIssued WHERE EntryID = @RefID", new { RefID = vendIssuedRefId.Value }, trans);
+                                    long detailEntryId = (long)detailRow.EntryID;
+                                    int rcvdQty = await conn.ExecuteScalarAsync<int>(
+                                        "SELECT CAST(ISNULL(SUM(RcvdQty), 0) AS INT) FROM VendRcvdDetail WHERE Issue_RefID = @DetailEntryID",
+                                        new { DetailEntryID = detailEntryId }, trans);
+
+                                    if (rcvdQty > 0)
+                                        throw new InvalidOperationException($"PO #{masterPoNo} already has {rcvdQty} pcs received. Use 'Short-Close PO' instead of Cancel.");
+
+                                    await conn.ExecuteAsync("DELETE FROM VendIssdDetail_ReturnDTs WHERE VIS_RefID = @DetailEntryID", new { DetailEntryID = detailEntryId }, trans);
+                                    await conn.ExecuteAsync("DELETE FROM VendIssdDetail_MoreDetails WHERE VID_RefID = @DetailEntryID", new { DetailEntryID = detailEntryId }, trans);
+                                    await conn.ExecuteAsync("DELETE FROM VendIssAuthDetail WHERE IssID = @DetailEntryID", new { DetailEntryID = detailEntryId }, trans);
+                                    await conn.ExecuteAsync("DELETE FROM VendIssdDetail WHERE EntryID = @DetailEntryID", new { DetailEntryID = detailEntryId }, trans);
+
+                                    int remainingLines = await conn.ExecuteScalarAsync<int>(
+                                        "SELECT COUNT(1) FROM VendIssdDetail WHERE RefID = @RefID",
+                                        new { RefID = vendIssuedRefId.Value }, trans);
+                                    if (remainingLines == 0)
+                                    {
+                                        await conn.ExecuteAsync("DELETE FROM VendIssued WHERE EntryID = @RefID", new { RefID = vendIssuedRefId.Value }, trans);
+                                    }
                                 }
                             }
                         }
@@ -1133,6 +1329,17 @@ namespace DataAccessLibrary.DAC.Production
 
                         if (!vendIssuedRefId.HasValue || vendIssuedRefId.Value <= 0)
                             throw new InvalidOperationException("This split has not been issued as a PO yet. Unlock and edit/delete it instead.");
+
+                        int otherClaimantsForShortClose = await conn.ExecuteScalarAsync<int>(
+                            @"SELECT COUNT(1)
+                              FROM PPC_Order_Item_Purchases
+                              WHERE VendIssued_RefID = @RefID
+                                AND EntryID <> @EntryID
+                                AND ISNULL(Status, 'Active') <> 'Cancelled'",
+                            new { RefID = vendIssuedRefId.Value, EntryID = (int)purch.EntryID }, trans);
+
+                        if (otherClaimantsForShortClose > 0)
+                            throw new InvalidOperationException($"PO #{masterPoNo} is linked to multiple active splits and cannot be short-closed here. Please unlink the duplicate split first.");
 
                         var detailRow = await conn.QueryFirstOrDefaultAsync<dynamic>(
                             @"SELECT TOP 1 EntryID

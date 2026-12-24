@@ -41,6 +41,7 @@ namespace DataAccessLibrary.Models.ViewModels.Payroll
     public class ShortTermPostingDto
     {
         public DateTime Date { get; set; }
+        public DateTime PostingDate { get; set; } = DateTime.Today;
         public string DeptID { get; set; } = "0";
         public ShortTermPostingMode PaymentMode { get; set; } = ShortTermPostingMode.Cash;
         public string PaymentAccNo { get; set; } = string.Empty;

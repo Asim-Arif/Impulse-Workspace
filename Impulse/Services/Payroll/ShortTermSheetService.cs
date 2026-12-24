@@ -2,6 +2,7 @@ using DataAccessLibrary.Interface.Payroll;
 using DataAccessLibrary.Models.ViewModels.Accounts;
 using DataAccessLibrary.Models.ViewModels.Payroll;
 using Impulse.Services;
+using Impulse.Services.Setup;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,17 +16,20 @@ namespace Impulse.Services.Payroll
         private readonly IVoucherService _voucherService;
         private readonly IDBHelperService _dbHelperService;
         private readonly IAuditService _auditService;
+        private readonly IAuditLogService _auditLog;
 
         public ShortTermSheetService(
             IShortTermSheetDataAccess dataAccess,
             IVoucherService voucherService,
             IDBHelperService dbHelperService,
-            IAuditService auditService)
+            IAuditService auditService,
+            IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
             _voucherService = voucherService;
             _dbHelperService = dbHelperService;
             _auditService = auditService;
+            _auditLog = auditLog;
         }
 
         public Task<List<ShortTermSheetItemViewModel>> GetShortTermSheetDataAsync(DateTime date, string deptId)
@@ -45,6 +49,11 @@ namespace Impulse.Services.Payroll
 
         public async Task<string> PostVouchersAndAdvancesAsync(ShortTermPostingDto dto)
         {
+            if (!string.Equals(dto.DeptID, "0", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Please select '< All Departments >' to post vouchers and advances.");
+            }
+
             var approvedItems = dto.Items.Where(x => x.Approved > 0).ToList();
             if (!approvedItems.Any())
             {
@@ -52,6 +61,7 @@ namespace Impulse.Services.Payroll
             }
 
             decimal totalAmount = approvedItems.Sum(x => x.Approved);
+            var postingDate = dto.PostingDate == default ? DateTime.Today : dto.PostingDate.Date;
 
             string empSTAccNo = await _dbHelperService.getSingleStringValue(
                 "DataValue", "GeneralData", "WHERE DataName = 'EmpShortTermAccNo'");
@@ -63,8 +73,14 @@ namespace Impulse.Services.Payroll
                     "Please contact your system administrator.");
             }
 
-            string vchrNo = string.Empty;
-            string bankVchrNo = string.Empty;
+            string userName = _auditService.GetCurrentUserName();
+            string machineName = _auditService.GetClientIpAddress();
+            string deptLabel = string.IsNullOrWhiteSpace(dto.DeptID) || dto.DeptID == "0"
+                ? "All Depts"
+                : $"Dept: {dto.DeptID}";
+            string description = $"Advance Salary Short Term — {deptLabel} Month: {dto.Date:MMM yyyy}";
+
+            VoucherViewModel? voucher = null;
 
             if (!dto.DontPostVoucher)
             {
@@ -76,15 +92,14 @@ namespace Impulse.Services.Payroll
                 string vchrType = dto.PaymentMode == ShortTermPostingMode.Cash ? "CPV"
                                 : dto.PaymentMode == ShortTermPostingMode.Bank ? "BPV" : "JV";
 
-                vchrNo = await _voucherService.GetNextVchrNo(dto.Date, vchrType);
-                string description = $"Advance Salary Short Term — Dept: {dto.DeptID} Month: {dto.Date:MMM yyyy}";
+                string previewVchrNo = await _voucherService.GetNextVchrNo(postingDate, vchrType);
 
-                var voucher = new VoucherViewModel
+                voucher = new VoucherViewModel
                 {
-                    VchrNo = vchrNo,
-                    DT = dto.Date,
-                    UserName = _auditService.GetCurrentUserName(),
-                    MachineName = _auditService.GetClientIpAddress(),
+                    VchrNo = previewVchrNo,
+                    DT = postingDate,
+                    UserName = userName,
+                    MachineName = machineName,
                     Notes = description,
                     LineItems = new List<VoucherLineItemViewModel>
                     {
@@ -107,7 +122,6 @@ namespace Impulse.Services.Payroll
 
                 if (dto.PaymentMode == ShortTermPostingMode.Bank)
                 {
-                    bankVchrNo = vchrNo;
                     int.TryParse(dto.BankId, out int bankIdVal);
                     voucher.ChequeDetails = new ChequeViewModel
                     {
@@ -118,7 +132,6 @@ namespace Impulse.Services.Payroll
                         ChequeNo = dto.ChequeNo,
                         chequeType = dto.ChequeType ?? "Open",
                         ChequeDate = dto.ChequeDate,
-
                         Amount = totalAmount,
                         Description = description,
                         Payment = true,
@@ -126,25 +139,51 @@ namespace Impulse.Services.Payroll
                         Bounced = false
                     };
                 }
-
-
-
-                await _voucherService.SaveVoucherAsync(voucher);
             }
 
-            await _dataAccess.SavePostingRecordAsync(
+            string postedVchrNo = await _dataAccess.SavePostingRecordAtomicAsync(
                 dto.Date,
+                postingDate,
                 dto.DeptID,
-                vchrNo,
-                bankVchrNo,
+                voucher,
                 dto.ChequeNo,
                 dto.ChequeDate,
                 (int)dto.PaymentMode,
-                _auditService.GetCurrentUserName(),
-                _auditService.GetClientIpAddress(),
+                userName,
+                machineName,
                 approvedItems);
 
-            return vchrNo;
+            if (!string.IsNullOrWhiteSpace(postedVchrNo) && voucher != null)
+            {
+                await _auditLog.LogCreateAsync("Accounts", "Vouchers", postedVchrNo,
+                    new Dictionary<string, object?>
+                    {
+                        ["VchrNo"] = postedVchrNo,
+                        ["DT"] = postingDate,
+                        ["TotalAmount"] = totalAmount,
+                        ["LineCount"] = voucher.LineItems.Count,
+                        ["Notes"] = description,
+                        ["ChequeNo"] = voucher.ChequeDetails?.ChequeNo
+                    },
+                    $"Posted Voucher '{postedVchrNo}' ({voucher.LineItems.Count} line(s), Total: {totalAmount:N2})");
+            }
+
+            await _auditLog.LogCreateAsync("Payroll", "Employees_ST_Sheet_Posting",
+                $"{dto.Date:yyyy-MM}|{dto.DeptID}",
+                new Dictionary<string, object?>
+                {
+                    ["SheetMonth"] = $"{dto.Date:yyyy-MM}",
+                    ["PostingDate"] = postingDate,
+                    ["DeptID"] = dto.DeptID,
+                    ["PaymentMode"] = dto.PaymentMode.ToString(),
+                    ["VoucherNo"] = postedVchrNo,
+                    ["EmployeeCount"] = approvedItems.Count,
+                    ["TotalAmount"] = totalAmount
+                },
+                $"Posted Short Term Sheet ({deptLabel}, {dto.Date:MMM yyyy}): {approvedItems.Count} employee(s), Total: {totalAmount:N2}" +
+                (string.IsNullOrWhiteSpace(postedVchrNo) ? " (No Voucher)" : $", Voucher: {postedVchrNo}"));
+
+            return postedVchrNo;
         }
     }
 }

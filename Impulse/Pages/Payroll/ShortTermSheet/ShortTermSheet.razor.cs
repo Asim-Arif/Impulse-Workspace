@@ -66,6 +66,7 @@ namespace Impulse.Pages.Payroll.ShortTermSheet
         private string ChequeNo { get; set; } = string.Empty;
         private string ChequeType { get; set; } = "Open";
         private DateTime ChequeDate { get; set; } = DateTime.Today;
+        private DateTime PostingDate { get; set; } = DateTime.Today;
 
         private bool DontPostVoucher { get; set; } = false;
         private bool ShowPostingSection { get; set; } = false;
@@ -224,6 +225,28 @@ namespace Impulse.Pages.Payroll.ShortTermSheet
         {
             if (IsPosting) return;
 
+            if (PostingStatus.IsPosted)
+            {
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Warning,
+                    Summary = "Already Posted",
+                    Detail = "Short Term Sheet for this month has already been posted."
+                });
+                return;
+            }
+
+            if (SelectedDeptID != "0")
+            {
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Warning,
+                    Summary = "Select All Departments",
+                    Detail = "Please select '< All Departments >' before posting vouchers and advances."
+                });
+                return;
+            }
+
             var approvedItems = FilteredItems.Where(x => x.Approved > 0).ToList();
             if (!approvedItems.Any())
             {
@@ -279,6 +302,7 @@ namespace Impulse.Pages.Payroll.ShortTermSheet
                 var dto = new ShortTermPostingDto
                 {
                     Date = SelectedDate,
+                    PostingDate = PostingDate,
                     DeptID = SelectedDeptID,
                     PaymentMode = PaymentMode,
                     PaymentAccNo = paymentAccNo,
@@ -385,7 +409,7 @@ namespace Impulse.Pages.Payroll.ShortTermSheet
 
         private async Task SaveAsync()
         {
-            if (IsSaving || !Items.Any()) return;
+            if (IsSaving || !Items.Any() || PostingStatus.IsPosted) return;
 
             IsSaving = true;
             StateHasChanged();
@@ -442,12 +466,7 @@ namespace Impulse.Pages.Payroll.ShortTermSheet
                 var request = new ReportRequest
                 {
                     ReportName = ReportNames.Payroll.AdvanceSalaryReportFilled,
-                    SelectionFormula = strSelection,
-                    Parameters = new Dictionary<string, object>
-                    {
-                        { "@DT", lastDayOfMonth },
-                        { "@BankPymt", false }
-                    }
+                    SelectionFormula = strSelection
                 };
 
                 await ReportNavigationService.PrintReportAsync(request);

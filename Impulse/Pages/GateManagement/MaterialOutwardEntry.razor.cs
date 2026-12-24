@@ -102,6 +102,8 @@ public partial class MaterialOutwardEntry : ComponentBase
 
     protected async Task SaveAsync()
     {
+        if (IsSaving) return;
+
         if (string.IsNullOrWhiteSpace(Model.CustomerName))
         {
             NotificationService.Notify(NotificationSeverity.Warning, "Validation", "Customer name is required.");
