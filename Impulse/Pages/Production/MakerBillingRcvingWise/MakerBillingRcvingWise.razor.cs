@@ -601,10 +601,22 @@ namespace Impulse.Pages.Production.MakerBillingRcvingWise
             string safeMachineName = (AuditService.GetClientIpAddress() ?? string.Empty).Replace("'", "''");
             decimal selectedRepairTotal = CalculatedRepairAmount;
 
+            var selectedRepairIds = RepairItems
+                .Where(x => x.IsSelected && !x.IsFromWastageToDeduct)
+                .Select(x => x.EntryID)
+                .ToList();
+            string repairSelectionFormula = selectedRepairIds.Any()
+                ? $"{{VMakerRepair.EntryID}} IN [{string.Join(",", selectedRepairIds)}]"
+                : "0=1";
+
             await ReportNavigationService.PrintReportAsync(new ReportRequest
             {
                 ReportName = "MakerUnPostedBills.rpt",
                 SelectionFormula = selectionFormula,
+                SubreportSelectionFormulas = new Dictionary<string, string>
+                {
+                    { "RepairWastageDetail", repairSelectionFormula }
+                },
                 Parameters = new Dictionary<string, object>
                 {
                     { "@MakerID", Filter.VendID },
@@ -626,6 +638,7 @@ namespace Impulse.Pages.Production.MakerBillingRcvingWise
                     { "OtherRejectionAmt", selectedRepairTotal },
                     { "MaterialDeduction", CalculatedMaterialDeductionAmount },
                     { "ManualDeduction", CalculatedManualDeductionAmount },
+                    { "LT_Balance", MaxLongTermDeduction },
                     { "RepairTotal", selectedRepairTotal }
                 }
             });

@@ -1,68 +1,145 @@
 @using DataAccessLibrary.Models.ViewModels.Payroll
 
-<div class="row g-4">
+<div class="row g-3">
 
     <div class="col-12">
-        <h6 class="fw-bold text-primary border-bottom pb-1 mb-0">Attendance Times</h6>
+        <h6 class="fw-bold text-primary border-bottom pb-1 mb-0">
+            <i class="fas fa-clock me-2"></i>Attendance Times
+        </h6>
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Check In Time</label>
-        <input type="time" class="form-control" value="@Employee.Settings.EnterTime" @onchange="@(e => Employee.Settings.EnterTime = e.Value?.ToString() ?? string.Empty)" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Check In Time</label>
+        <input type="time" class="form-control form-control-sm" value="@Employee.Settings.EnterTime" @onchange="@(e => Employee.Settings.EnterTime = e.Value?.ToString() ?? string.Empty)" />
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Check Out Time</label>
-        <input type="time" class="form-control" value="@Employee.Settings.ExitTime" @onchange="@(e => Employee.Settings.ExitTime = e.Value?.ToString() ?? string.Empty)" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Check Out Time</label>
+        <input type="time" class="form-control form-control-sm" value="@Employee.Settings.ExitTime" @onchange="@(e => Employee.Settings.ExitTime = e.Value?.ToString() ?? string.Empty)" />
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Lunch Start Time</label>
-        <input type="time" class="form-control" value="@Employee.Settings.LunchInTime" @onchange="@(e => Employee.Settings.LunchInTime = e.Value?.ToString() ?? string.Empty)" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Lunch Start Time</label>
+        <input type="time" class="form-control form-control-sm" value="@Employee.Settings.LunchInTime" @onchange="@(e => Employee.Settings.LunchInTime = e.Value?.ToString() ?? string.Empty)" />
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Lunch End Time</label>
-        <input type="time" class="form-control" value="@Employee.Settings.LunchOutTime" @onchange="@(e => Employee.Settings.LunchOutTime = e.Value?.ToString() ?? string.Empty)" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Lunch End Time</label>
+        <input type="time" class="form-control form-control-sm" value="@Employee.Settings.LunchOutTime" @onchange="@(e => Employee.Settings.LunchOutTime = e.Value?.ToString() ?? string.Empty)" />
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Working Hrs / Day</label>
-        <input type="number" class="form-control" @bind="Employee.Settings.WorkingHrs" step="0.5" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Friday Break Start</label>
+        <input type="time" class="form-control form-control-sm" value="@Employee.Settings.FridayBreakStartTime" @onchange="@(e => Employee.Settings.FridayBreakStartTime = e.Value?.ToString() ?? string.Empty)" />
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Lunch (hrs)</label>
-        <input type="number" class="form-control" @bind="Employee.Settings.LunchTime" step="0.25" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Friday Break End</label>
+        <input type="time" class="form-control form-control-sm" value="@Employee.Settings.FridayBreakEndTime" @onchange="@(e => Employee.Settings.FridayBreakEndTime = e.Value?.ToString() ?? string.Empty)" />
+    </div>
+
+    <div class="col-md-3">
+        <label class="form-label fw-bold text-secondary mb-1 small">Friday Check Out</label>
+        <input type="time" class="form-control form-control-sm" value="@Employee.Settings.FridayCheckOut" @onchange="@(e => Employee.Settings.FridayCheckOut = e.Value?.ToString() ?? string.Empty)" />
+    </div>
+
+    <div class="col-md-3">
+        <label class="form-label fw-bold text-secondary mb-1 small">Working Hrs / Day</label>
+        <input type="number" class="form-control form-control-sm" @bind="Employee.Settings.WorkingHrs" step="0.5" />
+    </div>
+
+    <div class="col-md-3">
+        <label class="form-label fw-bold text-secondary mb-1 small">Lunch (hrs)</label>
+        <input type="number" class="form-control form-control-sm" @bind="Employee.Settings.LunchTime" step="0.25" />
     </div>
 
     <div class="col-12 mt-3">
-        <h6 class="fw-bold text-primary border-bottom pb-1 mb-0">Late &amp; Absence Rules</h6>
+        <h6 class="fw-bold text-primary border-bottom pb-1 mb-0">
+            <i class="fas fa-list-ul me-2"></i>Payroll / Attendance Category
+        </h6>
+    </div>
+
+    <div class="col-md-5">
+        <label class="form-label fw-bold text-secondary mb-1 small">Category #</label>
+        <select class="form-select form-select-sm shadow-sm"
+                value="@Employee.Settings.EmpAttCat_RefID"
+                @onchange="OnCategoryChangedAsync"
+                disabled="@IsLoadingCategories">
+            @foreach (var cat in Categories)
+            {
+                <option value="@cat.EntryID">@cat.EntryID - @(string.IsNullOrWhiteSpace(cat.Remarks) ? "Category #" + cat.EntryID : cat.Remarks)</option>
+            }
+        </select>
+    </div>
+
+    <div class="col-12">
+        <div class="table-responsive border rounded-3 overflow-hidden shadow-sm">
+            <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.85rem;">
+                <thead class="table-light text-secondary" style="font-size: 0.76rem; text-transform: uppercase;">
+                    <tr>
+                        <th style="width: 40%;">Setting</th>
+                        <th style="width: 60%;">Value</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (IsLoadingCategories)
+                    {
+                        <tr>
+                            <td colspan="2" class="text-center py-2 text-muted">
+                                <span class="spinner-border spinner-border-sm me-2"></span>Loading categories...
+                            </td>
+                        </tr>
+                    }
+                    else if (!CategoryRules.Any())
+                    {
+                        <tr>
+                            <td colspan="2" class="text-center py-2 text-muted">No rules configured for selected category.</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var rule in CategoryRules)
+                        {
+                            <tr>
+                                <td class="fw-semibold text-dark ps-3">@rule.SettingName</td>
+                                <td class="@(rule.SettingName.Contains("Over Time Rate") ? "fw-bold text-primary" : "text-secondary")">@rule.SettingValue</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="col-12 mt-3">
+        <h6 class="fw-bold text-primary border-bottom pb-1 mb-0">
+            <i class="fas fa-user-clock me-2"></i>Late &amp; Absence Rules
+        </h6>
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Late Minutes Allowed</label>
-        <input type="number" class="form-control" @bind="Employee.Settings.TimeAllowed" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Late Minutes Allowed</label>
+        <input type="number" class="form-control form-control-sm" @bind="Employee.Settings.TimeAllowed" />
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">No. of Times Late Allowed</label>
-        <input type="number" class="form-control" @bind="Employee.Settings.NTimes" />
+        <label class="form-label fw-bold text-secondary mb-1 small">No. of Times Late Allowed</label>
+        <input type="number" class="form-control form-control-sm" @bind="Employee.Settings.NTimes" />
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Absents Allowed</label>
-        <input type="number" class="form-control" @bind="Employee.Settings.AbsAllowed" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Absents Allowed</label>
+        <input type="number" class="form-control form-control-sm" @bind="Employee.Settings.AbsAllowed" />
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Total Absents Allowed</label>
-        <input type="number" class="form-control" @bind="Employee.Settings.TotalAbsAllowed" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Total Absents Allowed</label>
+        <input type="number" class="form-control form-control-sm" @bind="Employee.Settings.TotalAbsAllowed" />
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Overtime Hrs Per Day</label>
-        <input type="number" class="form-control" @bind="Employee.Settings.OverTime" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Overtime Hrs Per Day</label>
+        <input type="number" class="form-control form-control-sm" @bind="Employee.Settings.OverTime" />
     </div>
 
     <div class="col-12">
@@ -70,26 +147,28 @@
             <div class="col-auto">
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" id="deductAbsentsCheck" @bind="Employee.Settings.DeductAbsents" />
-                    <label class="form-check-label fw-bold text-secondary" for="deductAbsentsCheck">Deduct Absents</label>
+                    <label class="form-check-label fw-bold text-secondary small" for="deductAbsentsCheck">Deduct Absents</label>
                 </div>
             </div>
             <div class="col-auto">
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" id="deductLHrsCheck" @bind="Employee.Settings.DeductLHrs" />
-                    <label class="form-check-label fw-bold text-secondary" for="deductLHrsCheck">Deduct Late Hours</label>
+                    <label class="form-check-label fw-bold text-secondary small" for="deductLHrsCheck">Deduct Late Hours</label>
                 </div>
             </div>
             <div class="col-auto">
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" id="allowMultipleCheck" @bind="Employee.Settings.AllowMultiple" />
-                    <label class="form-check-label fw-bold text-secondary" for="allowMultipleCheck">Allow Multiple Entries</label>
+                    <label class="form-check-label fw-bold text-secondary small" for="allowMultipleCheck">Allow Multiple Entries</label>
                 </div>
             </div>
         </div>
     </div>
 
     <div class="col-12 mt-3">
-        <h6 class="fw-bold text-primary border-bottom pb-1 mb-0">Holiday Deduction Rules</h6>
+        <h6 class="fw-bold text-primary border-bottom pb-1 mb-0">
+            <i class="fas fa-calendar-times me-2"></i>Holiday Deduction Rules
+        </h6>
     </div>
 
     <div class="col-12">
@@ -97,67 +176,64 @@
             <div class="col-auto">
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" id="bgHolidayCheck" @bind="Employee.Settings.BGHoliday" />
-                    <label class="form-check-label fw-bold text-secondary" for="bgHolidayCheck">Deduct Absent Before Sunday</label>
+                    <label class="form-check-label fw-bold text-secondary small" for="bgHolidayCheck">Deduct Absent Before Sunday</label>
                 </div>
             </div>
             <div class="col-auto">
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" id="agHolidayCheck" @bind="Employee.Settings.AGHoliday" />
-                    <label class="form-check-label fw-bold text-secondary" for="agHolidayCheck">Deduct Absent After Sunday</label>
+                    <label class="form-check-label fw-bold text-secondary small" for="agHolidayCheck">Deduct Absent After Sunday</label>
                 </div>
             </div>
             <div class="col-auto">
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" id="bpHolidayCheck" @bind="Employee.Settings.BPHoliday" />
-                    <label class="form-check-label fw-bold text-secondary" for="bpHolidayCheck">Deduct Absent Before Public Holiday</label>
+                    <label class="form-check-label fw-bold text-secondary small" for="bpHolidayCheck">Deduct Absent Before Public Holiday</label>
                 </div>
             </div>
             <div class="col-auto">
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" id="apHolidayCheck" @bind="Employee.Settings.APHoliday" />
-                    <label class="form-check-label fw-bold text-secondary" for="apHolidayCheck">Deduct Absent After Public Holiday</label>
+                    <label class="form-check-label fw-bold text-secondary small" for="apHolidayCheck">Deduct Absent After Public Holiday</label>
                 </div>
             </div>
         </div>
     </div>
 
     <div class="col-12 mt-3">
-        <h6 class="fw-bold text-primary border-bottom pb-1 mb-0">Loan &amp; Social Amounts</h6>
+        <h6 class="fw-bold text-primary border-bottom pb-1 mb-0">
+            <i class="fas fa-hand-holding-usd me-2"></i>Loan &amp; Social Amounts
+        </h6>
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Social Amt</label>
-        <input type="number" class="form-control" @bind="Employee.Settings.SocialAmt" step="0.01" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Social Amt</label>
+        <input type="number" class="form-control form-control-sm" @bind="Employee.Settings.SocialAmt" step="0.01" />
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Dinner Amt</label>
-        <input type="number" class="form-control" @bind="Employee.Settings.DinnerAmt" step="0.01" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Dinner Amt</label>
+        <input type="number" class="form-control form-control-sm" @bind="Employee.Settings.DinnerAmt" step="0.01" />
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Short Term % (Advance Sal.)</label>
-        <input type="number" class="form-control" @bind="Employee.Settings.ShortTermPer" step="0.01" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Short Term % (Advance Sal.)</label>
+        <input type="number" class="form-control form-control-sm" @bind="Employee.Settings.ShortTermPer" step="0.01" />
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Adv. Sal %</label>
-        <input type="number" class="form-control" @bind="Employee.Settings.AdvSalPer" step="0.01" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Adv. Sal %</label>
+        <input type="number" class="form-control form-control-sm" @bind="Employee.Settings.AdvSalPer" step="0.01" />
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Long Term Time (months)</label>
-        <input type="number" class="form-control" @bind="Employee.Settings.LongTermTime" step="0.1" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Long Term Time (months)</label>
+        <input type="number" class="form-control form-control-sm" @bind="Employee.Settings.LongTermTime" step="0.1" />
     </div>
 
     <div class="col-md-3">
-        <label class="form-label fw-bold text-secondary mb-1">Long Term Limit</label>
-        <input type="text" class="form-control" @bind="Employee.Settings.LongTermLimit" />
+        <label class="form-label fw-bold text-secondary mb-1 small">Long Term Limit</label>
+        <input type="text" class="form-control form-control-sm" @bind="Employee.Settings.LongTermLimit" />
     </div>
 
 </div>
-
-@code {
-    [Parameter]
-    public EmployeeDto Employee { get; set; } = default!;
-}

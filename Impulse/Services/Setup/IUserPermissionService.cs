@@ -14,6 +14,7 @@ namespace Impulse.Services.Setup
         bool CanPostMakerBill { get; }
         bool CanEditMakerBillRate { get; }
         bool HideUnauthorizedMenuLinks { get; }
+        bool IsInventoryOneClickEnabled { get; }
         bool HasModuleAccess(string moduleName);
         bool IsModuleLicensed(string moduleName);
         bool HasOptionAccess(string optionId);

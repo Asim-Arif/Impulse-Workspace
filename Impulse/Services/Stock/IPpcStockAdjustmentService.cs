@@ -9,7 +9,7 @@ namespace Impulse.Services.Stock
         Task<PpcStockAdjustmentOrderHeaderModel?> GetOrderHeaderAsync(string orderNo);
         Task<List<PpcStockAdjustmentOrderHeaderModel>> GetActiveOrdersWithStockPlanningAsync();
         Task<List<PpcStockAdjustmentPlannedItemModel>> GetPlannedStockItemsAsync(string orderNo);
-        Task AutoAllocateStockAsync(PpcStockAdjustmentPlannedItemModel item);
+        Task AutoAllocateStockAsync(PpcStockAdjustmentPlannedItemModel item, bool resetToMax = true);
         Task<PpcStockAdjustmentResultModel> SaveStockAdjustmentAsync(PpcStockAdjustmentSubmissionModel submission);
     }
 }

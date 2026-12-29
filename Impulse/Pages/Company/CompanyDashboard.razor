@@ -3,6 +3,7 @@
 @attribute [Authorize]
 
 @using Impulse.Shared.Components
+@inject Impulse.Services.Setup.IUserPermissionService PermissionService
 
 <PageTitle>Company Dashboard</PageTitle>
 
@@ -66,8 +67,22 @@
             <i class="fas fa-shield-alt"></i>
             <span>Security Passwords</span>
         </SecureDashCard>
+        @if (PermissionService.IsAdministrator)
+        {
+            <a href="/company/import-pictures" class="dash-card">
+                <i class="fas fa-images"></i>
+                <span>Import Item Pictures</span>
+            </a>
+        }
     </div>
 </div>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await PermissionService.InitializeAsync();
+    }
+}
 
 <style>
     .dashboard-shell { padding: 2rem; max-width: 1100px; }

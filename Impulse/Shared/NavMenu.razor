@@ -120,6 +120,12 @@
                         <SecureNavLink class="nav-link" href="/dashboards/production-planning" OptionId="DshProductionPlanningGrid" Module="DashBoard">
                             <i class="fas fa-bullseye me-2"></i> Production Planning (Grid)
                         </SecureNavLink>
+                        @if (PermissionService.IsInventoryOneClickEnabled)
+                        {
+                            <SecureNavLink class="nav-link" href="/dashboards/inventory-one-click" OptionId="DshInventoryOneClick" Module="DashBoard">
+                                <i class="fas fa-bolt me-2" style="color: #6366f1;"></i> Inventory One-Click Report
+                            </SecureNavLink>
+                        }
                         <SecureNavLink class="nav-link" href="/dashboards/employee" OptionId="DasEmployeeDashBoard" Module="DashBoard">
                             <i class="fas fa-id-card-clip me-2 text-primary"></i> Employee Dashboard
                         </SecureNavLink>
@@ -264,6 +270,12 @@
                         <SecureNavLink class="nav-link" href="/company/security" OptionId="CmpSecurity" Module="Company">
                             <i class="fas fa-shield-alt me-2"></i> Security Passwords
                         </SecureNavLink>
+                        @if (PermissionService.IsAdministrator)
+                        {
+                            <NavLink class="nav-link" href="/company/import-pictures">
+                                <i class="fas fa-images me-2"></i> Import Item Pictures
+                            </NavLink>
+                        }
                     </div>
                 </div>
             }

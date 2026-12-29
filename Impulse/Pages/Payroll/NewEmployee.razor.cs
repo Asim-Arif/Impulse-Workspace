@@ -28,6 +28,9 @@ namespace Impulse.Pages.Payroll
         public IDepartmentService DepartmentService { get; set; } = default!;
 
         [Inject]
+        public IPayrollSettingsService PayrollSettingsService { get; set; } = default!;
+
+        [Inject]
         public NavigationManager NavigationManager { get; set; } = default!;
 
         [Inject]
@@ -59,6 +62,62 @@ namespace Impulse.Pages.Payroll
                     ActiveTab = "PersonalInfo";
                 }
             }
+        }
+
+        private async Task OnExemptChangedAsync(ChangeEventArgs e)
+        {
+            bool isExempt = e.Value is bool b
+                ? b
+                : string.Equals(e.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+
+            ExemptSettingsHelper = isExempt;
+
+            if (isExempt && !string.IsNullOrWhiteSpace(Employee.DeptID) && (Employee.Settings.EmpAttCat_RefID ?? 0) <= 0)
+            {
+                try
+                {
+                    var deptSettings = await PayrollSettingsService.GetSettingsByDeptAsync(Employee.DeptID);
+                    if (deptSettings != null)
+                    {
+                        Employee.Settings.EnterTime = deptSettings.EnterTime;
+                        Employee.Settings.ExitTime = deptSettings.ExitTime;
+                        Employee.Settings.LunchInTime = deptSettings.LunchInTime;
+                        Employee.Settings.LunchOutTime = deptSettings.LunchOutTime;
+                        Employee.Settings.FridayBreakStartTime = deptSettings.FridayBreakStartTime;
+                        Employee.Settings.FridayBreakEndTime = deptSettings.FridayBreakEndTime;
+                        Employee.Settings.FridayCheckOut = deptSettings.FridayCheckOut;
+                        Employee.Settings.LunchTime = (float)deptSettings.LunchTime;
+                        Employee.Settings.WorkingHrs = (float)deptSettings.WorkingHrs;
+                        Employee.Settings.AbsAllowed = (float)deptSettings.AbsAllowed;
+                        Employee.Settings.TotalAbsAllowed = (float)deptSettings.TotalAbsAllowed;
+                        Employee.Settings.TimeAllowed = (float)deptSettings.TimeAllowed;
+                        Employee.Settings.NTimes = (float)deptSettings.NTimes;
+                        Employee.Settings.OverTime = (float)deptSettings.OverTime;
+                        Employee.Settings.SocialAmt = (float)deptSettings.SocialAmt;
+                        Employee.Settings.DinnerAmt = (float)deptSettings.DinnerAmt;
+                        Employee.Settings.ShortTermPer = (float)deptSettings.ShortTermPer;
+                        Employee.Settings.AdvSalPer = (float)deptSettings.AdvSalPer;
+                        Employee.Settings.LongTermTime = (float)deptSettings.LongTermTime;
+                        Employee.Settings.LongTermLimit = deptSettings.LongTermLimit;
+                        Employee.Settings.BGHoliday = deptSettings.BGHoliday;
+                        Employee.Settings.AGHoliday = deptSettings.AGHoliday;
+                        Employee.Settings.BPHoliday = deptSettings.BPHoliday;
+                        Employee.Settings.APHoliday = deptSettings.APHoliday;
+                        Employee.Settings.DeductAbsents = deptSettings.DeductAbsents;
+                        Employee.Settings.DeductLHrs = deptSettings.DeductLHrs;
+                        if (deptSettings.EmpAttCat_RefID > 0)
+                        {
+                            Employee.Settings.EmpAttCat_RefID = deptSettings.EmpAttCat_RefID;
+                        }
+                    }
+                }
+                catch
+                {
+                    // Fallback silently; user can still edit fields manually
+                }
+            }
+
+            StateHasChanged();
         }
 
         protected override async Task OnInitializedAsync()

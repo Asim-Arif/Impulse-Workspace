@@ -28,6 +28,7 @@ namespace Impulse.Services.Setup
         public bool CanPostMakerBill => IsAdministrator || (_currentUserModel != null && _currentUserModel.PostMakerBill);
         public bool CanEditMakerBillRate => IsAdministrator || (_currentUserModel != null && _currentUserModel.MakerBill_EditRate);
         public bool HideUnauthorizedMenuLinks { get; private set; } = false;
+        public bool IsInventoryOneClickEnabled { get; private set; } = false;
 
         public UserPermissionService(
             IUserPermissionDataAccess permissionData,
@@ -60,6 +61,7 @@ namespace Impulse.Services.Setup
                 _currentUserName = userName;
                 _allowedOptionIds.Clear();
                 HideUnauthorizedMenuLinks = await _permissionData.GetHideUnauthorizedMenuLinksAsync();
+                IsInventoryOneClickEnabled = await _permissionData.GetGeneralDataBoolFlagAsync("Enable_InventoryOneClickReport");
 
                 if (string.IsNullOrEmpty(userName))
                 {
@@ -851,6 +853,7 @@ namespace Impulse.Services.Setup
             ["dashboards/executive"] = ("DashBoard", "DshExecutive"),
             ["dashboards/production-planning"] = ("DashBoard", "DshProductionPlanningGrid"),
             ["dashboards/production-planning-analytics"] = ("DashBoard", "DshProductionPlanning"),
+            ["dashboards/inventory-one-click"] = ("DashBoard", "DshInventoryOneClick"),
             ["payroll/employee-dashboard"] = ("DashBoard", "DasEmployeeDashBoard"),
             ["export/advance-payment-list"] = ("Export", "ExpAdvancePayment"),
             ["export/custom-payment-status"] = ("Export", "ExpCustomPaymentStatus"),
@@ -1108,6 +1111,16 @@ namespace Impulse.Services.Setup
                 return false;
             }
 
+            if (string.Equals(cleanPath, "dashboards/inventory-one-click", StringComparison.OrdinalIgnoreCase) && !IsInventoryOneClickEnabled)
+            {
+                return false;
+            }
+
+            if (string.Equals(cleanPath, "company/import-pictures", StringComparison.OrdinalIgnoreCase))
+            {
+                return IsAdministrator;
+            }
+
             if (IsAdministrator) return true;
 
             // 1. Check exact match in configured dictionary
@@ -1140,8 +1153,17 @@ namespace Impulse.Services.Setup
             return true;
         }
 
-        public Task<List<MenuOptionModel>> GetMenuOptionsByModuleAsync(string moduleName)
-            => _permissionData.GetMenuOptionsByModuleAsync(moduleName);
+        public async Task<List<MenuOptionModel>> GetMenuOptionsByModuleAsync(string moduleName)
+        {
+            var options = await _permissionData.GetMenuOptionsByModuleAsync(moduleName);
+            if (!IsInventoryOneClickEnabled)
+            {
+                options = options
+                    .Where(o => !string.Equals(o.OptionID, "DshInventoryOneClick", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            }
+            return options;
+        }
 
         public Task<List<string>> GetDistinctModulesAsync()
             => _permissionData.GetDistinctModulesAsync();
@@ -1184,6 +1206,16 @@ namespace Impulse.Services.Setup
             try
             {
                 var coreOptions = GetStandardMenuOptionsCatalog();
+                if (IsInventoryOneClickEnabled)
+                {
+                    coreOptions.Add(new MenuOptionModel
+                    {
+                        OptionID = "DshInventoryOneClick",
+                        OptionName = "Inventory One-Click Report",
+                        ModuleName = "DashBoard",
+                        FormName = "InventoryOneClickDashboard"
+                    });
+                }
                 await _permissionData.SyncMenuOptionsAsync(coreOptions);
                 return true;
             }

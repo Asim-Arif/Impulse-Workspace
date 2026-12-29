@@ -217,26 +217,22 @@ namespace Impulse.Pages.Stock.StockOrderAdjustment
             StateHasChanged();
         }
 
-        public async Task OnAdjQtyChanged(PpcStockAdjustmentPlannedItemModel item, ChangeEventArgs e)
+        public void ClearAllQuantities()
         {
-            if (int.TryParse(e.Value?.ToString(), out int newQty))
+            foreach (var item in PlannedItems.Where(i => i.RemainingQtyToIssue > 0))
             {
-                if (newQty < 0) newQty = 0;
-                if (newQty > item.RemainingQtyToIssue)
-                {
-                    newQty = item.RemainingQtyToIssue;
-                    NotificationService.Notify(new NotificationMessage
-                    {
-                        Severity = NotificationSeverity.Warning,
-                        Summary = "Exceeded Planned Qty",
-                        Detail = $"Issuance cannot exceed remaining planned qty of {item.RemainingQtyToIssue}.",
-                        Duration = 4000
-                    });
-                }
-
-                item.AdjQty = newQty;
-                await PpcStockAdjustmentService.AutoAllocateStockAsync(item);
+                item.AdjQty = 0;
+                item.Allocations.Clear();
             }
+
+            NotificationService.Notify(new NotificationMessage
+            {
+                Severity = NotificationSeverity.Info,
+                Summary = "Quantities Cleared",
+                Detail = "Cleared all issue quantities. Click Edit on the specific items you want to issue.",
+                Duration = 3000
+            });
+            StateHasChanged();
         }
 
         // Modal Allocation Management
@@ -249,70 +245,108 @@ namespace Impulse.Pages.Stock.StockOrderAdjustment
 
         public void CloseShelfAllocationModal()
         {
-            if (ModalItem != null && ModalItemAllocatedSum != ModalItem.AdjQty)
+            if (ModalItem != null)
             {
-                NotificationService.Notify(new NotificationMessage
-                {
-                    Severity = NotificationSeverity.Warning,
-                    Summary = "Allocation Mismatch",
-                    Detail = $"Allocated quantity ({ModalItemAllocatedSum}) does not match Issue Qty ({ModalItem.AdjQty}).",
-                    Duration = 4000
-                });
+                ModalItem.AdjQty = ModalItem.Allocations?.Sum(a => a.AllocatedQty) ?? 0;
             }
             IsShelfModalOpen = false;
             ModalItem = null;
+            StateHasChanged();
         }
 
         public void OnShelfAllocQtyChanged(PpcStockShelfAllocationModel lot, ChangeEventArgs e)
         {
             if (ModalItem == null) return;
 
-            if (int.TryParse(e.Value?.ToString(), out int enteredQty))
+            string? raw = e.Value?.ToString();
+            int enteredQty = 0;
+            if (!string.IsNullOrWhiteSpace(raw) && !int.TryParse(raw, out enteredQty))
             {
-                if (enteredQty < 0) enteredQty = 0;
-                if (enteredQty > (int)lot.NetAvailableQty) enteredQty = (int)lot.NetAvailableQty;
+                return;
+            }
 
-                var existing = ModalItem.Allocations.FirstOrDefault(a => a.Shelf_RefID == lot.Shelf_RefID && a.LotNo == lot.LotNo);
-                if (existing != null)
+            if (enteredQty < 0) enteredQty = 0;
+
+            int maxIssuable = Math.Max(0, Math.Min(ModalItem.RemainingQtyToIssue, (int)ModalItem.AvailableInHandQty));
+            int currentOthers = ModalItem.Allocations
+                .Where(a => !(a.Shelf_RefID == lot.Shelf_RefID && a.LotNo == lot.LotNo))
+                .Sum(a => a.AllocatedQty);
+            int maxByPlanned = Math.Max(0, maxIssuable - currentOthers);
+            int maxAllowedForLot = Math.Min((int)lot.NetAvailableQty, maxByPlanned);
+
+            if (enteredQty > maxAllowedForLot)
+            {
+                enteredQty = maxAllowedForLot;
+                if (currentOthers + enteredQty >= maxIssuable)
                 {
-                    existing.AllocatedQty = enteredQty;
-                }
-                else if (enteredQty > 0)
-                {
-                    ModalItem.Allocations.Add(new PpcStockShelfAllocationModel
+                    NotificationService.Notify(new NotificationMessage
                     {
-                        Shelf_RefID = lot.Shelf_RefID,
-                        StoreName = lot.StoreName,
-                        RackNo = lot.RackNo,
-                        ShelfNo = lot.ShelfNo,
-                        LotNo = lot.LotNo,
-                        Batch_No = lot.Batch_No,
-                        Mill_Certificate_No = lot.Mill_Certificate_No,
-                        RCV_ISD_RefID = lot.RCV_ISD_RefID,
-                        NetAvailableQty = lot.NetAvailableQty,
-                        AllocatedQty = enteredQty
+                        Severity = NotificationSeverity.Warning,
+                        Summary = "Exceeded Maximum Issuable Qty",
+                        Detail = $"Total allocated qty cannot exceed {maxIssuable} pcs (Remaining Planned / In-Hand).",
+                        Duration = 4000
                     });
                 }
             }
+
+            var existing = ModalItem.Allocations.FirstOrDefault(a => a.Shelf_RefID == lot.Shelf_RefID && a.LotNo == lot.LotNo);
+            if (existing != null)
+            {
+                if (enteredQty > 0)
+                {
+                    existing.AllocatedQty = enteredQty;
+                }
+                else
+                {
+                    ModalItem.Allocations.Remove(existing);
+                }
+            }
+            else if (enteredQty > 0)
+            {
+                ModalItem.Allocations.Add(new PpcStockShelfAllocationModel
+                {
+                    Shelf_RefID = lot.Shelf_RefID,
+                    StoreName = lot.StoreName,
+                    RackNo = lot.RackNo,
+                    ShelfNo = lot.ShelfNo,
+                    LotNo = lot.LotNo,
+                    Batch_No = lot.Batch_No,
+                    Mill_Certificate_No = lot.Mill_Certificate_No,
+                    RCV_ISD_RefID = lot.RCV_ISD_RefID,
+                    NetAvailableQty = lot.NetAvailableQty,
+                    AllocatedQty = enteredQty
+                });
+            }
+
+            ModalItem.AdjQty = ModalItem.Allocations.Sum(a => a.AllocatedQty);
+            StateHasChanged();
         }
 
         public void SetMaxShelfAlloc(PpcStockShelfAllocationModel lot)
         {
             if (ModalItem == null) return;
 
+            int maxIssuable = Math.Max(0, Math.Min(ModalItem.RemainingQtyToIssue, (int)ModalItem.AvailableInHandQty));
             int currentOthers = ModalItem.Allocations
                 .Where(a => !(a.Shelf_RefID == lot.Shelf_RefID && a.LotNo == lot.LotNo))
                 .Sum(a => a.AllocatedQty);
 
-            int remainingNeeded = Math.Max(0, ModalItem.AdjQty - currentOthers);
+            int remainingNeeded = Math.Max(0, maxIssuable - currentOthers);
             int take = Math.Min(remainingNeeded, (int)lot.NetAvailableQty);
 
             var existing = ModalItem.Allocations.FirstOrDefault(a => a.Shelf_RefID == lot.Shelf_RefID && a.LotNo == lot.LotNo);
             if (existing != null)
             {
-                existing.AllocatedQty = take;
+                if (take > 0)
+                {
+                    existing.AllocatedQty = take;
+                }
+                else
+                {
+                    ModalItem.Allocations.Remove(existing);
+                }
             }
-            else
+            else if (take > 0)
             {
                 ModalItem.Allocations.Add(new PpcStockShelfAllocationModel
                 {
@@ -328,13 +362,17 @@ namespace Impulse.Pages.Stock.StockOrderAdjustment
                     AllocatedQty = take
                 });
             }
+
+            ModalItem.AdjQty = ModalItem.Allocations.Sum(a => a.AllocatedQty);
+            StateHasChanged();
         }
 
         public async Task AutoAllocateCurrentModalItem()
         {
             if (ModalItem != null)
             {
-                await PpcStockAdjustmentService.AutoAllocateStockAsync(ModalItem);
+                await PpcStockAdjustmentService.AutoAllocateStockAsync(ModalItem, resetToMax: true);
+                StateHasChanged();
             }
         }
 
@@ -343,6 +381,8 @@ namespace Impulse.Pages.Stock.StockOrderAdjustment
             if (ModalItem != null)
             {
                 ModalItem.Allocations.Clear();
+                ModalItem.AdjQty = 0;
+                StateHasChanged();
             }
         }
 

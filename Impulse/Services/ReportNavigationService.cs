@@ -285,6 +285,9 @@ namespace Impulse.Services
 
         // Formula values
         public Dictionary<string, object>? FormulaValues { get; set; }
+
+        // Subreport selection formulas: key = subreport name, value = Crystal selection formula
+        public Dictionary<string, string>? SubreportSelectionFormulas { get; set; }
     }
 
 }

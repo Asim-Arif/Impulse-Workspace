@@ -60,15 +60,27 @@ namespace Impulse.Services.Stock
             return items;
         }
 
-        public Task AutoAllocateStockAsync(PpcStockAdjustmentPlannedItemModel item)
+        public Task AutoAllocateStockAsync(PpcStockAdjustmentPlannedItemModel item, bool resetToMax = true)
         {
             if (item == null) return Task.CompletedTask;
 
-            int targetQty = Math.Min(item.RemainingQtyToIssue, (int)item.AvailableInHandQty);
-            item.AdjQty = targetQty;
+            int maxIssuable = Math.Min(item.RemainingQtyToIssue, (int)item.AvailableInHandQty);
+            if (maxIssuable < 0) maxIssuable = 0;
+
+            if (resetToMax)
+            {
+                item.AdjQty = maxIssuable;
+            }
+            else
+            {
+                item.AdjQty = Math.Max(0, Math.Min(item.AdjQty, maxIssuable));
+            }
+
             item.Allocations = new List<PpcStockShelfAllocationModel>();
 
-            int remainingNeeded = targetQty;
+            if (item.AdjQty <= 0) return Task.CompletedTask;
+
+            int remainingNeeded = item.AdjQty;
             foreach (var lot in item.AvailableShelfLots.OrderBy(l => l.Batch_No))
             {
                 if (remainingNeeded <= 0) break;

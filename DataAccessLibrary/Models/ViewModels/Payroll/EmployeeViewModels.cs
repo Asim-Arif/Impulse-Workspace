@@ -228,6 +228,10 @@ namespace DataAccessLibrary.Models.ViewModels.Payroll
         public bool? DeductLHrs { get; set; } = false;
         public string LunchInTime { get; set; } = "12:30";
         public string LunchOutTime { get; set; } = "13:30";
+        public int? EmpAttCat_RefID { get; set; }
+        public string FridayBreakStartTime { get; set; } = "12:15";
+        public string FridayBreakEndTime { get; set; } = "14:00";
+        public string FridayCheckOut { get; set; } = "18:00";
     }
 
     public class EmpQualificationDto

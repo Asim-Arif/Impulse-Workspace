@@ -52,6 +52,15 @@
             <small class="text-muted" style="font-size: 0.75rem;">Demand &amp; Inventory Workbench</small>
         </SecureDashCard>
 
+        @if (PermissionService.IsInventoryOneClickEnabled)
+        {
+            <SecureDashCard Class="dash-card primary-featured" Href="/dashboards/inventory-one-click" Module="DashBoard" OptionId="DshInventoryOneClick" style="border-color: #6366f1; background: linear-gradient(135deg, rgba(99, 102, 241, 0.10), #ffffff);">
+                <i class="fas fa-bolt" style="color: #4f46e5;"></i>
+                <span class="fw-bold">Inventory One-Click Report</span>
+                <small class="text-muted" style="font-size: 0.75rem;">Executive Lot, PO &amp; Store Summary</small>
+            </SecureDashCard>
+        }
+
         <SecureDashCard Class="dash-card" Href="/production/statistics" Module="Production" OptionId="PrdStatistics">
             <i class="fas fa-chart-pie text-info"></i>
             <span>Production Statistics</span>

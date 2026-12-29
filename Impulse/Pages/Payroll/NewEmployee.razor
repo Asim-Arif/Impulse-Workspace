@@ -71,7 +71,7 @@
 
                             <div class="col-md-3 d-flex align-items-center pb-1">
                                 <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" id="exemptSettingsCheck" @bind="ExemptSettingsHelper" />
+                                    <input class="form-check-input" type="checkbox" id="exemptSettingsCheck" checked="@ExemptSettingsHelper" @onchange="OnExemptChangedAsync" />
                                     <label class="form-check-label fw-bold text-secondary" for="exemptSettingsCheck" style="font-size:0.82rem;">
                                         Exempt from dept. settings
                                     </label>

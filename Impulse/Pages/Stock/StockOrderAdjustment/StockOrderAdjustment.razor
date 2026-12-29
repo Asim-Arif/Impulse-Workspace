@@ -31,6 +31,13 @@
 
                     @if (OrderHeader != null && PlannedItems.Any(i => i.AdjQty > 0))
                     {
+                        <button class="btn btn-outline-secondary btn-sm px-2 shadow-sm" @onclick="ClearAllQuantities" title="Clear all issue quantities so you can enter partial quantities for specific items">
+                            <i class="fas fa-eraser me-1"></i>Clear All
+                        </button>
+                    }
+
+                    @if (OrderHeader != null && PlannedItems.Any(i => i.AdjQty > 0))
+                    {
                         <button class="btn btn-primary btn-sm px-3 shadow-sm" @onclick="SaveStockAdjustmentAsync" disabled="@IsSaving">
                             @if (IsSaving)
                             {
@@ -258,12 +265,11 @@
                                         else
                                         {
                                             <input type="number"
-                                                   class="form-control form-control-sm text-center fw-bold @(item.AdjQty > item.RemainingQtyToIssue ? "is-invalid border-danger" : "")"
-                                                   style="height: 33px;"
-                                                   min="0"
-                                                   max="@item.RemainingQtyToIssue"
+                                                   class="form-control form-control-sm text-center fw-bold bg-light"
+                                                   style="height: 33px; cursor: default;"
                                                    value="@item.AdjQty"
-                                                   @onchange="(e) => OnAdjQtyChanged(item, e)" />
+                                                   readonly
+                                                   title="Click Edit in Shelf / Lot Allocation to change Issue Qty" />
                                         }
                                     </td>
                                     <td>
@@ -275,7 +281,11 @@
                                         {
                                             <div class="d-flex align-items-center justify-content-between gap-1">
                                                 <div>
-                                                    @if (item.Allocations != null && item.Allocations.Any(a => a.AllocatedQty > 0))
+                                                    @if (item.AdjQty == 0)
+                                                    {
+                                                        <span class="text-muted small"><i class="fas fa-minus-circle me-1"></i>Skipped (0)</span>
+                                                    }
+                                                    else if (item.Allocations != null && item.Allocations.Any(a => a.AllocatedQty > 0))
                                                     {
                                                         var activeAllocs = item.Allocations.Where(a => a.AllocatedQty > 0).ToList();
                                                         <div class="d-flex flex-wrap gap-1">
@@ -302,6 +312,10 @@
                                         @if (isFullyAdjusted)
                                         {
                                             <i class="fas fa-check-circle text-success" title="Fully Adjusted"></i>
+                                        }
+                                        else if (item.AdjQty == 0)
+                                        {
+                                            <i class="fas fa-minus-circle text-muted" title="Skipped (Issue Qty = 0)"></i>
                                         }
                                         else if (item.IsAllocationValid)
                                         {
@@ -375,23 +389,27 @@
                 <div class="modal-body p-3">
                     <div class="d-flex align-items-center justify-content-between p-2 mb-3 bg-light rounded border">
                         <div>
-                            <span class="text-secondary small">Required Adjustment Qty:</span>
-                            <span class="fw-bold fs-6 ms-1 text-primary">@ModalItem.AdjQty</span> pcs
+                            <span class="text-secondary small">Remaining Planned:</span>
+                            <span class="fw-bold fs-6 ms-1 text-primary">@ModalItem.RemainingQtyToIssue</span> pcs
                         </div>
                         <div>
-                            <span class="text-secondary small">Current Total Allocated:</span>
-                            <span class="fw-bold fs-6 ms-1 @(ModalItemAllocatedSum == ModalItem.AdjQty ? "text-success" : "text-danger")">
+                            <span class="text-secondary small">Issue Qty (Allocated):</span>
+                            <span class="fw-bold fs-6 ms-1 @(ModalItemAllocatedSum > 0 ? "text-success" : "text-muted")">
                                 @ModalItemAllocatedSum
                             </span> pcs
                         </div>
                         <div>
-                            @if (ModalItemAllocatedSum == ModalItem.AdjQty)
+                            @if (ModalItemAllocatedSum == 0)
                             {
-                                <span class="badge bg-success"><i class="fas fa-check me-1"></i>Balanced</span>
+                                <span class="badge bg-secondary"><i class="fas fa-minus-circle me-1"></i>Skipped (0)</span>
+                            }
+                            else if (ModalItemAllocatedSum < ModalItem.RemainingQtyToIssue)
+                            {
+                                <span class="badge bg-info text-dark"><i class="fas fa-adjust me-1"></i>Partial (@ModalItemAllocatedSum / @ModalItem.RemainingQtyToIssue)</span>
                             }
                             else
                             {
-                                <span class="badge bg-danger"><i class="fas fa-exclamation-triangle me-1"></i>Difference: @(ModalItem.AdjQty - ModalItemAllocatedSum)</span>
+                                <span class="badge bg-success"><i class="fas fa-check me-1"></i>Full (@ModalItemAllocatedSum pcs)</span>
                             }
                         </div>
                     </div>
@@ -493,7 +511,14 @@
                         }
                     </div>
                     <div class="alert alert-info py-2 mb-0" style="font-size: 0.82rem;">
-                        <i class="fas fa-info-circle me-1"></i>Ledgers and stock quantities have been updated. The warehouse task has been completed.
+                        @if ((OrderHeader?.TotalRemainingStockQty ?? 0) <= 0)
+                        {
+                            <i class="fas fa-info-circle me-1"></i><span>Ledgers and stock quantities have been updated. The warehouse task has been completed.</span>
+                        }
+                        else
+                        {
+                            <i class="fas fa-info-circle me-1"></i><span>Ledgers and stock quantities have been updated. Remaining planned stock (<strong>@(OrderHeader!.TotalRemainingStockQty) pcs</strong>) can be issued in subsequent partial issuances.</span>
+                        }
                     </div>
                 </div>
                 <div class="modal-footer py-2">

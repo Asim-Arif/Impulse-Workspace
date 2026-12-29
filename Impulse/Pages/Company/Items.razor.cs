@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Components;
 using Impulse.Models.License;
 using Impulse.Services;
 using Impulse.Services.Licensing;
+using Impulse.Services.Setup;
 using Impulse.Constants;
 using Impulse.Shared.Components;
 using BlazorContextMenu;
@@ -21,6 +22,7 @@ namespace Impulse.Pages.Company
         [Inject] private IReportNavigationService ReportNavigation { get; set; } = null!;
         [Inject] private IBlazorContextMenuService BlazorContextMenuService { get; set; } = null!;
         [Inject] private NavigationManager NavigationManager { get; set; } = null!;
+        [Inject] private IUserPermissionService PermissionService { get; set; } = null!;
 
         [SupplyParameterFromQuery(Name = "catalogType")]
         public int CatalogType { get; set; } = 0;
@@ -58,6 +60,16 @@ namespace Impulse.Pages.Company
         private int pageSize = 50;
         private int totalPages = 1;
         private int totalCount = 0;
+
+        protected override async Task OnInitializedAsync()
+        {
+            await PermissionService.InitializeAsync();
+        }
+
+        private void NavigateToImportPictures(ItemClickEventArgs? e = null)
+        {
+            NavigationManager.NavigateTo("/company/import-pictures?returnUrl=%2Fcompany%2Fitems");
+        }
 
         protected override async Task OnParametersSetAsync()
         {

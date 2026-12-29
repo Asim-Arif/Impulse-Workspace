@@ -408,53 +408,81 @@ namespace DataAccessLibrary.DAC.Payroll
 
                 if (hasDeptSettings > 0)
                 {
-                    await db.ExecuteAsync("DELETE FROM EmpSettings WHERE EmpID = @EmpID", new { employee.EmpID }, transaction: trans);
-                    string copySql = @"
-                        INSERT INTO EmpSettings (
-                            EmpID, EnterTime, ExitTime, LunchTime, AbsAllowed, TotalAbsAllowed,
-                            TimeAllowed, NTimes, OverTime, SocialAmt, DinnerAmt, ShortTermPer,
-                            AdvSalPer, LongTermTime, LongTermLimit, BGHoliday, AGHoliday,
-                            BPHoliday, APHoliday, WorkingHrs, AllowMultiple, DeductAbsents,
-                            DeductLHrs, LunchInTime, LunchOutTime, EmpAttCat_RefID,
-                            FridayBreakStartTime, FridayBreakEndTime, FridayCheckOut
-                        )
-                        SELECT
-                            @EmpID, EnterTime, ExitTime, LunchTime, AbsAllowed, TotalAbsAllowed,
-                            TimeAllowed, NTimes, OverTime, SocialAmt, DinnerAmt, ShortTermPer,
-                            AdvSalPer, LongTermTime, LongTermLimit,
-                            ISNULL(BGHoliday, 0), ISNULL(AGHoliday, 0), ISNULL(BPHoliday, 0), ISNULL(APHoliday, 0),
-                            WorkingHrs, 0, ISNULL(DeductAbsents, 0), ISNULL(DeductLHrs, 0),
-                            LunchInTime, LunchOutTime, EmpAttCat_RefID,
-                            FridayBreakStartTime, FridayBreakEndTime, FridayCheckOut
-                        FROM GeneralSettings
-                        WHERE DeptID = @DeptID";
-                    await db.ExecuteAsync(copySql, new { employee.EmpID, employee.DeptID }, transaction: trans);
+                    // Strict in-place UPDATE then INSERT fallback (never delete-and-reinsert)
+                    string updateFromDeptSql = @"
+                        UPDATE es SET
+                            es.EnterTime            = gs.EnterTime,
+                            es.ExitTime             = gs.ExitTime,
+                            es.LunchTime            = gs.LunchTime,
+                            es.AbsAllowed           = gs.AbsAllowed,
+                            es.TotalAbsAllowed      = gs.TotalAbsAllowed,
+                            es.TimeAllowed          = gs.TimeAllowed,
+                            es.NTimes               = gs.NTimes,
+                            es.OverTime             = gs.OverTime,
+                            es.SocialAmt            = gs.SocialAmt,
+                            es.DinnerAmt            = gs.DinnerAmt,
+                            es.ShortTermPer         = gs.ShortTermPer,
+                            es.AdvSalPer            = gs.AdvSalPer,
+                            es.LongTermTime         = gs.LongTermTime,
+                            es.LongTermLimit        = gs.LongTermLimit,
+                            es.BGHoliday            = ISNULL(gs.BGHoliday, 0),
+                            es.AGHoliday            = ISNULL(gs.AGHoliday, 0),
+                            es.BPHoliday            = ISNULL(gs.BPHoliday, 0),
+                            es.APHoliday            = ISNULL(gs.APHoliday, 0),
+                            es.WorkingHrs           = gs.WorkingHrs,
+                            es.AllowMultiple        = ISNULL(es.AllowMultiple, 0),
+                            es.DeductAbsents        = ISNULL(gs.DeductAbsents, 0),
+                            es.DeductLHrs           = ISNULL(gs.DeductLHrs, 0),
+                            es.LunchInTime          = gs.LunchInTime,
+                            es.LunchOutTime         = gs.LunchOutTime,
+                            es.EmpAttCat_RefID      = gs.EmpAttCat_RefID,
+                            es.FridayBreakStartTime = gs.FridayBreakStartTime,
+                            es.FridayBreakEndTime   = gs.FridayBreakEndTime,
+                            es.FridayCheckOut       = gs.FridayCheckOut
+                        FROM EmpSettings es
+                        INNER JOIN GeneralSettings gs ON gs.DeptID = @DeptID
+                        WHERE es.EmpID = @EmpID;";
+                    int updatedRows = await db.ExecuteAsync(updateFromDeptSql, new { employee.EmpID, employee.DeptID }, transaction: trans);
+
+                    if (updatedRows == 0)
+                    {
+                        string copySql = @"
+                            INSERT INTO EmpSettings (
+                                EmpID, EnterTime, ExitTime, LunchTime, AbsAllowed, TotalAbsAllowed,
+                                TimeAllowed, NTimes, OverTime, SocialAmt, DinnerAmt, ShortTermPer,
+                                AdvSalPer, LongTermTime, LongTermLimit, BGHoliday, AGHoliday,
+                                BPHoliday, APHoliday, WorkingHrs, AllowMultiple, DeductAbsents,
+                                DeductLHrs, LunchInTime, LunchOutTime, EmpAttCat_RefID,
+                                FridayBreakStartTime, FridayBreakEndTime, FridayCheckOut
+                            )
+                            SELECT
+                                @EmpID, EnterTime, ExitTime, LunchTime, AbsAllowed, TotalAbsAllowed,
+                                TimeAllowed, NTimes, OverTime, SocialAmt, DinnerAmt, ShortTermPer,
+                                AdvSalPer, LongTermTime, LongTermLimit,
+                                ISNULL(BGHoliday, 0), ISNULL(AGHoliday, 0), ISNULL(BPHoliday, 0), ISNULL(APHoliday, 0),
+                                WorkingHrs, 0, ISNULL(DeductAbsents, 0), ISNULL(DeductLHrs, 0),
+                                LunchInTime, LunchOutTime, EmpAttCat_RefID,
+                                FridayBreakStartTime, FridayBreakEndTime, FridayCheckOut
+                            FROM GeneralSettings
+                            WHERE DeptID = @DeptID;";
+                        await db.ExecuteAsync(copySql, new { employee.EmpID, employee.DeptID }, transaction: trans);
+                    }
                     return;
                 }
             }
 
             if (employee.Settings != null)
             {
-                await db.ExecuteAsync("DELETE FROM EmpSettings WHERE EmpID = @EmpID", new { employee.EmpID }, transaction: trans);
-                string sql = @"
-                    INSERT INTO EmpSettings (
-                        EmpID, EnterTime, ExitTime, LunchTime, AbsAllowed, TotalAbsAllowed,
-                        TimeAllowed, NTimes, OverTime, SocialAmt, DinnerAmt, ShortTermPer,
-                        AdvSalPer, LongTermTime, LongTermLimit, BGHoliday, AGHoliday,
-                        BPHoliday, APHoliday, WorkingHrs, AllowMultiple, DeductAbsents,
-                        DeductLHrs, LunchInTime, LunchOutTime
-                    ) VALUES (
-                        @EmpID, @EnterTime, @ExitTime, @LunchTime, @AbsAllowed, @TotalAbsAllowed,
-                        @TimeAllowed, @NTimes, @OverTime, @SocialAmt, @DinnerAmt, @ShortTermPer,
-                        @AdvSalPer, @LongTermTime, @LongTermLimit, @BGHoliday, @AGHoliday,
-                        @BPHoliday, @APHoliday, @WorkingHrs, @AllowMultiple, @DeductAbsents,
-                        @DeductLHrs, @LunchInTime, @LunchOutTime
-                    )";
+                // Strict in-place UPDATE then INSERT fallback (preserves EmpAttCat_RefID & Friday timings)
+                int? empAttCatRefId = (employee.Settings.EmpAttCat_RefID.HasValue && employee.Settings.EmpAttCat_RefID.Value > 0)
+                    ? employee.Settings.EmpAttCat_RefID
+                    : null;
+
                 var p = new
                 {
                     employee.EmpID,
-                    employee.Settings.EnterTime,
-                    employee.Settings.ExitTime,
+                    EnterTime = employee.Settings.EnterTime?.Trim(),
+                    ExitTime = employee.Settings.ExitTime?.Trim(),
                     employee.Settings.LunchTime,
                     employee.Settings.AbsAllowed,
                     employee.Settings.TotalAbsAllowed,
@@ -475,10 +503,67 @@ namespace DataAccessLibrary.DAC.Payroll
                     AllowMultiple = employee.Settings.AllowMultiple ?? false,
                     DeductAbsents = employee.Settings.DeductAbsents ?? false,
                     DeductLHrs = employee.Settings.DeductLHrs ?? false,
-                    employee.Settings.LunchInTime,
-                    employee.Settings.LunchOutTime
+                    LunchInTime = employee.Settings.LunchInTime?.Trim(),
+                    LunchOutTime = employee.Settings.LunchOutTime?.Trim(),
+                    EmpAttCat_RefID = empAttCatRefId,
+                    FridayBreakStartTime = employee.Settings.FridayBreakStartTime?.Trim(),
+                    FridayBreakEndTime = employee.Settings.FridayBreakEndTime?.Trim(),
+                    FridayCheckOut = employee.Settings.FridayCheckOut?.Trim()
                 };
-                await db.ExecuteAsync(sql, p, transaction: trans);
+
+                const string updateSql = @"
+                    UPDATE EmpSettings SET
+                        EnterTime            = @EnterTime,
+                        ExitTime             = @ExitTime,
+                        LunchTime            = @LunchTime,
+                        AbsAllowed           = @AbsAllowed,
+                        TotalAbsAllowed      = @TotalAbsAllowed,
+                        TimeAllowed          = @TimeAllowed,
+                        NTimes               = @NTimes,
+                        OverTime             = @OverTime,
+                        SocialAmt            = @SocialAmt,
+                        DinnerAmt            = @DinnerAmt,
+                        ShortTermPer         = @ShortTermPer,
+                        AdvSalPer            = @AdvSalPer,
+                        LongTermTime         = @LongTermTime,
+                        LongTermLimit        = @LongTermLimit,
+                        BGHoliday            = @BGHoliday,
+                        AGHoliday            = @AGHoliday,
+                        BPHoliday            = @BPHoliday,
+                        APHoliday            = @APHoliday,
+                        WorkingHrs           = @WorkingHrs,
+                        AllowMultiple        = @AllowMultiple,
+                        DeductAbsents        = @DeductAbsents,
+                        DeductLHrs           = @DeductLHrs,
+                        LunchInTime          = @LunchInTime,
+                        LunchOutTime         = @LunchOutTime,
+                        EmpAttCat_RefID      = @EmpAttCat_RefID,
+                        FridayBreakStartTime = @FridayBreakStartTime,
+                        FridayBreakEndTime   = @FridayBreakEndTime,
+                        FridayCheckOut       = @FridayCheckOut
+                    WHERE EmpID = @EmpID;";
+                int updated = await db.ExecuteAsync(updateSql, p, transaction: trans);
+
+                if (updated == 0)
+                {
+                    const string insertSql = @"
+                        INSERT INTO EmpSettings (
+                            EmpID, EnterTime, ExitTime, LunchTime, AbsAllowed, TotalAbsAllowed,
+                            TimeAllowed, NTimes, OverTime, SocialAmt, DinnerAmt, ShortTermPer,
+                            AdvSalPer, LongTermTime, LongTermLimit, BGHoliday, AGHoliday,
+                            BPHoliday, APHoliday, WorkingHrs, AllowMultiple, DeductAbsents,
+                            DeductLHrs, LunchInTime, LunchOutTime, EmpAttCat_RefID,
+                            FridayBreakStartTime, FridayBreakEndTime, FridayCheckOut
+                        ) VALUES (
+                            @EmpID, @EnterTime, @ExitTime, @LunchTime, @AbsAllowed, @TotalAbsAllowed,
+                            @TimeAllowed, @NTimes, @OverTime, @SocialAmt, @DinnerAmt, @ShortTermPer,
+                            @AdvSalPer, @LongTermTime, @LongTermLimit, @BGHoliday, @AGHoliday,
+                            @BPHoliday, @APHoliday, @WorkingHrs, @AllowMultiple, @DeductAbsents,
+                            @DeductLHrs, @LunchInTime, @LunchOutTime, @EmpAttCat_RefID,
+                            @FridayBreakStartTime, @FridayBreakEndTime, @FridayCheckOut
+                        );";
+                    await db.ExecuteAsync(insertSql, p, transaction: trans);
+                }
             }
         }
 
@@ -709,6 +794,13 @@ namespace DataAccessLibrary.DAC.Payroll
                         var settings = await db.QuerySingleOrDefaultAsync<EmpSettingsDto>("SELECT * FROM EmpSettings WHERE EmpID = @EmpID", new { EmpID = empId });
                         if (settings != null)
                         {
+                            settings.EnterTime = settings.EnterTime?.Trim() ?? "09:00";
+                            settings.ExitTime = settings.ExitTime?.Trim() ?? "17:00";
+                            settings.LunchInTime = settings.LunchInTime?.Trim() ?? "12:30";
+                            settings.LunchOutTime = settings.LunchOutTime?.Trim() ?? "13:30";
+                            settings.FridayBreakStartTime = string.IsNullOrWhiteSpace(settings.FridayBreakStartTime) ? "12:15" : settings.FridayBreakStartTime.Trim();
+                            settings.FridayBreakEndTime = string.IsNullOrWhiteSpace(settings.FridayBreakEndTime) ? "14:00" : settings.FridayBreakEndTime.Trim();
+                            settings.FridayCheckOut = string.IsNullOrWhiteSpace(settings.FridayCheckOut) ? "18:00" : settings.FridayCheckOut.Trim();
                             settings.BGHoliday ??= false;
                             settings.AGHoliday ??= false;
                             settings.BPHoliday ??= false;

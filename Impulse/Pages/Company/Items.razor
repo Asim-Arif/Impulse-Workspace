@@ -391,6 +391,14 @@
     <Item class="win11-menu-item" OnClick="@PrintStorewiseStatus">
         <i class="fas fa-warehouse fa-fw win11-icon"></i> Print Storewise Status
     </Item>
+    @if (PermissionService.IsAdministrator)
+    {
+        <div class="win11-divider"></div>
+        <div class="win11-section-header">Tools</div>
+        <Item class="win11-menu-item" OnClick="@NavigateToImportPictures">
+            <i class="fas fa-images fa-fw win11-icon text-primary"></i> Import Item Pictures
+        </Item>
+    }
 </ContextMenu>
 
 <StoreSelectionModal @ref="storeSelectionModal" />

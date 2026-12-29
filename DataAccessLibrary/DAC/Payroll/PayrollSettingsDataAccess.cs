@@ -247,12 +247,12 @@ namespace DataAccessLibrary.DAC.Payroll
 
             if (cat != null)
             {
-                rules.Add(new CategoryRuleItem { SettingName = "Lunch Scanning", SettingValue = (cat.LunchTimeScanning ?? false) ? "Not Required" : "Required" });
-                rules.Add(new CategoryRuleItem { SettingName = "Time Deduction", SettingValue = (cat.LateDeduction ?? false) ? "No" : "Yes" });
+                rules.Add(new CategoryRuleItem { SettingName = "Lunch Scanning", SettingValue = (cat.LunchTimeScanning ?? false) ? "Required" : "Not Required" });
+                rules.Add(new CategoryRuleItem { SettingName = "Time Deduction", SettingValue = (cat.LateDeduction ?? false) ? "Yes" : "No" });
                 rules.Add(new CategoryRuleItem { SettingName = "Time Deduction After", SettingValue = cat.LateDeductionAfter ?? "0" });
-                rules.Add(new CategoryRuleItem { SettingName = "Gate Pass Required", SettingValue = (cat.GatePassRequired ?? false) ? "No" : "Yes" });
-                rules.Add(new CategoryRuleItem { SettingName = "Leaves Recorded", SettingValue = (cat.LeavesRecorded ?? false) ? "No" : "Yes" });
-                rules.Add(new CategoryRuleItem { SettingName = "Over Time Paid", SettingValue = (cat.OverTimePaid ?? false) ? "No" : "Yes" });
+                rules.Add(new CategoryRuleItem { SettingName = "Gate Pass Required", SettingValue = (cat.GatePassRequired ?? false) ? "Yes" : "No" });
+                rules.Add(new CategoryRuleItem { SettingName = "Leaves Recorded", SettingValue = (cat.LeavesRecorded ?? false) ? "Yes" : "No" });
+                rules.Add(new CategoryRuleItem { SettingName = "Over Time Paid", SettingValue = (cat.OverTimePaid ?? false) ? "Yes" : "No" });
                 rules.Add(new CategoryRuleItem { SettingName = "Sandwich Leaves Deduction", SettingValue = (cat.DeductionSpecialAbsents ?? false) ? "Yes" : "No" });
                 rules.Add(new CategoryRuleItem { SettingName = "Over Time Rate", SettingValue = (cat.OTRate ?? 0f).ToString("0.0#") });
                 rules.Add(new CategoryRuleItem { SettingName = "Deduction Percentage", SettingValue = (cat.DeductionPercentage ?? 100).ToString() });

@@ -207,6 +207,18 @@ namespace DataAccessLibrary.DAC.Payroll
                 new { MonthStart = monthStart, MonthEnd = targetDate },
                 commandTimeout: 60)).ToList();
 
+            // Metro profile: load Time Deduction (LateDeduction) flag per employee so short/late hours are not deducted when OFF
+            var lateDeductionMap = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            if (profile == SalarySheetProfile.Metro)
+            {
+                const string lateDedSql = "SELECT EmpID, ISNULL(LateDeduction, 0) AS LateDeduction FROM VEmpSettings";
+                var lateDedRows = await db.QueryAsync<(string EmpID, bool LateDeduction)>(lateDedSql, commandTimeout: 60);
+                foreach (var item in lateDedRows)
+                {
+                    lateDeductionMap[item.EmpID] = item.LateDeduction;
+                }
+            }
+
             List<SalarySheetRowModel> list = new List<SalarySheetRowModel>();
 
             foreach (var r in rawRows)
@@ -464,6 +476,17 @@ namespace DataAccessLibrary.DAC.Payroll
                     lateAmt = RoundToMultiple((decimal)netLateComingHrs * hourlyRate * (deductionPercentage / 100m), 5m);
                 }
                 decimal shortAmt = Math.Round((decimal)dShortHrs * hourlyRate, 0);
+
+                // Metro Policy: When Time Deduction (LateDeduction) is OFF in Attendance Category, do not deduct short or late hours
+                // (Option A: deduction amounts = 0 while preserving actual ShortHrs / LateComingHrs for visibility/audit)
+                if (profile == SalarySheetProfile.Metro
+                    && lateDeductionMap.TryGetValue(empId, out bool isLateDeductionOn)
+                    && !isLateDeductionOn)
+                {
+                    lateAmt  = 0m;
+                    shortAmt = 0m;
+                }
+
                 decimal totalLateShortDed = lateAmt + shortAmt;
 
                 // ── Legacy-layout values for MonthlySalaries persistence ────────

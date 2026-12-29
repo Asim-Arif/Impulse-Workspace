@@ -364,6 +364,8 @@ builder.Services.AddScoped<DataAccessLibrary.Interface.Dashboard.IProductionPlan
 builder.Services.AddScoped<Impulse.Services.Dashboard.IProductionPlanningDashboardService, Impulse.Services.Dashboard.ProductionPlanningDashboardService>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Dashboard.ICommandCenterDashboardDataAccess, DataAccessLibrary.DAC.Dashboard.CommandCenterDashboardDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Dashboard.ICommandCenterDashboardService, Impulse.Services.Dashboard.CommandCenterDashboardService>();
+builder.Services.AddScoped<DataAccessLibrary.Interface.Dashboards.IInventoryOneClickDataAccess, DataAccessLibrary.DAC.Dashboards.InventoryOneClickDataAccess>();
+builder.Services.AddScoped<Impulse.Services.Dashboards.IInventoryOneClickService, Impulse.Services.Dashboards.InventoryOneClickService>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Production.IOrderManagementDataAccess, DataAccessLibrary.DAC.Production.OrderManagementDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Production.IOrderManagementService, Impulse.Services.Production.OrderManagementService>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Production.IOrderLotsTrackingDataAccess, DataAccessLibrary.DAC.Production.OrderLotsTrackingDataAccess>();
@@ -385,6 +387,8 @@ builder.Services.AddHostedService<Impulse.Services.Stock.StockLevelMonitoringBac
 
 builder.Services.AddScoped<DataAccessLibrary.Interface.Company.IItemDataAccess, DataAccessLibrary.DAC.Company.ItemDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Company.IItemService, Impulse.Services.Company.ItemService>();
+builder.Services.AddScoped<DataAccessLibrary.Interface.Company.IItemPictureImportDataAccess, DataAccessLibrary.DAC.Company.ItemPictureImportDataAccess>();
+builder.Services.AddScoped<Impulse.Services.Company.IItemPictureImportService, Impulse.Services.Company.ItemPictureImportService>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Company.ICustomerCatalogDataAccess, DataAccessLibrary.DAC.Company.CustomerCatalogDataAccess>();
 builder.Services.AddScoped<Impulse.Services.Company.ICustomerCatalogService, Impulse.Services.Company.CustomerCatalogService>();
 builder.Services.AddScoped<DataAccessLibrary.Interface.Company.IItemGroupsDataAccess, DataAccessLibrary.DAC.Company.ItemGroupsDataAccess>();

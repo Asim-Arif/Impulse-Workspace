@@ -1,0 +1,910 @@
+@page "/dashboards/inventory-one-click"
+@attribute [Authorize]
+@implements IAsyncDisposable
+
+@using DataAccessLibrary.Models.ViewModels.Dashboards
+
+<PageTitle>Inventory One-Click Report | Impulse ERP</PageTitle>
+
+<div class="ioc-canvas">
+    <div class="container-fluid py-3 px-3 px-lg-4">
+
+        <!-- Executive Header & Date Scope Bar -->
+        <div class="ioc-card p-3 p-md-4 mb-3">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    @if (!string.IsNullOrWhiteSpace(ReturnUrl))
+                    {
+                        <button type="button" class="btn btn-sm btn-light border rounded-pill px-2" @onclick="NavigateBack" title="Go Back">
+                            <i class="fas fa-arrow-left text-secondary"></i>
+                        </button>
+                    }
+                    <div class="ioc-hero-icon">
+                        <i class="fas fa-bolt"></i>
+                    </div>
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <h1 class="ioc-title mb-0">Inventory One-Click Report</h1>
+                            <span class="ioc-live-pill">
+                                <span class="ioc-live-dot"></span>
+                                @(IsLoading ? "Refreshing..." : $"As of {Summary.GeneratedAt:dd-MMM-yyyy HH:mm}")
+                            </span>
+                        </div>
+                        <p class="ioc-subtitle mb-0">
+                            Executive Lot Status, Maker PO Exposure &amp; Store Valuation — One-click Crystal Reports &amp; live drill-downs
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Date Scope Filter Bar (Default: All Time) -->
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="ioc-preset-group" role="group" aria-label="Date Scope">
+                        <button type="button" class="ioc-preset-btn @(SelectedPreset == "ALL" ? "active" : "")" @onclick='() => ApplyPresetAsync("ALL")' disabled="@IsLoading">
+                            All Time
+                        </button>
+                        <button type="button" class="ioc-preset-btn @(SelectedPreset == "FY" ? "active" : "")" @onclick='() => ApplyPresetAsync("FY")' disabled="@IsLoading">
+                            Current FY
+                        </button>
+                        <button type="button" class="ioc-preset-btn @(SelectedPreset == "90D" ? "active" : "")" @onclick='() => ApplyPresetAsync("90D")' disabled="@IsLoading">
+                            Last 90d
+                        </button>
+                        <button type="button" class="ioc-preset-btn @(SelectedPreset == "30D" ? "active" : "")" @onclick='() => ApplyPresetAsync("30D")' disabled="@IsLoading">
+                            Last 30d
+                        </button>
+                        <button type="button" class="ioc-preset-btn @(SelectedPreset == "CUSTOM" ? "active" : "")" @onclick='() => SelectCustomMode()' disabled="@IsLoading">
+                            Custom
+                        </button>
+                    </div>
+
+                    @if (SelectedPreset == "CUSTOM")
+                    {
+                        <div class="d-flex align-items-center gap-1">
+                            <input type="date" class="form-control form-control-sm ioc-date-input" @bind="CustomFrom" />
+                            <span class="text-muted small">to</span>
+                            <input type="date" class="form-control form-control-sm ioc-date-input" @bind="CustomTo" />
+                            <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" @onclick="ApplyCustomDatesAsync" disabled="@IsLoading">
+                                Apply
+                            </button>
+                        </div>
+                    }
+
+                    <button type="button" class="btn btn-sm ioc-refresh-btn" @onclick="LoadDashboardAsync" disabled="@IsLoading">
+                        <i class="fas fa-sync-alt me-1 @(IsLoading ? "fa-spin" : "")"></i> Refresh
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        @if (!HasLoadedOnce && IsLoading)
+        {
+            <!-- Initial Loading State -->
+            <div class="ioc-card p-5 text-center my-3">
+                <div class="spinner-border mb-3" style="color: #6366f1; width: 2.75rem; height: 2.75rem;" role="status"></div>
+                <h5 class="fw-bold text-dark mb-1">Building Inventory One-Click Intelligence...</h5>
+                <p class="text-muted small mb-0">Aggregating lots, dispatches, maker POs, store balances &amp; 12-month trends.</p>
+            </div>
+        }
+        else
+        {
+            <!-- Tier 1: Top 4 Executive KPI Cards -->
+            <div class="row g-3 mb-3">
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="ioc-kpi-card h-100">
+                        <div class="d-flex align-items-start justify-content-between mb-2">
+                            <span class="ioc-kpi-label">Running WIP &amp; Lot Value</span>
+                            <div class="ioc-kpi-badge" style="background: #eef2ff; color: #4f46e5;">
+                                <i class="fas fa-cubes"></i>
+                            </div>
+                        </div>
+                        <div class="ioc-kpi-value text-slate-900">Rs. @FormatCompact(RunningWipValue)</div>
+                        <div class="ioc-kpi-sub">
+                            <span class="fw-semibold" style="color: #4f46e5;">@RunningWipLots.ToString("N0") lots</span>
+                            <span class="text-muted mx-1">&bull;</span>
+                            <span>@RunningWipQty.ToString("N0") pcs</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="ioc-kpi-card h-100">
+                        <div class="d-flex align-items-start justify-content-between mb-2">
+                            <span class="ioc-kpi-label">Open Maker PO Exposure</span>
+                            <div class="ioc-kpi-badge" style="background: #fff1f2; color: #e11d48;">
+                                <i class="fas fa-file-contract"></i>
+                            </div>
+                        </div>
+                        <div class="ioc-kpi-value text-slate-900">Rs. @FormatCompact(OpenMakerPoValue)</div>
+                        <div class="ioc-kpi-sub">
+                            <span class="fw-semibold" style="color: #e11d48;">@OverdueMakerPoCount.ToString("N0") overdue POs</span>
+                            <span class="text-muted mx-1">&bull;</span>
+                            <span>Rs. @FormatCompact(OverdueMakerPoValue)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="ioc-kpi-card h-100">
+                        <div class="d-flex align-items-start justify-content-between mb-2">
+                            <span class="ioc-kpi-label">Dispatched &mdash; Not Shipped</span>
+                            <div class="ioc-kpi-badge" style="background: #f0f9ff; color: #0284c7;">
+                                <i class="fas fa-truck-fast"></i>
+                            </div>
+                        </div>
+                        <div class="ioc-kpi-value text-slate-900">Rs. @FormatCompact(DispatchNotShippedValue)</div>
+                        <div class="ioc-kpi-sub">
+                            <span class="fw-semibold" style="color: #0284c7;">@DispatchNotShippedLots.ToString("N0") lots</span>
+                            <span class="text-muted mx-1">&bull;</span>
+                            <span>@DispatchNotShippedQty.ToString("N0") pcs pending invoice</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="ioc-kpi-card h-100">
+                        <div class="d-flex align-items-start justify-content-between mb-2">
+                            <span class="ioc-kpi-label">Total Store &amp; RM Value</span>
+                            <div class="ioc-kpi-badge" style="background: #ecfdf5; color: #059669;">
+                                <i class="fas fa-warehouse"></i>
+                            </div>
+                        </div>
+                        <div class="ioc-kpi-value text-slate-900">Rs. @FormatCompact(TotalStoreRmValue)</div>
+                        <div class="ioc-kpi-sub">
+                            <span class="fw-semibold" style="color: #059669;">Finish: @FormatCompact(FinishedStoreValue)</span>
+                            <span class="text-muted mx-1">&bull;</span>
+                            <span>SF/RM: @FormatCompact(TotalStoreRmValue - FinishedStoreValue)</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tier 2: 2/3 AWM-Finance Spline Line Chart + 1/3 Capital Allocation -->
+            <div class="row g-3 mb-3">
+                <div class="col-12 col-xl-8">
+                    <div class="ioc-card p-3 p-md-4 h-100">
+                        <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+                            <div>
+                                <h2 class="ioc-section-heading mb-1">Monthly Production &amp; Inventory Value Pulse</h2>
+                                <p class="ioc-muted-line mb-0 tabular-nums">
+                                    12M Billed: <strong class="text-dark">Rs. @FormatMoney(TrendBilledTotal)</strong>
+                                    <span class="mx-1">&bull;</span>
+                                    Unbilled: <strong style="color: #059669;">Rs. @FormatMoney(TrendUnbilledTotal)</strong>
+                                    <span class="mx-1">&bull;</span>
+                                    Maker PO: <strong style="color: #e11d48;">Rs. @FormatMoney(TrendMakerPoTotal)</strong>
+                                </p>
+                            </div>
+
+                            <!-- Interactive Toggleable Legend Pills -->
+                            <div class="d-flex flex-wrap align-items-center gap-1">
+                                <button type="button" class="ioc-legend-pill @(ShowBilledSeries ? "on" : "")" @onclick='() => ToggleSeriesAsync("billed")'>
+                                    <span class="ioc-legend-dot" style="background: @(ShowBilledSeries ? "#6366f1" : "#cbd5e1");"></span>
+                                    Billed Lots
+                                </button>
+                                <button type="button" class="ioc-legend-pill @(ShowUnbilledSeries ? "on" : "")" @onclick='() => ToggleSeriesAsync("unbilled")'>
+                                    <span class="ioc-legend-dot" style="background: @(ShowUnbilledSeries ? "#10b981" : "#cbd5e1");"></span>
+                                    Unbilled Receivings
+                                </button>
+                                <button type="button" class="ioc-legend-pill @(ShowDispatchedSeries ? "on" : "")" @onclick='() => ToggleSeriesAsync("dispatched")'>
+                                    <span class="ioc-legend-dot" style="background: @(ShowDispatchedSeries ? "#0f172a" : "#cbd5e1");"></span>
+                                    Dispatched
+                                </button>
+                                <button type="button" class="ioc-legend-pill @(ShowMakerPoSeries ? "on" : "")" @onclick='() => ToggleSeriesAsync("makerpo")'>
+                                    <span class="ioc-legend-dot" style="background: @(ShowMakerPoSeries ? "#f43f5e" : "#cbd5e1");"></span>
+                                    Maker PO Issued
+                                </button>
+                            </div>
+                        </div>
+
+                        <div style="position: relative; height: 245px; width: 100%;">
+                            <canvas id="invOneClickTrendChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-xl-4">
+                    <div class="ioc-card p-3 p-md-4 h-100 d-flex flex-column">
+                        <div class="mb-3">
+                            <h2 class="ioc-section-heading mb-1">Inventory Capital Allocation</h2>
+                            <p class="ioc-muted-line mb-0">Live share across WIP, dispatch, open POs &amp; stores</p>
+                        </div>
+
+                        <div class="d-flex flex-column gap-3 flex-grow-1 justify-content-center">
+                            @foreach (var item in AllocationBars)
+                            {
+                                <div>
+                                    <div class="d-flex align-items-center justify-content-between mb-1">
+                                        <span class="small fw-semibold text-dark d-flex align-items-center gap-2">
+                                            <span class="ioc-alloc-dot" style="background: @item.Color;"></span>
+                                            @item.Label
+                                        </span>
+                                        <span class="small tabular-nums">
+                                            <strong class="text-dark">Rs. @FormatCompact(item.Value)</strong>
+                                            <span class="text-muted ms-1">@item.Percent.ToString("0.0")%</span>
+                                        </span>
+                                    </div>
+                                    <div class="ioc-progress-track">
+                                        <div class="ioc-progress-fill" style="width: @Math.Min(100m, item.Percent).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%; background: @item.Color;"></div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+
+                        <div class="mt-3 pt-3 border-top d-flex align-items-center justify-content-between tabular-nums">
+                            <span class="small fw-semibold text-secondary">Combined Snapshot Value</span>
+                            <span class="fw-bold" style="color: #0f172a; font-size: 1rem;">Rs. @FormatMoney(TotalAllocationValue)</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tier 3: The 3-Section Inventory One-Click Report Table -->
+            <div class="ioc-card overflow-hidden mb-3">
+                <div class="px-3 px-md-4 py-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2" style="background: #fcfdff;">
+                    <div>
+                        <h2 class="ioc-section-heading mb-0">Inventory One-Click Report</h2>
+                        <small class="text-muted">
+                            Scope: <strong>@CurrentScopeLabel</strong> &bull; Closed = Dispatched or Moved to Stock &bull; Running Lots valued by cumulative process rate
+                        </small>
+                    </div>
+                    <span class="badge rounded-pill px-3 py-1" style="background: #eef2ff; color: #4f46e5; font-size: 0.75rem;">
+                        <i class="fas fa-layer-group me-1"></i> 16 Executive Metrics
+                    </span>
+                </div>
+
+                <!-- Section A: Order & Lot Status -->
+                <div class="ioc-section-banner">
+                    <i class="fas fa-industry me-2" style="color: #4f46e5;"></i>
+                    A. Order &amp; Lot Status
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover table-sm align-middle mb-0 ioc-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 36%;">Reports Name</th>
+                                <th class="text-end" style="width: 14%;">No. of Lots</th>
+                                <th class="text-end" style="width: 16%;">Total Qty</th>
+                                <th class="text-end" style="width: 18%;">Total Value (Rs.)</th>
+                                <th class="text-center" style="width: 16%;">Detail Report</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in SectionARows)
+                            {
+                                <tr>
+                                    <td class="fw-semibold text-dark">
+                                        @row.ReportName
+                                    </td>
+                                    <td class="text-end tabular-nums">@row.RecordCount.ToString("N0")</td>
+                                    <td class="text-end tabular-nums">@row.TotalQty.ToString("N0")</td>
+                                    <td class="text-end tabular-nums fw-semibold">@FormatMoney(row.TotalValue)</td>
+                                    <td class="text-center">
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <button type="button" class="ioc-view-btn" @onclick="() => HandleViewClickAsync(row)">
+                                                <i class="fas fa-external-link-alt me-1"></i>View
+                                            </button>
+                                            <button type="button" class="ioc-preview-icon-btn" title="Quick In-App Preview &amp; CSV" @onclick="() => OpenDetailModalAsync(row)">
+                                                <i class="fas fa-magnifying-glass"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Section B: Maker & Purchase Order Status -->
+                <div class="ioc-section-banner mt-0 border-top">
+                    <i class="fas fa-file-signature me-2" style="color: #e11d48;"></i>
+                    B. Maker &amp; Purchase Order Status
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover table-sm align-middle mb-0 ioc-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 36%;">Reports Name</th>
+                                <th class="text-end" style="width: 14%;">No. of POs</th>
+                                <th class="text-end" style="width: 16%;">Total Qty</th>
+                                <th class="text-end" style="width: 18%;">Total Value (Rs.)</th>
+                                <th class="text-center" style="width: 16%;">Detail Report</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in SectionBRows)
+                            {
+                                var isOverdue = row.RowKey.Contains("Overdue", StringComparison.OrdinalIgnoreCase);
+                                <tr>
+                                    <td class="fw-semibold text-dark">
+                                        @row.ReportName
+                                        @if (isOverdue && row.RecordCount > 0)
+                                        {
+                                            <span class="ioc-tag ioc-tag-rose ms-2">Overdue</span>
+                                        }
+                                    </td>
+                                    <td class="text-end tabular-nums @(isOverdue && row.RecordCount > 0 ? "text-danger fw-bold" : "")">@row.RecordCount.ToString("N0")</td>
+                                    <td class="text-end tabular-nums">@row.TotalQty.ToString("N0")</td>
+                                    <td class="text-end tabular-nums fw-semibold @(isOverdue && row.RecordCount > 0 ? "text-danger" : "")">@FormatMoney(row.TotalValue)</td>
+                                    <td class="text-center">
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <button type="button" class="ioc-view-btn" @onclick="() => HandleViewClickAsync(row)">
+                                                <i class="fas fa-external-link-alt me-1"></i>View
+                                            </button>
+                                            <button type="button" class="ioc-preview-icon-btn" title="Quick In-App Preview &amp; CSV" @onclick="() => OpenDetailModalAsync(row)">
+                                                <i class="fas fa-magnifying-glass"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Section C: Store & Inventory Position -->
+                <div class="ioc-section-banner mt-0 border-top">
+                    <i class="fas fa-boxes-stacked me-2" style="color: #059669;"></i>
+                    C. Store &amp; Inventory Position
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover table-sm align-middle mb-0 ioc-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 36%;">Store / Inventory Type</th>
+                                <th class="text-end" style="width: 14%;">Active Items</th>
+                                <th class="text-end" style="width: 16%;">Total Qty</th>
+                                <th class="text-end" style="width: 18%;">Total Value (Rs.)</th>
+                                <th class="text-center" style="width: 16%;">Detail Report</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in SectionCRows)
+                            {
+                                <tr>
+                                    <td class="fw-semibold text-dark">
+                                        @row.ReportName
+                                        @if (row.RowKey == "C2_LahoreStore_Finished")
+                                        {
+                                            <span class="ioc-tag ioc-tag-emerald ms-2">Ready Finish</span>
+                                        }
+                                        else if (row.RowKey == "C5_RawMaterial")
+                                        {
+                                            <span class="ioc-tag ioc-tag-slate ms-2">Avg/Last Rate</span>
+                                        }
+                                    </td>
+                                    <td class="text-end tabular-nums">@row.RecordCount.ToString("N0")</td>
+                                    <td class="text-end tabular-nums">@(row.RowKey == "C5_RawMaterial" ? row.TotalQty.ToString("N2") : row.TotalQty.ToString("N0"))</td>
+                                    <td class="text-end tabular-nums fw-semibold">@FormatMoney(row.TotalValue)</td>
+                                    <td class="text-center">
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <button type="button" class="ioc-view-btn" @onclick="() => HandleViewClickAsync(row)">
+                                                <i class="fas fa-external-link-alt me-1"></i>View
+                                            </button>
+                                            <button type="button" class="ioc-preview-icon-btn" title="Quick In-App Preview &amp; CSV" @onclick="() => OpenDetailModalAsync(row)">
+                                                <i class="fas fa-magnifying-glass"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr style="background: #f8fafc;">
+                                <td class="fw-bold text-dark py-2">Total Store &amp; Raw Material Inventory</td>
+                                <td class="text-end fw-bold tabular-nums">@SectionCRows.Sum(r => r.RecordCount).ToString("N0")</td>
+                                <td class="text-end fw-bold tabular-nums">@SectionCRows.Sum(r => r.TotalQty).ToString("N0")</td>
+                                <td class="text-end fw-bold tabular-nums" style="color: #059669;">@FormatMoney(TotalStoreRmValue)</td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- In-App Detail Drill-Down Modal (Isolated from global site.css .modal rules) -->
+@if (IsDetailModalOpen && ActiveDetailRow != null)
+{
+    <div class="ioc-modal-backdrop" @onclick="CloseDetailModal">
+        <div class="ioc-modal-shell" @onclick:stopPropagation="true">
+            <div class="ioc-modal-header">
+                <div>
+                    <h5 class="fw-bold text-dark mb-0" style="font-size: 1.08rem;">
+                        <i class="fas fa-table me-2" style="color: #4f46e5;"></i>@ActiveDetailRow.ReportName
+                    </h5>
+                    <small class="text-muted">
+                        Showing up to 2,000 rows &bull; Scope: @CurrentScopeLabel
+                    </small>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" @onclick="ExportDetailCsvAsync" disabled="@(FilteredDetailRows.Count == 0)">
+                        <i class="fas fa-file-excel me-1"></i>Export CSV
+                    </button>
+                    <button type="button" class="ioc-modal-close-btn" @onclick="CloseDetailModal" title="Close">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="ioc-modal-body">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                    <div class="input-group input-group-sm" style="max-width: 360px;">
+                        <span class="input-group-text bg-white border-end-0"><i class="fas fa-search text-muted"></i></span>
+                        <input type="text" class="form-control border-start-0" placeholder="Search lot, order, item, party..." @bind="DetailSearchText" @bind:event="oninput" />
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-2 tabular-nums">
+                        <span class="badge rounded-pill bg-light text-dark border px-3 py-2">Rows: @FilteredDetailRows.Count.ToString("N0")</span>
+                        <span class="badge rounded-pill bg-light text-dark border px-3 py-2">Qty: @FilteredDetailRows.Sum(x => x.Qty).ToString("N0")</span>
+                        <span class="badge rounded-pill px-3 py-2" style="background: #eef2ff; color: #4f46e5;">Value: Rs. @FormatMoney(FilteredDetailRows.Sum(x => x.TotalValue))</span>
+                    </div>
+                </div>
+
+                @if (IsDetailLoading)
+                {
+                    <div class="text-center py-5">
+                        <div class="spinner-border" style="color: #6366f1;" role="status"></div>
+                        <div class="text-muted small mt-2">Loading detail records...</div>
+                    </div>
+                }
+                else if (FilteredDetailRows.Count == 0)
+                {
+                    <div class="text-center py-5 text-muted">
+                        <i class="fas fa-inbox fa-2x mb-2 opacity-50"></i>
+                        <div>No matching records found.</div>
+                    </div>
+                }
+                else
+                {
+                    <div class="ioc-modal-table-wrap">
+                        <table class="table table-hover table-sm align-middle mb-0 ioc-table w-100">
+                            <thead class="sticky-top" style="z-index: 2;">
+                                <tr>
+                                    <th>Ref #</th>
+                                    <th>Order / Store</th>
+                                    <th>Party / Location</th>
+                                    <th>Item Code</th>
+                                    <th>Item Name</th>
+                                    <th>Process / Status</th>
+                                    <th>Date</th>
+                                    <th class="text-end">Qty</th>
+                                    <th class="text-end">Rate</th>
+                                    <th class="text-end">Total Value</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in FilteredDetailRows)
+                                {
+                                    <tr>
+                                        <td class="fw-semibold text-nowrap">@item.RefNo</td>
+                                        <td class="text-nowrap">@item.SecondaryRef</td>
+                                        <td class="text-nowrap">@item.PartyOrLocation</td>
+                                        <td class="text-nowrap font-monospace small">@item.ItemCode</td>
+                                        <td style="max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="@item.ItemName">@item.ItemName</td>
+                                        <td class="text-nowrap">@item.ProcessOrStatus</td>
+                                        <td class="text-nowrap small text-muted">@(item.ActivityDT?.ToString("dd-MMM-yy") ?? "-")</td>
+                                        <td class="text-end tabular-nums">@item.Qty.ToString("N2")</td>
+                                        <td class="text-end tabular-nums">@item.UnitRate.ToString("N2")</td>
+                                        <td class="text-end tabular-nums fw-semibold">@FormatMoney(item.TotalValue)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            <div class="ioc-modal-footer">
+                <small class="text-muted tabular-nums">
+                    @if (IsDetailLoading)
+                    {
+                        <text>Loading...</text>
+                    }
+                    else
+                    {
+                        <text>Displaying @FilteredDetailRows.Count.ToString("N0") of @DetailRows.Count.ToString("N0") record(s)</text>
+                    }
+                </small>
+                <button type="button" class="btn btn-sm btn-secondary rounded-pill px-4" @onclick="CloseDetailModal">
+                    <i class="fas fa-times me-1"></i>Close
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .ioc-canvas {
+        background: #F8FAFC;
+        min-height: calc(100vh - 56px);
+        font-family: 'Calibri', 'Segoe UI', sans-serif;
+    }
+
+    .ioc-card {
+        background: #ffffff;
+        border-radius: 16px;
+        border: 1px solid rgba(226, 232, 240, 0.85);
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .ioc-hero-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+        background: linear-gradient(135deg, #4f46e5, #0f172a);
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.25rem;
+        box-shadow: 0 6px 16px rgba(79, 70, 229, 0.28);
+        flex-shrink: 0;
+    }
+
+    .ioc-title {
+        font-size: 1.45rem;
+        font-weight: 700;
+        color: #0f172a;
+        letter-spacing: -0.02em;
+    }
+
+    .ioc-subtitle {
+        font-size: 0.84rem;
+        color: #64748b;
+    }
+
+    .ioc-live-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #475569;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        padding: 3px 10px;
+        border-radius: 999px;
+    }
+
+    .ioc-live-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #10b981;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+    }
+
+    .ioc-preset-group {
+        display: inline-flex;
+        background: #f1f5f9;
+        padding: 3px;
+        border-radius: 999px;
+        border: 1px solid #e2e8f0;
+        gap: 2px;
+    }
+
+    .ioc-preset-btn {
+        border: 0;
+        background: transparent;
+        color: #64748b;
+        font-size: 0.78rem;
+        font-weight: 600;
+        padding: 5px 12px;
+        border-radius: 999px;
+        transition: all 0.15s ease;
+    }
+
+    .ioc-preset-btn:hover {
+        color: #0f172a;
+    }
+
+    .ioc-preset-btn.active {
+        background: #ffffff;
+        color: #4f46e5;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+
+    .ioc-date-input {
+        width: 138px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+    }
+
+    .ioc-refresh-btn {
+        background: #0f172a;
+        color: #ffffff;
+        border: 0;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        padding: 6px 14px;
+        transition: background 0.15s ease;
+    }
+
+    .ioc-refresh-btn:hover {
+        background: #1e293b;
+        color: #ffffff;
+    }
+
+    .ioc-kpi-card {
+        background: #ffffff;
+        border-radius: 16px;
+        border: 1px solid rgba(226, 232, 240, 0.85);
+        padding: 18px 20px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .ioc-kpi-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 22px rgba(15, 23, 42, 0.07);
+    }
+
+    .ioc-kpi-label {
+        font-size: 0.76rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+    }
+
+    .ioc-kpi-badge {
+        width: 36px;
+        height: 36px;
+        border-radius: 11px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.95rem;
+        flex-shrink: 0;
+    }
+
+    .ioc-kpi-value {
+        font-size: 1.55rem;
+        font-weight: 700;
+        color: #0f172a;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.2;
+        margin-bottom: 6px;
+    }
+
+    .ioc-kpi-sub {
+        font-size: 0.78rem;
+        color: #64748b;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .ioc-section-heading {
+        font-size: 0.98rem;
+        font-weight: 700;
+        color: #0f172a;
+    }
+
+    .ioc-muted-line {
+        font-size: 0.78rem;
+        color: #64748b;
+    }
+
+    .ioc-legend-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 600;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        color: #94a3b8;
+        opacity: 0.65;
+        transition: all 0.15s ease;
+        cursor: pointer;
+    }
+
+    .ioc-legend-pill.on {
+        background: #f1f5f9;
+        color: #1e293b;
+        opacity: 1;
+        border-color: #cbd5e1;
+    }
+
+    .ioc-legend-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+    }
+
+    .ioc-alloc-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 3px;
+        flex-shrink: 0;
+    }
+
+    .ioc-progress-track {
+        width: 100%;
+        height: 7px;
+        background: #f1f5f9;
+        border-radius: 999px;
+        overflow: hidden;
+    }
+
+    .ioc-progress-fill {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 0.35s ease;
+    }
+
+    .ioc-section-banner {
+        background: #f1f5f9;
+        color: #0f172a;
+        font-size: 0.84rem;
+        font-weight: 700;
+        padding: 10px 20px;
+        letter-spacing: 0.01em;
+    }
+
+    .ioc-table {
+        font-size: 0.86rem;
+    }
+
+    .ioc-table thead th {
+        background: #f8fafc;
+        color: #64748b;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding: 10px 18px;
+        border-bottom: 1px solid #e2e8f0;
+        white-space: nowrap;
+    }
+
+    .ioc-table tbody td,
+    .ioc-table tfoot td {
+        padding: 10px 18px;
+        border-bottom: 1px solid #f1f5f9;
+    }
+
+    .ioc-table tbody tr:hover {
+        background-color: #f8fafc;
+    }
+
+    .tabular-nums {
+        font-variant-numeric: tabular-nums;
+    }
+
+    .ioc-view-btn {
+        border: 1px solid #c7d2fe;
+        background: #eef2ff;
+        color: #4f46e5;
+        font-size: 0.76rem;
+        font-weight: 700;
+        padding: 4px 12px;
+        border-radius: 999px;
+        transition: all 0.15s ease;
+    }
+
+    .ioc-view-btn:hover {
+        background: #4f46e5;
+        border-color: #4f46e5;
+        color: #ffffff;
+    }
+
+    .ioc-preview-icon-btn {
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        color: #64748b;
+        font-size: 0.72rem;
+        width: 28px;
+        height: 28px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.15s ease;
+    }
+
+    .ioc-preview-icon-btn:hover {
+        background: #f1f5f9;
+        color: #0f172a;
+    }
+
+    .ioc-tag {
+        font-size: 0.66rem;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 999px;
+        vertical-align: middle;
+    }
+
+    .ioc-tag-indigo { background: #eef2ff; color: #4f46e5; }
+    .ioc-tag-rose { background: #fff1f2; color: #e11d48; }
+    .ioc-tag-emerald { background: #ecfdf5; color: #059669; }
+    .ioc-tag-slate { background: #f1f5f9; color: #475569; }
+
+    /* Isolated Detail Modal (avoids global site.css .modal overrides) */
+    .ioc-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 2050;
+        background: rgba(15, 23, 42, 0.52);
+        backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+    }
+
+    .ioc-modal-shell {
+        width: min(95vw, 1380px);
+        max-height: 88vh;
+        background: #ffffff;
+        border-radius: 16px;
+        border: 1px solid rgba(226, 232, 240, 0.9);
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .ioc-modal-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 16px 22px;
+        background: #f8fafc;
+        border-bottom: 1px solid #e2e8f0;
+        flex: 0 0 auto;
+    }
+
+    .ioc-modal-close-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: 999px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #475569;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.95rem;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .ioc-modal-close-btn:hover {
+        background: #fee2e2;
+        border-color: #fca5a5;
+        color: #dc2626;
+    }
+
+    .ioc-modal-body {
+        padding: 16px 22px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+
+    .ioc-modal-table-wrap {
+        flex: 1 1 auto;
+        overflow: auto;
+        min-height: 0;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+    }
+
+    .ioc-modal-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 22px;
+        background: #f8fafc;
+        border-top: 1px solid #e2e8f0;
+        flex: 0 0 auto;
+    }
+</style>
