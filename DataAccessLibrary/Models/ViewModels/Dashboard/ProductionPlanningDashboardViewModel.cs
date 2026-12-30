@@ -26,6 +26,13 @@ namespace DataAccessLibrary.Models.ViewModels.Dashboard
         public bool HasDeficit => QtyRequired > 0;
         public long EffectiveDemand => TotalCustOrders + MinStock;
         public long TotalSuppliesInPipeline => TotalRunningLots + TotalOpenPO + TotalSFStock + TotalRFStock;
+        public double SupplyCoveragePercent => EffectiveDemand > 0
+            ? Math.Round(Math.Min(100.0, (double)TotalSuppliesInPipeline / EffectiveDemand * 100.0), 1)
+            : (TotalSuppliesInPipeline > 0 ? 100.0 : 0.0);
+        public long RegularRunningLotsQty { get; set; }
+        public long ReworkRunningLotsQty { get; set; }
+        public int OverduePOCount { get; set; }
+        public int UrgentOrderCount { get; set; }
     }
 
     public class CustOrderDemandItem
@@ -113,6 +120,7 @@ namespace DataAccessLibrary.Models.ViewModels.Dashboard
 
     public class ItemProcessRoutingItem
     {
+        public long ProcessID { get; set; }
         public int SNo { get; set; }
         public string Description { get; set; } = string.Empty;
         public decimal Rate { get; set; }

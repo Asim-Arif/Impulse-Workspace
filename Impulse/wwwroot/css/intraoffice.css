@@ -278,8 +278,7 @@
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
     padding: 20px;
-    transition: all var(--transition-base);
-    backdrop-filter: blur(10px);
+    transition: border-color var(--transition-base), box-shadow var(--transition-base);
 }
 
 .card:hover {

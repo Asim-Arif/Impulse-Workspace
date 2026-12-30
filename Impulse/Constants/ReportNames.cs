@@ -52,6 +52,7 @@ namespace Impulse.Constants
             public const string PrintLedgerReport = Folder + "Ledger.rpt";
             public const string PrintAccounts = Folder + "Accounts.rpt";
             public const string AccountsWithOpening = Folder + "AccountsWithOpening.rpt";
+            public const string CashBookReport = Folder + "CashBookReport.rpt";
         }
 
         // Payroll Subfolder
@@ -195,6 +196,7 @@ namespace Impulse.Constants
             public const string OrderStatusValuationPacked = Folder + "OrderStatusValuation_Packed.rpt";
             public const string BookedInventoryValuationLotwise = Folder + "BookedInventoryValuation_Lotwise.rpt";
             public const string BookedInventoryValuationOrderwise = Folder + "BookedInventoryValuation_Orderwise.rpt";
+            public const string TotalExport = Folder + "TotalExport.rpt";
         }
 
         // Stock Subfolder
@@ -354,6 +356,34 @@ namespace Impulse.Constants
             public const string ArticlewiseSales_Parts = Folder + "ArticlewiseSales_Parts.rpt";
             public const string ItemParts_WO_Status_ProcessWise = Folder + "ItemParts_WO_Status_ProcessWise.rpt";
             public const string WorkOrderStatus_QtyWise = Folder + "WorkOrderStatus_QtyWise.rpt";
+        }
+
+        // Production Subfolder
+        public static class Production
+        {
+            private const string Folder = "";
+            public const string ReceivingList_Milestone_OpenLots         = Folder + "ReceivingList_Milestone_OpenLots.rpt";
+            public const string ReceivingList_Milestone_Billed_NotClosed = Folder + "ReceivingList_Milestone_Billed_NotClosed.rpt";
+            public const string ReceivingList_Milestone_Billed_Closed    = Folder + "ReceivingList_Milestone_Billed_Closed.rpt";
+            public const string ReceivingList_NonBilled_Mature           = Folder + "ReceivingList_NonBilled_Mature.rpt";
+            public const string InventoryOneClick_DispatchNotShipped     = Folder + "InventoryOneClick_DispatchNotShipped.rpt";
+            public const string InventoryOneClick_ShippedNotClosed       = Folder + "InventoryOneClick_ShippedNotClosed.rpt";
+            public const string InventoryOneClick_Maker_Open_POs         = Folder + "InventoryOneClick_Maker_Open_POs.rpt";
+            public const string RunningLotsStock                         = Folder + "RunningLotsStock.rpt";
+            public const string RunningLots_Value                        = Folder + "RunningLots_Value.rpt";
+            public const string RMList_Value                             = Folder + "RMList_Value.rpt";
+            public const string RunningLots                              = Folder + "RunningLots.rpt";
+            public const string ReWorkLots                               = Folder + "ReWorkLots.rpt";
+            public const string Maker_Open_POs                           = Folder + "Maker_Open_POs.rpt";
+            public const string RM_PO_List                               = Folder + "RM_PO_List.rpt";
+            public const string ItemSpecification                        = Folder + "ItemSpecification.rpt";
+            public const string ItemSpecification_Detail                 = Folder + "ItemSpecification_Detail.rpt";
+            public const string PPDashBoard_RunningLots                  = Folder + "PPDashBoard_RunningLots.rpt";
+            public const string PPDashBoard_FinishStoreLots              = Folder + "PPDashBoard_FinishStoreLots.rpt";
+            public const string PPDashBoard_RMLinkedLots                 = Folder + "PPDashBoard_RMLinkedLots.rpt";
+            public const string IssList                                  = Folder + "IssList.rpt";
+            public const string MasterPOStatus                           = Folder + "MasterPOStatus.rpt";
+            public const string ItemWiseAvgProcessDuration               = Folder + "ItemWiseAvgProcessDuration.rpt";
         }
     }
 }

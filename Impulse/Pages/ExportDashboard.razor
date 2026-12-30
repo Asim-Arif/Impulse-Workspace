@@ -1,7 +1,9 @@
 @page "/export"
 @attribute [Authorize]
 
+@using Impulse.Services
 @using Impulse.Shared.Components
+@inject IReportManagerService ReportManager
 
 <PageTitle>Export Dashboard</PageTitle>
 
@@ -72,6 +74,10 @@
         <SecureDashCard Href="/export/receive-custom-payment">
             <i class="fas fa-hand-holding-usd"></i>
             <span>Receive Custom Payment</span>
+        </SecureDashCard>
+        <SecureDashCard OptionId="AgingReport" Module="Export" @onclick='() => ReportManager.RequestReport("export-aging-report")'>
+            <i class="fas fa-hourglass-half"></i>
+            <span>Aging Report</span>
         </SecureDashCard>
         <SecureDashCard Href="/export/custominvoices/new-custominvoice?returnUrl=%2Fexport">
             <i class="fas fa-file-invoice"></i>

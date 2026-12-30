@@ -10,203 +10,290 @@
 <PageTitle>Production Planning Dashboard | Impulse ERP</PageTitle>
 <meta name="description" content="Live demand-supply equation balancing active customer orders, minimum buffer stock, work-in-process lots, maker POs, and inventory." />
 
-<div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
-    <div class="card border-0 shadow-sm" style="background: rgba(255, 255, 255, 0.87); backdrop-filter: blur(10px); border-radius: 12px;">
-        <div class="card-body p-3">
+<div class="container-fluid py-2 pp-canvas" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
+    <div class="pp-surface p-3">
 
-            <!-- ── Page Header & Top Action Toolbar ──────────────────────── -->
-            <div class="d-flex align-items-end pb-2 mb-3 border-bottom flex-wrap gap-2">
-                <div class="d-flex align-items-center gap-2">
-                    <div style="width:38px;height:38px;background:linear-gradient(135deg,#1565C0,#42A5F5);border-radius:10px;display:flex;align-items:center;justify-content:center;">
-                        <i class="fas fa-bullseye text-white" style="font-size:1.05rem;"></i>
-                    </div>
-                    <div>
-                        <h1 class="mb-0 fw-bold" style="font-size:1.25rem;color:#1565C0;">Production Planning Dashboard</h1>
-                        <small class="text-muted" style="font-size:0.75rem;">Live Demand-Supply Balancing, Shop Floor WIP &amp; Inventory Analytics</small>
-                    </div>
+        <!-- ── Executive Header & Action Toolbar ─────────────────────────── -->
+        <div class="d-flex align-items-center justify-content-between pb-3 mb-3 border-bottom flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-3 min-w-0">
+                <div class="pp-hero-badge">
+                    <i class="fas fa-bullseye"></i>
                 </div>
-
-                <div class="ms-auto d-flex align-items-center gap-2 flex-wrap">
-                    @if (IsLoading)
-                    {
-                        <span class="text-muted" style="font-size:0.8rem;"><i class="fas fa-spinner fa-spin me-1"></i>Loading...</span>
-                    }
-
-                    <button type="button" class="btn btn-sm btn-outline-primary" @onclick="ShowItemPicture" disabled="@(string.IsNullOrEmpty(SelectedArticle?.Id))" title="View Item Picture">
-                        <i class="fas fa-image me-1"></i> Picture
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-info" @onclick="ShowTechnicalDrawing" disabled="@(string.IsNullOrEmpty(SelectedArticle?.Id))" title="Technical Drawing">
-                        <i class="fas fa-drafting-compass me-1"></i> Tech Draw
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="PrintSpecs" disabled="@(string.IsNullOrEmpty(SelectedArticle?.Id))">
-                        <i class="fas fa-file-lines me-1"></i> Specs
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="PrintDetailSpecs" disabled="@(string.IsNullOrEmpty(SelectedArticle?.Id))">
-                        <i class="fas fa-file-invoice me-1"></i> Detail Specs
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-dark" @onclick="OpenDurationModal" disabled="@(string.IsNullOrEmpty(SelectedArticle?.Id))">
-                        <i class="fas fa-clock me-1"></i> Avg Duration
-                    </button>
-                    <button type="button" class="btn btn-sm btn-primary fw-bold" @onclick="RefreshDashboardAsync" disabled="@IsLoading">
-                        <i class="fas fa-sync-alt me-1"></i> Refresh
-                    </button>
-                </div>
-            </div>
-
-            <!-- ── Filter & Article Selection Bar ────────────────────────── -->
-            <div class="card border-0 bg-light p-2 mb-3 rounded-3" style="position: relative !important; z-index: 9999 !important;">
-                <div class="row g-2 align-items-end">
-                    <!-- Customer Lookup -->
-                    <div class="col-md-4">
-                        <label class="form-label form-label-sm mb-1 fw-bold text-secondary">Customer</label>
-                        <select class="form-select form-select-sm" @bind="SelectedCustCode" @bind:after="OnCustomerChanged">
-                            @foreach (var c in Customers)
-                            {
-                                <option value="@c.Id">@c.Name</option>
-                            }
-                        </select>
-                    </div>
-
-                    <!-- Article / Item Typeahead -->
-                    <div class="col-md-6">
-                        <label class="form-label form-label-sm mb-1 fw-bold text-secondary">
-                            Article / Item <span class="text-danger">*</span>
-                        </label>
-                        <BlazoredTypeahead SearchMethod="SearchArticles"
-                                           @bind-Value="SelectedArticle"
-                                           @bind-Value:after="OnArticleChanged"
-                                           Placeholder="Type Item ID or Name to search..."
-                                           EnableDropDown="true"
-                                           MaximumSuggestions="1000">
-                            <SelectedTemplate Context="art">
-                                @art.Name
-                            </SelectedTemplate>
-                            <ResultTemplate Context="art">
-                                @art.Name
-                            </ResultTemplate>
-                            <NotFoundTemplate Context="searchText">
-                                <span class="text-muted small">No articles matching "@searchText"</span>
-                            </NotFoundTemplate>
-                        </BlazoredTypeahead>
-                    </div>
-
-                    <!-- Filter by Order Indicator Tag (if active) -->
-                    <div class="col-md-2 text-end">
-                        @if (!string.IsNullOrEmpty(FilterOrderNo))
+                <div class="min-w-0">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h1 class="mb-0 fw-bold pp-page-title">Production Planning Dashboard</h1>
+                        @if (ElapsedLoadMs > 0 && DashboardData != null && !string.IsNullOrEmpty(DashboardData.ItemCode))
                         {
-                            <div class="d-flex align-items-center justify-content-end gap-1">
-                                <span class="badge bg-warning text-dark py-2 px-2 shadow-sm" style="font-size: 0.78rem;">
-                                    <i class="fas fa-filter me-1"></i> Order: @FilterOrderNo
-                                </span>
-                                <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2" @onclick="ClearOrderFilter" title="Clear Order Filter">
-                                    <i class="fas fa-times"></i>
-                                </button>
-                            </div>
+                            <span class="pp-sync-pill tabular-nums" title="Last parallel SQL sync duration">
+                                <i class="fas fa-bolt me-1"></i>@ElapsedLoadMs ms
+                            </span>
+                        }
+                    </div>
+                    <div class="text-muted text-truncate" style="font-size: 0.79rem;">
+                        @if (DashboardData != null && !string.IsNullOrEmpty(DashboardData.ItemCode))
+                        {
+                            <span class="fw-semibold text-primary">@DashboardData.ItemCode</span>
+                            <span class="mx-1">&mdash;</span>
+                            <span>@DashboardData.ItemName</span>
+                        }
+                        else
+                        {
+                            <text>Live Demand-Supply Balancing, Shop Floor WIP &amp; Inventory Intelligence</text>
                         }
                     </div>
                 </div>
             </div>
 
-            <!-- ── Executive Demand-Supply Equation Ribbon ───────────────── -->
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                @if (IsLoading)
+                {
+                    <span class="text-muted small me-1"><i class="fas fa-spinner fa-spin me-1"></i>Syncing...</span>
+                }
+
+                <button type="button" class="btn btn-sm pp-tool-btn" @onclick="ShowItemPicture" disabled="@(string.IsNullOrEmpty(SelectedArticle?.Id))" title="View Item Picture">
+                    <i class="fas fa-image text-primary me-1"></i>Picture
+                </button>
+                <button type="button" class="btn btn-sm pp-tool-btn" @onclick="ShowTechnicalDrawing" disabled="@(string.IsNullOrEmpty(SelectedArticle?.Id))" title="Technical Drawing">
+                    <i class="fas fa-drafting-compass text-info me-1"></i>Tech Draw
+                </button>
+                <button type="button" class="btn btn-sm pp-tool-btn" @onclick="PrintSpecs" disabled="@(string.IsNullOrEmpty(SelectedArticle?.Id))">
+                    <i class="fas fa-file-lines text-secondary me-1"></i>Specs
+                </button>
+                <button type="button" class="btn btn-sm pp-tool-btn" @onclick="PrintDetailSpecs" disabled="@(string.IsNullOrEmpty(SelectedArticle?.Id))">
+                    <i class="fas fa-file-invoice text-secondary me-1"></i>Detail Specs
+                </button>
+                <button type="button" class="btn btn-sm pp-tool-btn" @onclick="OpenDurationModal" disabled="@(string.IsNullOrEmpty(SelectedArticle?.Id))">
+                    <i class="fas fa-clock text-dark me-1"></i>Avg Duration
+                </button>
+                <button type="button" class="btn btn-sm pp-tool-btn" @onclick="NavigateToVisualDashboard" title="Open Visual Analytics View">
+                    <i class="fas fa-chart-pie text-success me-1"></i>Visual View
+                </button>
+                <button type="button" class="btn btn-sm pp-refresh-btn" @onclick="RefreshDashboardAsync" disabled="@IsLoading">
+                    <i class="fas fa-sync-alt me-1 @(IsLoading ? "fa-spin" : "")"></i>Refresh
+                </button>
+            </div>
+        </div>
+
+        <!-- ── Filter Bar (Customer + Article — NO Country Dropdown) ─────── -->
+        <div class="pp-filter-bar mb-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label form-label-sm mb-1 fw-semibold text-secondary" style="font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.03em;">Customer</label>
+                    <select class="form-select form-select-sm" @bind="SelectedCustCode" @bind:after="OnCustomerChanged">
+                        @foreach (var c in Customers)
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label form-label-sm mb-1 fw-semibold text-secondary" style="font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.03em;">
+                        Article / Item <span class="text-danger">*</span>
+                    </label>
+                    <BlazoredTypeahead SearchMethod="SearchArticles"
+                                       @bind-Value="SelectedArticle"
+                                       @bind-Value:after="OnArticleChanged"
+                                       Placeholder="Type Item ID or Name to search (instant cached lookup)..."
+                                       EnableDropDown="true"
+                                       MaximumSuggestions="1000">
+                        <SelectedTemplate Context="art">
+                            @art.Name
+                        </SelectedTemplate>
+                        <ResultTemplate Context="art">
+                            @art.Name
+                        </ResultTemplate>
+                        <NotFoundTemplate Context="searchText">
+                            <span class="text-muted small">No articles matching "@searchText"</span>
+                        </NotFoundTemplate>
+                    </BlazoredTypeahead>
+                </div>
+
+                <div class="col-md-3 d-flex align-items-center justify-content-md-end gap-2">
+                    @if (!string.IsNullOrEmpty(FilterOrderNo))
+                    {
+                        <span class="badge rounded-pill bg-warning text-dark border border-warning px-3 py-2 shadow-sm" style="font-size: 0.78rem;">
+                            <i class="fas fa-filter me-1"></i>Order: @FilterOrderNo
+                        </span>
+                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-1" @onclick="ClearOrderFilter" title="Clear Order Filter">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    }
+                    else if (DashboardData != null && !string.IsNullOrEmpty(DashboardData.ItemCode))
+                    {
+                        <span class="small text-muted tabular-nums">
+                            <i class="fas fa-layer-group me-1"></i>@DashboardData.ProcessRoutings.Count routing steps &bull; @DashboardData.Forgings.Count forgings
+                        </span>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- ── Main Content Stacking Context (below dropdowns) ────────────── -->
+        <div class="pp-grid-content">
             @if (DashboardData != null && !string.IsNullOrEmpty(DashboardData.ItemCode))
             {
-                <div class="row g-2 mb-3">
-                    <!-- Demand: Cust Orders -->
-                    <div class="col-md-2">
-                        <div class="p-2 rounded-3 border bg-white shadow-sm text-center">
-                            <div class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem;">Customer Orders</div>
-                            <div class="fs-5 fw-bold text-dark">
-                                @DashboardData.Summary.TotalCustOrders.ToString("N0") <span class="text-muted small" style="font-size: 0.75rem;">Pcs</span>
-                            </div>
-                            <div class="small text-muted" style="font-size: 0.7rem;">+ Min Buffer: @DashboardData.Summary.MinStock</div>
+                <!-- ── Executive 6-Card Demand-Supply KPI Strip ─────────────── -->
+                <div class="pp-kpi-strip mb-3">
+                    <!-- 1. Customer Orders -->
+                    <div class="pp-kpi-card">
+                        <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+                            <span class="pp-kpi-label">Customer Orders</span>
+                            <span class="pp-kpi-badge" style="background: #eff6ff; color: #2563eb;">
+                                <i class="fas fa-file-lines"></i>
+                            </span>
+                        </div>
+                        <div class="pp-kpi-value tabular-nums">
+                            @DashboardData.Summary.TotalCustOrders.ToString("N0") <span class="pp-kpi-unit">pcs</span>
+                        </div>
+                        <div class="pp-kpi-sub d-flex align-items-center justify-content-between gap-1 tabular-nums">
+                            <span>+ Min: @DashboardData.Summary.MinStock.ToString("N0")</span>
+                            @if (DashboardData.Summary.UrgentOrderCount > 0)
+                            {
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2" style="font-size: 0.68rem;">
+                                    @DashboardData.Summary.UrgentOrderCount urgent
+                                </span>
+                            }
+                            else
+                            {
+                                <span>@DashboardData.CustomerOrders.Count orders</span>
+                            }
                         </div>
                     </div>
 
-                    <!-- Supply: Running Lots -->
-                    <div class="col-md-2">
-                        <div class="p-2 rounded-3 border bg-white shadow-sm text-center">
-                            <div class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem;">Running Lots (WIP)</div>
-                            <div class="fs-5 fw-bold text-primary">
-                                @DashboardData.Summary.TotalRunningLots.ToString("N0") <span class="text-muted small" style="font-size: 0.75rem;">Pcs</span>
-                            </div>
-                            <div class="small text-muted" style="font-size: 0.7rem;">@DashboardData.RunningLots.Count Active Lots</div>
+                    <!-- 2. Running Lots (WIP) -->
+                    <div class="pp-kpi-card">
+                        <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+                            <span class="pp-kpi-label">Running Lots (WIP)</span>
+                            <span class="pp-kpi-badge" style="background: #f0fdf4; color: #16a34a;">
+                                <i class="fas fa-dolly-flatbed"></i>
+                            </span>
+                        </div>
+                        <div class="pp-kpi-value text-primary tabular-nums">
+                            @DashboardData.Summary.TotalRunningLots.ToString("N0") <span class="pp-kpi-unit">pcs</span>
+                        </div>
+                        <div class="pp-kpi-sub tabular-nums">
+                            @DashboardData.RunningLots.Count lots &bull; Reg: @DashboardData.Summary.RegularRunningLotsQty.ToString("N0")
+                            @if (DashboardData.Summary.ReworkRunningLotsQty > 0)
+                            {
+                                <span class="text-warning-emphasis fw-semibold"> &bull; Rwk: @DashboardData.Summary.ReworkRunningLotsQty.ToString("N0")</span>
+                            }
                         </div>
                     </div>
 
-                    <!-- Supply: Open Maker POs -->
-                    <div class="col-md-2">
-                        <div class="p-2 rounded-3 border bg-white shadow-sm text-center">
-                            <div class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem;">Open Maker POs</div>
-                            <div class="fs-5 fw-bold text-info">
-                                @DashboardData.Summary.TotalOpenPO.ToString("N0") <span class="text-muted small" style="font-size: 0.75rem;">Pcs</span>
-                            </div>
-                            <div class="small text-muted" style="font-size: 0.7rem;">@DashboardData.OpenPOs.Count Vendor Orders</div>
+                    <!-- 3. Open Maker POs -->
+                    <div class="pp-kpi-card">
+                        <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+                            <span class="pp-kpi-label">Open Maker POs</span>
+                            <span class="pp-kpi-badge" style="background: #ecfeff; color: #0891b2;">
+                                <i class="fas fa-file-signature"></i>
+                            </span>
+                        </div>
+                        <div class="pp-kpi-value tabular-nums" style="color: #0e7490;">
+                            @DashboardData.Summary.TotalOpenPO.ToString("N0") <span class="pp-kpi-unit">pcs</span>
+                        </div>
+                        <div class="pp-kpi-sub d-flex align-items-center justify-content-between gap-1 tabular-nums">
+                            <span>@DashboardData.OpenPOs.Count vendor POs</span>
+                            @if (DashboardData.Summary.OverduePOCount > 0)
+                            {
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2" style="font-size: 0.68rem;">
+                                    @DashboardData.Summary.OverduePOCount overdue
+                                </span>
+                            }
                         </div>
                     </div>
 
-                    <!-- Supply: Finished & Semi-Finished Inventory -->
-                    <div class="col-md-2">
-                        <div class="p-2 rounded-3 border bg-white shadow-sm text-center">
-                            <div class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem;">Available Stock</div>
-                            <div class="fs-5 fw-bold text-success">
-                                @((DashboardData.Summary.TotalSFStock + DashboardData.Summary.TotalRFStock).ToString("N0")) <span class="text-muted small" style="font-size: 0.75rem;">Pcs</span>
-                            </div>
-                            <div class="small text-muted" style="font-size: 0.7rem;">RF: @DashboardData.Summary.TotalRFStock | SF: @DashboardData.Summary.TotalSFStock</div>
+                    <!-- 4. Available Stock (RF + SF) -->
+                    <div class="pp-kpi-card">
+                        <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+                            <span class="pp-kpi-label">Available Stock</span>
+                            <span class="pp-kpi-badge" style="background: #f5f3ff; color: #7c3aed;">
+                                <i class="fas fa-boxes-stacked"></i>
+                            </span>
+                        </div>
+                        <div class="pp-kpi-value text-success tabular-nums">
+                            @((DashboardData.Summary.TotalSFStock + DashboardData.Summary.TotalRFStock).ToString("N0")) <span class="pp-kpi-unit">pcs</span>
+                        </div>
+                        <div class="pp-kpi-sub tabular-nums">
+                            RF: @DashboardData.Summary.TotalRFStock.ToString("N0") &bull; SF: @DashboardData.Summary.TotalSFStock.ToString("N0")
                         </div>
                     </div>
 
-                    <!-- Net Required (Hero Card) -->
-                    <div class="col-md-2">
-                        <div class="p-2 rounded-3 border text-center shadow-sm @(DashboardData.Summary.HasDeficit ? "bg-danger bg-opacity-10 border-danger" : "bg-success bg-opacity-10 border-success")">
-                            <div class="fw-bold text-uppercase @(DashboardData.Summary.HasDeficit ? "text-danger" : "text-success")" style="font-size: 0.72rem;">
-                                @(DashboardData.Summary.HasDeficit ? "🚨 Net Production Required" : "✅ Demand Covered")
-                            </div>
-                            <div class="fs-5 fw-bold @(DashboardData.Summary.HasDeficit ? "text-danger" : "text-success")">
-                                @(DashboardData.Summary.HasDeficit ? $"+{DashboardData.Summary.QtyRequired:N0}" : $"{Math.Abs(DashboardData.Summary.QtyRequired):N0} Surplus")
-                            </div>
-                            <div class="small text-muted" style="font-size: 0.7rem;">Orders + Min - Supply</div>
+                    <!-- 5. Net Balance (Hero Card) -->
+                    <div class="pp-kpi-card @(DashboardData.Summary.HasDeficit ? "pp-kpi-deficit" : "pp-kpi-surplus")">
+                        <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+                            <span class="pp-kpi-label @(DashboardData.Summary.HasDeficit ? "text-danger" : "text-success")">
+                                @(DashboardData.Summary.HasDeficit ? "Net Required" : "Demand Covered")
+                            </span>
+                            <span class="pp-kpi-badge" style="@(DashboardData.Summary.HasDeficit ? "background:#fee2e2;color:#dc2626;" : "background:#dcfce7;color:#15803d;")">
+                                <i class="fas @(DashboardData.Summary.HasDeficit ? "fa-exclamation-triangle" : "fa-check-circle")"></i>
+                            </span>
+                        </div>
+                        <div class="pp-kpi-value tabular-nums @(DashboardData.Summary.HasDeficit ? "text-danger" : "text-success")">
+                            @(DashboardData.Summary.HasDeficit ? $"+{DashboardData.Summary.QtyRequired:N0}" : $"{Math.Abs(DashboardData.Summary.QtyRequired):N0}")
+                            <span class="pp-kpi-unit">@(DashboardData.Summary.HasDeficit ? "short" : "surplus")</span>
+                        </div>
+                        <div class="d-flex align-items-center justify-content-between small mb-1 tabular-nums" style="font-size: 0.72rem; color: #475569;">
+                            <span>Supply Coverage</span>
+                            <span class="fw-bold">@DashboardData.Summary.SupplyCoveragePercent.ToString("0.0")%</span>
+                        </div>
+                        <div class="pp-progress-track">
+                            <div class="pp-progress-fill" style="width: @ToCssPercent(DashboardData.Summary.SupplyCoveragePercent); background: @(DashboardData.Summary.HasDeficit ? "#ef4444" : "#16a34a");"></div>
                         </div>
                     </div>
 
-                    <!-- Weighted Milestone Completion Progress Gauge -->
-                    <div class="col-md-2">
-                        <div class="p-2 rounded-3 border bg-white shadow-sm text-center">
-                            <div class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem;">Completion Rate</div>
-                            <div class="fs-5 fw-bold text-primary">@DashboardData.Summary.CompletionPercentage%</div>
-                            <div class="progress mt-1" style="height: 6px;">
-                                <div class="progress-bar bg-primary progress-bar-striped progress-bar-animated"
-                                     role="progressbar"
-                                     style="width: @DashboardData.Summary.CompletionPercentage%"
-                                     aria-valuenow="@DashboardData.Summary.CompletionPercentage"
-                                     aria-valuemin="0"
-                                     aria-valuemax="100"></div>
-                            </div>
+                    <!-- 6. Active WIP Completion % -->
+                    <div class="pp-kpi-card" title="Stage-weighted progress of active Running Lots (respects active Order filter)">
+                        <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+                            <span class="pp-kpi-label">Active WIP Progress</span>
+                            <span class="pp-kpi-badge" style="background: #fff7ed; color: #ea580c;">
+                                <i class="fas fa-gauge-high"></i>
+                            </span>
+                        </div>
+                        <div class="pp-kpi-value text-dark tabular-nums">
+                            @DashboardData.Summary.CompletionPercentage.ToString("0.0")<span class="pp-kpi-unit">%</span>
+                        </div>
+                        <div class="pp-kpi-sub mb-1 tabular-nums">
+                            Stage-weighted &bull; @DashboardData.Summary.TotalForging.ToString("N0") forgings
+                        </div>
+                        <div class="pp-progress-track">
+                            <div class="pp-progress-fill" style="width: @ToCssPercent(DashboardData.Summary.CompletionPercentage); background: linear-gradient(90deg, #2563eb, #3b82f6);"></div>
                         </div>
                     </div>
                 </div>
 
-                <!-- ── Coordinated Dashboard Multi-Card Grid ─────────────────── -->
+                <!-- ── 2-Column Actionable Workspace Grid ───────────────────── -->
                 <div class="row g-3">
-                    
-                    <!-- ═══ LEFT COLUMN: Orders, WIP & Open POs ════════════════ -->
-                    <div class="col-lg-6">
-                        
-                        <!-- CARD 1: Customer Orders (Demand Pipeline) -->
-                        <div class="card border mb-3 shadow-sm rounded-3">
-                            <div class="card-header bg-light py-2 d-flex align-items-center justify-content-between">
-                                <span class="fw-bold text-dark" style="font-size: 0.88rem;">
-                                    <i class="fas fa-file-lines text-primary me-1"></i> Customer Orders Demand
-                                </span>
-                                <span class="badge bg-primary rounded-pill">@DashboardData.CustomerOrders.Count Orders (@DashboardData.Summary.TotalCustOrders.ToString("N0") Pcs)</span>
+
+                    <!-- ═══ LEFT COLUMN: Orders, Running Lots & Open POs ═════ -->
+                    <div class="col-lg-6 d-flex flex-column gap-3">
+
+                        <!-- CARD 1: Customer Orders Demand -->
+                        <div class="pp-panel">
+                            <div class="pp-panel-header">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="pp-panel-icon" style="background:#eff6ff;color:#2563eb;">
+                                        <i class="fas fa-file-lines"></i>
+                                    </span>
+                                    <span class="pp-panel-title">Customer Orders Demand</span>
+                                    <span class="badge bg-light text-dark border rounded-pill tabular-nums" style="font-size: 0.72rem;">
+                                        @DashboardData.CustomerOrders.Count Orders &bull; @DashboardData.Summary.TotalCustOrders.ToString("N0") Pcs
+                                    </span>
+                                </div>
+                                <div class="d-flex align-items-center gap-1">
+                                    <button type="button" class="btn btn-xs pp-mini-btn" @onclick="ExportOrdersCsvAsync" disabled="@(!DashboardData.CustomerOrders.Any())" title="Export Orders CSV">
+                                        <i class="fas fa-file-excel text-success me-1"></i>CSV
+                                    </button>
+                                </div>
                             </div>
-                            <div class="card-body p-0 table-responsive" style="max-height: 240px; overflow-y: auto;">
-                                <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.84rem;">
-                                    <thead class="table-light text-secondary sticky-top" style="font-size: 0.75rem; text-transform: uppercase;">
+                            <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
+                                <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.85rem;">
+                                    <thead class="table-light text-secondary sticky-top" style="font-size: 0.74rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
                                         <tr>
                                             <th>Cust</th>
                                             <th>Order #</th>
                                             <th>Date</th>
-                                            <th class="text-end">Un-Shipped</th>
+                                            <th class="text-end pe-3">Un-Shipped</th>
                                             <th>Delivery</th>
                                             <th>Remarks</th>
                                         </tr>
@@ -215,7 +302,10 @@
                                         @if (!DashboardData.CustomerOrders.Any())
                                         {
                                             <tr>
-                                                <td colspan="6" class="text-center py-3 text-muted small">No active unshipped customer orders for this article.</td>
+                                                <td colspan="6" class="text-center py-4 text-muted small">
+                                                    <i class="fas fa-inbox d-block mb-1 opacity-50"></i>
+                                                    No active unshipped customer orders for this article.
+                                                </td>
                                             </tr>
                                         }
                                         else
@@ -223,18 +313,25 @@
                                             @foreach (var order in DashboardData.CustomerOrders)
                                             {
                                                 <ContextMenuTrigger MenuId="orderContextMenu" Data="order" WrapperTag="tr"
-                                                                    class="@(order.IsUrgent ? "table-danger" : (FilterOrderNo == order.OrderNo ? "table-warning fw-bold" : ""))"
+                                                                    class="@(FilterOrderNo == order.OrderNo ? "pp-row-selected fw-bold" : (order.IsUrgent ? "pp-row-overdue" : ""))"
                                                                     style="cursor: pointer;"
+                                                                    title="Click to filter dashboard by this order; right-click for actions"
                                                                     @onclick="@(() => OnOrderRowClicked(order.OrderNo))">
                                                     <td><span class="badge bg-light text-dark border">@order.CustCode</span></td>
-                                                    <td class="fw-bold text-primary">@order.OrderNo</td>
-                                                    <td>@(order.DT?.ToString("dd-MMM-yy") ?? "-")</td>
-                                                    <td class="text-end fw-bold text-dark">@order.UnshippedQty.ToString("N0")</td>
-                                                    <td>@(order.DeliveryDT?.ToString("dd-MMM-yyyy") ?? "-")</td>
+                                                    <td>
+                                                        <div class="fw-bold text-primary">@order.OrderNo</div>
+                                                        @if (!string.IsNullOrWhiteSpace(order.InternalRefNo) && order.InternalRefNo != order.OrderNo)
+                                                        {
+                                                            <div class="text-muted" style="font-size: 0.7rem;">Ref: @order.InternalRefNo</div>
+                                                        }
+                                                    </td>
+                                                    <td class="text-nowrap">@(order.DT?.ToString("dd-MMM-yy") ?? "-")</td>
+                                                    <td class="text-end pe-3 fw-bold text-dark tabular-nums">@order.UnshippedQty.ToString("N0")</td>
+                                                    <td class="text-nowrap">@(order.DeliveryDT?.ToString("dd-MMM-yyyy") ?? "-")</td>
                                                     <td>
                                                         @if (order.IsUrgent)
                                                         {
-                                                            <span class="badge bg-danger text-white me-1">URGENT</span>
+                                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle me-1" style="font-size: 0.65rem;">URGENT</span>
                                                         }
                                                         @order.Remarks
                                                     </td>
@@ -246,104 +343,103 @@
                             </div>
                         </div>
 
-                        <!-- CARD 2: Running Lots on Shop Floor -->
-                        <div class="card border mb-3 shadow-sm rounded-3">
-                            @{
-                                var filteredLots = GetFilteredRunningLots().ToList();
-                                var regularCount = DashboardData.RunningLots.Count(x => !x.IsRework);
-                                var reworkCount = DashboardData.RunningLots.Count(x => x.IsRework);
-                            }
-                            <div class="card-header bg-light py-2 d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="fw-bold text-dark" style="font-size: 0.88rem;">
-                                        <i class="fas fa-dolly-flatbed text-success me-1"></i> Running Lots in Production
+                        <!-- CARD 2: Running Lots in Production -->
+                        @{
+                            var filteredLots = GetFilteredRunningLots().ToList();
+                            var regularCount = DashboardData.RunningLots.Count(x => !x.IsRework);
+                            var reworkCount = DashboardData.RunningLots.Count(x => x.IsRework);
+                        }
+                        <div class="pp-panel">
+                            <div class="pp-panel-header flex-wrap gap-2">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="pp-panel-icon" style="background:#f0fdf4;color:#16a34a;">
+                                        <i class="fas fa-dolly-flatbed"></i>
                                     </span>
-                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1" style="font-size: 0.75rem;" title="Regular Production Lots">
-                                        <i class="fas fa-cog me-1"></i>Regular: @regularCount
-                                    </span>
-                                    <span class="badge @(reworkCount > 0 ? "bg-warning text-dark border border-warning" : "bg-warning-subtle text-warning-emphasis border border-warning-subtle") rounded-pill px-2 py-1" style="font-size: 0.75rem;" title="Rework Lots">
-                                        <i class="fas fa-tools me-1"></i>Rework: @reworkCount
-                                    </span>
-                                </div>
-                                <div class="d-flex align-items-center gap-2">
+                                    <span class="pp-panel-title">Running Lots in Production</span>
                                     @if (HasActiveRunningLotsFilters)
                                     {
-                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill">
-                                            Showing @filteredLots.Count of @DashboardData.RunningLots.Count Lots (@filteredLots.Sum(x => x.Qty).ToString("N0") Pcs)
+                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill tabular-nums" style="font-size: 0.72rem;">
+                                            @filteredLots.Count/@DashboardData.RunningLots.Count Lots &bull; @filteredLots.Sum(x => x.Qty).ToString("N0") Pcs
                                         </span>
                                     }
                                     else
                                     {
-                                        <span class="badge bg-success rounded-pill">@DashboardData.RunningLots.Count Lots (@DashboardData.Summary.TotalRunningLots.ToString("N0") Pcs)</span>
+                                        <span class="badge bg-light text-dark border rounded-pill tabular-nums" style="font-size: 0.72rem;">
+                                            @DashboardData.RunningLots.Count Lots &bull; @DashboardData.Summary.TotalRunningLots.ToString("N0") Pcs
+                                        </span>
                                     }
+                                </div>
+                                <div class="d-flex align-items-center gap-1">
+                                    <button type="button" class="btn btn-xs pp-mini-btn" @onclick="PrintRunningLotsReport" title="Print Running Lots Report">
+                                        <i class="fas fa-print text-secondary me-1"></i>Print
+                                    </button>
+                                    <button type="button" class="btn btn-xs pp-mini-btn" @onclick="ExportRunningLotsCsvAsync" disabled="@(!filteredLots.Any())" title="Export Filtered Running Lots CSV">
+                                        <i class="fas fa-file-excel text-success me-1"></i>CSV
+                                    </button>
                                 </div>
                             </div>
 
-                            <!-- Filter Bar: Type Filter & Date Range (Dedicated to Running Lots) -->
-                            <div class="px-3 py-2 bg-white border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2" style="font-size: 0.82rem;">
-                                <!-- Type Filter Segmented Buttons -->
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="text-secondary fw-semibold small"><i class="fas fa-filter text-muted me-1"></i>Type:</span>
-                                    <div class="btn-group btn-group-sm" role="group">
-                                        <button type="button" 
-                                                class="btn @(RunningLotsTypeFilter == "All" ? "btn-dark fw-bold" : "btn-outline-secondary") py-0 px-2" 
-                                                style="font-size: 0.78rem;" 
+                            <!-- Inline Search + Type + Date Range Bar -->
+                            <div class="px-3 py-2 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2" style="background: #fcfdff; font-size: 0.8rem;">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <div class="pp-seg-group" role="group">
+                                        <button type="button"
+                                                class="pp-seg-btn @(RunningLotsTypeFilter == "All" ? "active" : "")"
                                                 @onclick='() => SetRunningLotsTypeFilter("All")'>
                                             All (@DashboardData.RunningLots.Count)
                                         </button>
-                                        <button type="button" 
-                                                class="btn @(RunningLotsTypeFilter == "Regular" ? "btn-primary fw-bold" : "btn-outline-primary") py-0 px-2" 
-                                                style="font-size: 0.78rem;" 
+                                        <button type="button"
+                                                class="pp-seg-btn @(RunningLotsTypeFilter == "Regular" ? "active active-reg" : "")"
                                                 @onclick='() => SetRunningLotsTypeFilter("Regular")'>
-                                            <i class="fas fa-cog me-1"></i>Regular (@regularCount)
+                                            <i class="fas fa-cog me-1 text-primary"></i>Reg (@regularCount)
                                         </button>
-                                        <button type="button" 
-                                                class="btn @(RunningLotsTypeFilter == "Rework" ? "btn-warning text-dark fw-bold" : "btn-outline-warning text-dark") py-0 px-2" 
-                                                style="font-size: 0.78rem;" 
+                                        <button type="button"
+                                                class="pp-seg-btn @(RunningLotsTypeFilter == "Rework" ? "active active-rwk" : "")"
                                                 @onclick='() => SetRunningLotsTypeFilter("Rework")'>
-                                            <i class="fas fa-tools me-1 text-danger"></i>Rework (@reworkCount)
+                                            <i class="fas fa-tools me-1 text-warning"></i>Rwk (@reworkCount)
                                         </button>
+                                    </div>
+
+                                    <div class="pp-search-box">
+                                        <i class="fas fa-search text-muted" style="font-size: 0.7rem;"></i>
+                                        <input type="text"
+                                               placeholder="Lot, stage, order..."
+                                               @bind="RunningLotsSearchText"
+                                               @bind:event="oninput" />
                                     </div>
                                 </div>
 
-                                <!-- Date Range Filter -->
-                                <div class="d-flex align-items-center gap-2 flex-wrap">
-                                    <span class="text-secondary fw-semibold small"><i class="fas fa-calendar-alt text-muted me-1"></i>Date:</span>
-                                    <div class="d-flex align-items-center gap-1">
-                                        <input type="date" 
-                                               class="form-control form-control-sm py-0 px-1" 
-                                               style="font-size: 0.78rem; width: 125px; height: 26px !important;" 
-                                               @bind="RunningLotsFromDate" 
-                                               title="From Date" />
-                                        <span class="text-muted small">to</span>
-                                        <input type="date" 
-                                               class="form-control form-control-sm py-0 px-1" 
-                                               style="font-size: 0.78rem; width: 125px; height: 26px !important;" 
-                                               @bind="RunningLotsToDate" 
-                                               title="To Date" />
-                                    </div>
-
+                                <div class="d-flex align-items-center gap-1 flex-wrap">
+                                    <input type="date"
+                                           class="pp-date-input"
+                                           @bind="RunningLotsFromDate"
+                                           title="From Date" />
+                                    <span class="text-muted small px-1">&ndash;</span>
+                                    <input type="date"
+                                           class="pp-date-input"
+                                           @bind="RunningLotsToDate"
+                                           title="To Date" />
                                     @if (HasActiveRunningLotsFilters)
                                     {
-                                        <button type="button" 
-                                                class="btn btn-sm btn-outline-danger py-0 px-2 d-flex align-items-center" 
-                                                style="font-size: 0.75rem; height: 26px;" 
-                                                @onclick="ClearRunningLotsFilters" 
-                                                title="Clear Filters">
-                                            <i class="fas fa-times me-1"></i>Clear
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-danger py-0 px-2"
+                                                style="font-size: 0.72rem; height: 28px; border-radius: 8px;"
+                                                @onclick="ClearRunningLotsFilters"
+                                                title="Clear Running Lots Filters">
+                                            <i class="fas fa-times"></i>
                                         </button>
                                     }
                                 </div>
                             </div>
 
-                            <div class="card-body p-0 table-responsive" style="max-height: 260px; overflow-y: auto;">
-                                <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.84rem;">
-                                    <thead class="table-light text-secondary sticky-top" style="font-size: 0.75rem; text-transform: uppercase;">
+                            <div class="table-responsive" style="max-height: 270px; overflow-y: auto;">
+                                <table class="table table-hover table-sm align-middle mb-0 pp-clean-table" style="font-size: 0.84rem;">
+                                    <thead class="table-light text-secondary sticky-top" style="font-size: 0.74rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
                                         <tr>
                                             <th>Lot #</th>
                                             <th>Type</th>
                                             <th>Current Stage</th>
-                                            <th class="text-end">Qty</th>
+                                            <th class="text-end pe-3">Qty</th>
                                             <th>Order #</th>
                                             <th>Cust</th>
                                             <th>Date</th>
@@ -354,9 +450,10 @@
                                         @if (!filteredLots.Any())
                                         {
                                             <tr>
-                                                <td colspan="8" class="text-center py-3 text-muted small">
-                                                    @(HasActiveRunningLotsFilters 
-                                                        ? "No running lots match the selected filter / date range." 
+                                                <td colspan="8" class="text-center py-4 text-muted small">
+                                                    <i class="fas fa-dolly d-block mb-1 opacity-50"></i>
+                                                    @(HasActiveRunningLotsFilters
+                                                        ? "No running lots match the active filters."
                                                         : "No running lots currently on shop floor.")
                                                 </td>
                                             </tr>
@@ -366,12 +463,12 @@
                                             @foreach (var lot in filteredLots)
                                             {
                                                 <ContextMenuTrigger MenuId="lotContextMenu" Data="lot" WrapperTag="tr"
-                                                                    class="@(lot.IsRework ? "table-warning border-start border-3 border-warning" : "border-start border-3 border-primary")">
-                                                    <td>
+                                                                    class="@(lot.IsRework ? "pp-row-rework" : "pp-row-regular")">
+                                                    <td class="text-nowrap ps-2">
                                                         @if (lot.IsRework)
                                                         {
                                                             <span class="fw-bold text-danger d-inline-flex align-items-center">
-                                                                <i class="fas fa-tools me-1 text-danger small"></i>@lot.LotNo
+                                                                <i class="fas fa-tools me-1 small"></i>@lot.LotNo
                                                             </span>
                                                         }
                                                         else
@@ -382,30 +479,26 @@
                                                     <td>
                                                         @if (lot.IsRework)
                                                         {
-                                                            <span class="badge bg-warning text-dark border border-warning px-2 py-0" style="font-size: 0.73rem;">
-                                                                <i class="fas fa-tools me-1 text-danger"></i>Rework
-                                                            </span>
+                                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-0" style="font-size: 0.7rem;">Rework</span>
                                                         }
                                                         else
                                                         {
-                                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-0" style="font-size: 0.73rem;">
-                                                                <i class="fas fa-cog me-1"></i>Regular
-                                                            </span>
+                                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-0" style="font-size: 0.7rem;">Regular</span>
                                                         }
                                                     </td>
-                                                    <td><span class="badge bg-secondary">@lot.Description</span></td>
-                                                    <td class="text-end fw-bold">@lot.Qty.ToString("N0")</td>
-                                                    <td>@lot.OrderNo</td>
+                                                    <td><span class="badge bg-secondary-subtle text-dark border">@lot.Description</span></td>
+                                                    <td class="text-end pe-3 fw-bold tabular-nums">@lot.Qty.ToString("N0")</td>
+                                                    <td class="text-nowrap">@lot.OrderNo</td>
                                                     <td>@lot.CustCode</td>
-                                                    <td>@((lot.DT ?? lot.R2InDT)?.ToString("dd-MMM-yyyy") ?? "-")</td>
+                                                    <td class="text-nowrap">@((lot.DT ?? lot.R2InDT)?.ToString("dd-MMM-yy") ?? "-")</td>
                                                     <td>
                                                         @if (lot.OriginType == "Semi")
                                                         {
-                                                            <span class="badge bg-info text-dark">Semi</span>
+                                                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Semi</span>
                                                         }
                                                         else if (lot.OriginType == "Pack")
                                                         {
-                                                            <span class="badge bg-secondary">Pack</span>
+                                                            <span class="badge bg-secondary-subtle text-secondary border">Pack</span>
                                                         }
                                                     </td>
                                                 </ContextMenuTrigger>
@@ -417,21 +510,29 @@
                         </div>
 
                         <!-- CARD 3: Open Maker Purchase Orders -->
-                        <div class="card border mb-3 shadow-sm rounded-3">
-                            <div class="card-header bg-light py-2 d-flex align-items-center justify-content-between">
-                                <span class="fw-bold text-dark" style="font-size: 0.88rem;">
-                                    <i class="fas fa-file-signature text-info me-1"></i> Open Maker Purchase Orders
-                                </span>
-                                <span class="badge bg-info text-dark rounded-pill">@DashboardData.OpenPOs.Count POs (@DashboardData.Summary.TotalOpenPO.ToString("N0") Pcs)</span>
+                        <div class="pp-panel">
+                            <div class="pp-panel-header">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="pp-panel-icon" style="background:#ecfeff;color:#0891b2;">
+                                        <i class="fas fa-file-signature"></i>
+                                    </span>
+                                    <span class="pp-panel-title">Open Maker Purchase Orders</span>
+                                    <span class="badge bg-light text-dark border rounded-pill tabular-nums" style="font-size: 0.72rem;">
+                                        @DashboardData.OpenPOs.Count POs &bull; @DashboardData.Summary.TotalOpenPO.ToString("N0") Pcs
+                                    </span>
+                                </div>
+                                <button type="button" class="btn btn-xs pp-mini-btn" @onclick="ExportOpenPOsCsvAsync" disabled="@(!DashboardData.OpenPOs.Any())" title="Export Open POs CSV">
+                                    <i class="fas fa-file-excel text-success me-1"></i>CSV
+                                </button>
                             </div>
-                            <div class="card-body p-0 table-responsive" style="max-height: 220px; overflow-y: auto;">
-                                <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.84rem;">
-                                    <thead class="table-light text-secondary sticky-top" style="font-size: 0.75rem; text-transform: uppercase;">
+                            <div class="table-responsive" style="max-height: 230px; overflow-y: auto;">
+                                <table class="table table-hover table-sm align-middle mb-0 pp-clean-table" style="font-size: 0.84rem;">
+                                    <thead class="table-light text-secondary sticky-top" style="font-size: 0.74rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
                                         <tr>
                                             <th>Receipt #</th>
                                             <th>Maker / Vendor</th>
                                             <th>Order #</th>
-                                            <th class="text-end">Qty</th>
+                                            <th class="text-end pe-3">Qty</th>
                                             <th>Return Date</th>
                                             <th>Master PO</th>
                                         </tr>
@@ -440,23 +541,26 @@
                                         @if (!DashboardData.OpenPOs.Any())
                                         {
                                             <tr>
-                                                <td colspan="6" class="text-center py-3 text-muted small">No open purchase orders with makers.</td>
+                                                <td colspan="6" class="text-center py-4 text-muted small">
+                                                    <i class="fas fa-file-circle-check d-block mb-1 opacity-50"></i>
+                                                    No open purchase orders with makers.
+                                                </td>
                                             </tr>
                                         }
                                         else
                                         {
                                             @foreach (var po in DashboardData.OpenPOs)
                                             {
-                                                <ContextMenuTrigger MenuId="poContextMenu" Data="po" WrapperTag="tr" class="@(po.IsOverdue ? "table-danger" : "")">
-                                                    <td class="fw-bold">@po.ReceiptID</td>
+                                                <ContextMenuTrigger MenuId="poContextMenu" Data="po" WrapperTag="tr" class="@(po.IsOverdue ? "pp-row-overdue" : "")">
+                                                    <td class="fw-bold text-nowrap ps-2">@po.ReceiptID</td>
                                                     <td>@po.MakerName</td>
-                                                    <td>@po.OrderNo</td>
-                                                    <td class="text-end fw-bold">@po.Qty.ToString("N0")</td>
-                                                    <td>
+                                                    <td class="text-nowrap">@po.OrderNo</td>
+                                                    <td class="text-end pe-3 fw-bold tabular-nums">@po.Qty.ToString("N0")</td>
+                                                    <td class="text-nowrap @(po.IsOverdue ? "text-danger fw-semibold" : "")">
                                                         @(po.ReturnDT?.ToString("dd-MMM-yyyy") ?? "-")
                                                         @if (po.IsOverdue)
                                                         {
-                                                            <span class="badge bg-danger text-white ms-1" style="font-size: 0.65rem;">OVERDUE</span>
+                                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1" style="font-size: 0.65rem;">OVERDUE</span>
                                                         }
                                                     </td>
                                                     <td><small class="text-muted">@po.MasterPONo</small></td>
@@ -467,161 +571,198 @@
                                 </table>
                             </div>
                         </div>
-
                     </div>
 
-                    <!-- ═══ RIGHT COLUMN: Inventory, Forgings, Routing & Complaints ════ -->
-                    <div class="col-lg-6">
+                    <!-- ═══ RIGHT COLUMN: Inventory, Forgings & Specs ════════ -->
+                    <div class="col-lg-6 d-flex flex-column gap-3">
 
-                        <!-- CARD 4: Inventory & Available Stocks Hub (Tabbed) -->
-                        <div class="card border mb-3 shadow-sm rounded-3">
-                            <div class="card-header bg-light py-2 d-flex align-items-center justify-content-between">
-                                <span class="fw-bold text-dark" style="font-size: 0.88rem;">
-                                    <i class="fas fa-boxes-stacked text-warning me-1"></i> Warehouse Inventory &amp; Available Stocks
-                                </span>
-                                <div class="d-flex align-items-center gap-1">
-                                    <button type="button" class="btn btn-xs btn-outline-dark" @onclick="PrintFinishStoreLots" title="Print Finish Store Report">
-                                        <i class="fas fa-print me-1"></i> Print Stock
-                                    </button>
+                        <!-- CARD 4: Warehouse Inventory & Available Stocks -->
+                        <div class="pp-panel">
+                            <div class="pp-panel-header">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="pp-panel-icon" style="background:#f5f3ff;color:#7c3aed;">
+                                        <i class="fas fa-boxes-stacked"></i>
+                                    </span>
+                                    <span class="pp-panel-title">Warehouse Inventory &amp; Available Stocks</span>
                                 </div>
+                                <button type="button" class="btn btn-xs pp-mini-btn" @onclick="PrintFinishStoreLots" title="Print Finish Store Report">
+                                    <i class="fas fa-print text-secondary me-1"></i>Print Stock
+                                </button>
                             </div>
-                            <div class="card-body p-2">
-                                <ul class="nav nav-pills nav-fill mb-2 bg-light p-1 rounded-3 border" style="font-size: 0.8rem;">
+
+                            <div class="px-3 pt-2 pb-1">
+                                <ul class="nav nav-pills nav-fill pp-pill-tabs" style="font-size: 0.78rem;">
                                     <li class="nav-item">
-                                        <button class="nav-link py-1 @(InventoryTab == 0 ? "active bg-primary text-white" : "text-secondary")" @onclick="() => InventoryTab = 0">
+                                        <button type="button" class="nav-link py-1 @(InventoryTab == 0 ? "active" : "")" @onclick="() => InventoryTab = 0">
                                             Ready Finish (@DashboardData.ReadyFinishStocks.Count)
                                         </button>
                                     </li>
                                     <li class="nav-item">
-                                        <button class="nav-link py-1 @(InventoryTab == 1 ? "active bg-primary text-white" : "text-secondary")" @onclick="() => InventoryTab = 1">
+                                        <button type="button" class="nav-link py-1 @(InventoryTab == 1 ? "active" : "")" @onclick="() => InventoryTab = 1">
                                             RF Lookalikes (@DashboardData.ReadyFinishLookalikes.Count)
                                         </button>
                                     </li>
                                     <li class="nav-item">
-                                        <button class="nav-link py-1 @(InventoryTab == 2 ? "active bg-primary text-white" : "text-secondary")" @onclick="() => InventoryTab = 2">
+                                        <button type="button" class="nav-link py-1 @(InventoryTab == 2 ? "active" : "")" @onclick="() => InventoryTab = 2">
                                             Semi-Finish (@DashboardData.SemiFinishStocks.Count)
                                         </button>
                                     </li>
                                     <li class="nav-item">
-                                        <button class="nav-link py-1 @(InventoryTab == 3 ? "active bg-primary text-white" : "text-secondary")" @onclick="() => InventoryTab = 3">
+                                        <button type="button" class="nav-link py-1 @(InventoryTab == 3 ? "active" : "")" @onclick="() => InventoryTab = 3">
                                             SF Lookalikes (@DashboardData.SemiFinishLookalikes.Count)
                                         </button>
                                     </li>
                                 </ul>
+                            </div>
 
-                                <div class="table-responsive" style="max-height: 190px; overflow-y: auto;">
-                                    @if (InventoryTab == 0)
-                                    {
-                                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.82rem;">
-                                            <thead class="table-light text-secondary sticky-top">
-                                                <tr>
-                                                    <th>Location (Store - Rack - Shelf)</th>
-                                                    <th class="text-end">Net Qty</th>
-                                                    <th>Remarks</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
+                            <div class="table-responsive" style="max-height: 205px; overflow-y: auto;">
+                                @if (InventoryTab == 0)
+                                {
+                                    <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.83rem;">
+                                        <thead class="table-light text-secondary sticky-top" style="font-size: 0.73rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                            <tr>
+                                                <th>Location (Store - Rack - Shelf)</th>
+                                                <th class="text-end pe-3">Net Qty</th>
+                                                <th>Remarks</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @if (!DashboardData.ReadyFinishStocks.Any())
+                                            {
+                                                <tr><td colspan="3" class="text-center py-4 text-muted small">No ready-finish stock available for this article.</td></tr>
+                                            }
+                                            else
+                                            {
                                                 @foreach (var rf in DashboardData.ReadyFinishStocks)
                                                 {
                                                     <tr>
                                                         <td>@rf.StoreName</td>
-                                                        <td class="text-end fw-bold text-success">@rf.NetQty.ToString("N0")</td>
+                                                        <td class="text-end pe-3 fw-bold text-success tabular-nums">@rf.NetQty.ToString("N0")</td>
                                                         <td><small class="text-muted">@rf.Remarks</small></td>
                                                     </tr>
                                                 }
-                                            </tbody>
-                                        </table>
-                                    }
-                                    else if (InventoryTab == 1)
-                                    {
-                                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.82rem;">
-                                            <thead class="table-light text-secondary sticky-top">
-                                                <tr>
-                                                    <th>Lookalike Item</th>
-                                                    <th>Location</th>
-                                                    <th class="text-end">Qty</th>
-                                                    <th>Remarks</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                                else if (InventoryTab == 1)
+                                {
+                                    <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.83rem;">
+                                        <thead class="table-light text-secondary sticky-top" style="font-size: 0.73rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                            <tr>
+                                                <th>Lookalike Item</th>
+                                                <th>Location</th>
+                                                <th class="text-end pe-3">Qty</th>
+                                                <th>Remarks</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @if (!DashboardData.ReadyFinishLookalikes.Any())
+                                            {
+                                                <tr><td colspan="4" class="text-center py-4 text-muted small">No ready-finish lookalike stock found.</td></tr>
+                                            }
+                                            else
+                                            {
                                                 @foreach (var rfla in DashboardData.ReadyFinishLookalikes)
                                                 {
                                                     <tr>
-                                                        <td class="fw-bold">@rfla.ItemID</td>
+                                                        <td class="fw-bold text-primary">@rfla.ItemID</td>
                                                         <td>@rfla.StoreName</td>
-                                                        <td class="text-end fw-bold text-success">@rfla.NetQty.ToString("N0")</td>
+                                                        <td class="text-end pe-3 fw-bold text-success tabular-nums">@rfla.NetQty.ToString("N0")</td>
                                                         <td><small class="text-muted">@rfla.Remarks</small></td>
                                                     </tr>
                                                 }
-                                            </tbody>
-                                        </table>
-                                    }
-                                    else if (InventoryTab == 2)
-                                    {
-                                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.82rem;">
-                                            <thead class="table-light text-secondary sticky-top">
-                                                <tr>
-                                                    <th>Description</th>
-                                                    <th class="text-end">Qty</th>
-                                                    <th>Location</th>
-                                                    <th>Lot #</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                                else if (InventoryTab == 2)
+                                {
+                                    <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.83rem;">
+                                        <thead class="table-light text-secondary sticky-top" style="font-size: 0.73rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                            <tr>
+                                                <th>Description</th>
+                                                <th class="text-end pe-3">Qty</th>
+                                                <th>Location</th>
+                                                <th>Lot #</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @if (!DashboardData.SemiFinishStocks.Any())
+                                            {
+                                                <tr><td colspan="4" class="text-center py-4 text-muted small">No semi-finish stock available for this article.</td></tr>
+                                            }
+                                            else
+                                            {
                                                 @foreach (var sf in DashboardData.SemiFinishStocks)
                                                 {
                                                     <tr>
                                                         <td>@sf.Description</td>
-                                                        <td class="text-end fw-bold text-info">@sf.Qty.ToString("N0")</td>
+                                                        <td class="text-end pe-3 fw-bold text-info tabular-nums">@sf.Qty.ToString("N0")</td>
                                                         <td>@sf.StoreName</td>
                                                         <td><span class="badge bg-light text-dark border">@sf.LotNoManual</span></td>
                                                     </tr>
                                                 }
-                                            </tbody>
-                                        </table>
-                                    }
-                                    else
-                                    {
-                                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.82rem;">
-                                            <thead class="table-light text-secondary sticky-top">
-                                                <tr>
-                                                    <th>Lookalike Item</th>
-                                                    <th>Description</th>
-                                                    <th class="text-end">Qty</th>
-                                                    <th>Location</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                                else
+                                {
+                                    <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.83rem;">
+                                        <thead class="table-light text-secondary sticky-top" style="font-size: 0.73rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
+                                            <tr>
+                                                <th>Lookalike Item</th>
+                                                <th>Description</th>
+                                                <th class="text-end pe-3">Qty</th>
+                                                <th>Location</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @if (!DashboardData.SemiFinishLookalikes.Any())
+                                            {
+                                                <tr><td colspan="4" class="text-center py-4 text-muted small">No semi-finish lookalike stock found.</td></tr>
+                                            }
+                                            else
+                                            {
                                                 @foreach (var sfla in DashboardData.SemiFinishLookalikes)
                                                 {
                                                     <tr>
-                                                        <td class="fw-bold">@sfla.ItemID</td>
+                                                        <td class="fw-bold text-primary">@sfla.ItemID</td>
                                                         <td>@sfla.Description</td>
-                                                        <td class="text-end fw-bold text-info">@sfla.Qty.ToString("N0")</td>
+                                                        <td class="text-end pe-3 fw-bold text-info tabular-nums">@sfla.Qty.ToString("N0")</td>
                                                         <td>@sfla.StoreName</td>
                                                     </tr>
                                                 }
-                                            </tbody>
-                                        </table>
-                                    }
-                                </div>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
                             </div>
                         </div>
 
-                        <!-- CARD 5: Forgings & Raw Materials -->
-                        <div class="card border mb-3 shadow-sm rounded-3">
-                            <div class="card-header bg-light py-2 d-flex align-items-center justify-content-between">
-                                <span class="fw-bold text-dark" style="font-size: 0.88rem;">
-                                    <i class="fas fa-gem text-danger me-1"></i> Raw Material / Forgings Availability
-                                </span>
-                                <span class="badge bg-danger rounded-pill">@DashboardData.Forgings.Count Materials (@DashboardData.Summary.TotalForging.ToString("N0") Pcs)</span>
+                        <!-- CARD 5: Raw Material / Forgings Availability -->
+                        <div class="pp-panel">
+                            <div class="pp-panel-header">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="pp-panel-icon" style="background:#fef2f2;color:#dc2626;">
+                                        <i class="fas fa-gem"></i>
+                                    </span>
+                                    <span class="pp-panel-title">Raw Material / Forgings Availability</span>
+                                    <span class="badge bg-light text-dark border rounded-pill tabular-nums" style="font-size: 0.72rem;">
+                                        @DashboardData.Forgings.Count Materials &bull; @DashboardData.Summary.TotalForging.ToString("N0") Pcs
+                                    </span>
+                                </div>
+                                <button type="button" class="btn btn-xs pp-mini-btn" @onclick="PrintRMLinkedReport" title="Print RM Linked Lots Report">
+                                    <i class="fas fa-print text-secondary me-1"></i>Print RM
+                                </button>
                             </div>
-                            <div class="card-body p-0 table-responsive" style="max-height: 190px; overflow-y: auto;">
+                            <div class="table-responsive" style="max-height: 205px; overflow-y: auto;">
                                 <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.84rem;">
-                                    <thead class="table-light text-secondary sticky-top" style="font-size: 0.75rem; text-transform: uppercase;">
+                                    <thead class="table-light text-secondary sticky-top" style="font-size: 0.74rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
                                         <tr>
                                             <th>Material Code</th>
-                                            <th class="text-end">Shelf Qty</th>
+                                            <th class="text-end pe-3">Shelf Qty</th>
                                             <th>Location</th>
                                             <th>Status</th>
                                             <th class="text-center">Cross Demand</th>
@@ -631,7 +772,10 @@
                                         @if (!DashboardData.Forgings.Any())
                                         {
                                             <tr>
-                                                <td colspan="5" class="text-center py-3 text-muted small">No raw materials or forgings linked to this article.</td>
+                                                <td colspan="5" class="text-center py-4 text-muted small">
+                                                    <i class="fas fa-cubes d-block mb-1 opacity-50"></i>
+                                                    No raw materials or forgings with available shelf balance.
+                                                </td>
                                             </tr>
                                         }
                                         else
@@ -640,21 +784,21 @@
                                             {
                                                 <ContextMenuTrigger MenuId="forgContextMenu" Data="forg" WrapperTag="tr" class="@(forg.IsInactive ? "table-secondary text-muted" : "")">
                                                     <td class="fw-bold">@forg.MaterialID</td>
-                                                    <td class="text-end fw-bold text-danger">@forg.ShelfQty.ToString("N0")</td>
+                                                    <td class="text-end pe-3 fw-bold text-danger tabular-nums">@forg.ShelfQty.ToString("N0")</td>
                                                     <td>@forg.LocationDisplay</td>
                                                     <td>
                                                         @if (forg.IsInactive)
                                                         {
-                                                            <span class="badge bg-secondary">Inactive</span>
+                                                            <span class="badge bg-secondary-subtle text-secondary border">Inactive</span>
                                                         }
                                                         else
                                                         {
-                                                            <span class="badge bg-success">Active</span>
+                                                            <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
                                                         }
                                                     </td>
                                                     <td class="text-center">
-                                                        <button type="button" class="btn btn-xs btn-outline-primary" @onclick="@(() => OpenCrossDemandModal(forg.RMID, forg.MaterialID))" title="View other items sharing this material">
-                                                            <i class="fas fa-list-tree me-1"></i> Breakdown
+                                                        <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2" @onclick="@(() => OpenCrossDemandModal(forg.RMID, forg.MaterialID))" title="View other items sharing this material">
+                                                            <i class="fas fa-sitemap me-1"></i>Breakdown
                                                         </button>
                                                     </td>
                                                 </ContextMenuTrigger>
@@ -665,37 +809,38 @@
                             </div>
                         </div>
 
-                        <!-- CARD 6 & 7: Routing, Makers & Quality Logs (Tabbed) -->
-                        <div class="card border mb-3 shadow-sm rounded-3">
-                            <div class="card-header bg-light py-2">
-                                <ul class="nav nav-pills nav-fill bg-white p-1 rounded-3 border" style="font-size: 0.8rem;">
+                        <!-- CARD 6: Process Routing, Makers, Catalog & Complaints -->
+                        <div class="pp-panel">
+                            <div class="px-3 pt-3 pb-2">
+                                <ul class="nav nav-pills nav-fill pp-pill-tabs" style="font-size: 0.78rem;">
                                     <li class="nav-item">
-                                        <button class="nav-link py-1 @(DetailsTab == 0 ? "active bg-primary text-white" : "text-secondary")" @onclick="() => DetailsTab = 0">
-                                            <i class="fas fa-sitemap me-1"></i> Process Routing (@DashboardData.ProcessRoutings.Count)
+                                        <button type="button" class="nav-link py-1 @(DetailsTab == 0 ? "active" : "")" @onclick="() => DetailsTab = 0">
+                                            <i class="fas fa-sitemap me-1"></i>Routing (@DashboardData.ProcessRoutings.Count)
                                         </button>
                                     </li>
                                     <li class="nav-item">
-                                        <button class="nav-link py-1 @(DetailsTab == 1 ? "active bg-primary text-white" : "text-secondary")" @onclick="() => DetailsTab = 1">
-                                            <i class="fas fa-users-cog me-1"></i> Assigned Makers (@DashboardData.MakerRates.Count)
+                                        <button type="button" class="nav-link py-1 @(DetailsTab == 1 ? "active" : "")" @onclick="() => DetailsTab = 1">
+                                            <i class="fas fa-users-cog me-1"></i>Makers (@DashboardData.MakerRates.Count)
                                         </button>
                                     </li>
                                     <li class="nav-item">
-                                        <button class="nav-link py-1 @(DetailsTab == 2 ? "active bg-primary text-white" : "text-secondary")" @onclick="() => DetailsTab = 2">
-                                            <i class="fas fa-tag me-1"></i> Customer Catalog (@DashboardData.CustomerCatalogs.Count)
+                                        <button type="button" class="nav-link py-1 @(DetailsTab == 2 ? "active" : "")" @onclick="() => DetailsTab = 2">
+                                            <i class="fas fa-tag me-1"></i>Catalog (@DashboardData.CustomerCatalogs.Count)
                                         </button>
                                     </li>
                                     <li class="nav-item">
-                                        <button class="nav-link py-1 @(DetailsTab == 3 ? "active bg-primary text-white" : "text-secondary")" @onclick="() => DetailsTab = 3">
-                                            <i class="fas fa-triangle-exclamation me-1"></i> Complaints (@DashboardData.Complaints.Count)
+                                        <button type="button" class="nav-link py-1 @(DetailsTab == 3 ? "active" : "")" @onclick="() => DetailsTab = 3">
+                                            <i class="fas fa-triangle-exclamation me-1"></i>Complaints (@DashboardData.Complaints.Count)
                                         </button>
                                     </li>
                                 </ul>
                             </div>
-                            <div class="card-body p-0 table-responsive" style="max-height: 200px; overflow-y: auto;">
+
+                            <div class="table-responsive" style="max-height: 215px; overflow-y: auto;">
                                 @if (DetailsTab == 0)
                                 {
-                                    <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.82rem;">
-                                        <thead class="table-light text-secondary sticky-top">
+                                    <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.83rem;">
+                                        <thead class="table-light text-secondary sticky-top" style="font-size: 0.73rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
                                             <tr>
                                                 <th>Seq #</th>
                                                 <th>Process Description</th>
@@ -703,21 +848,28 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            @foreach (var proc in DashboardData.ProcessRoutings)
+                                            @if (!DashboardData.ProcessRoutings.Any())
                                             {
-                                                <tr>
-                                                    <td><span class="badge bg-light text-dark border">@proc.SNo</span></td>
-                                                    <td class="fw-bold">@proc.Description</td>
-                                                    <td class="text-end">@proc.Rate.ToString("N2")</td>
-                                                </tr>
+                                                <tr><td colspan="3" class="text-center py-4 text-muted small">No process routing defined for this article.</td></tr>
+                                            }
+                                            else
+                                            {
+                                                @foreach (var proc in DashboardData.ProcessRoutings)
+                                                {
+                                                    <tr>
+                                                        <td><span class="badge bg-light text-dark border tabular-nums">@proc.SNo</span></td>
+                                                        <td class="fw-semibold">@proc.Description</td>
+                                                        <td class="text-end tabular-nums">@proc.Rate.ToString("N2")</td>
+                                                    </tr>
+                                                }
                                             }
                                         </tbody>
                                     </table>
                                 }
                                 else if (DetailsTab == 1)
                                 {
-                                    <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.82rem;">
-                                        <thead class="table-light text-secondary sticky-top">
+                                    <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.83rem;">
+                                        <thead class="table-light text-secondary sticky-top" style="font-size: 0.73rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
                                             <tr>
                                                 <th>Maker / Vendor</th>
                                                 <th>Process</th>
@@ -725,21 +877,28 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            @foreach (var mkr in DashboardData.MakerRates)
+                                            @if (!DashboardData.MakerRates.Any())
                                             {
-                                                <tr>
-                                                    <td class="fw-bold">@mkr.MakerName</td>
-                                                    <td>@mkr.ProcessDescription</td>
-                                                    <td class="text-end">@mkr.RateDisplay</td>
-                                                </tr>
+                                                <tr><td colspan="3" class="text-center py-4 text-muted small">No maker rate assignments configured.</td></tr>
+                                            }
+                                            else
+                                            {
+                                                @foreach (var mkr in DashboardData.MakerRates)
+                                                {
+                                                    <tr>
+                                                        <td class="fw-semibold">@mkr.MakerName</td>
+                                                        <td>@mkr.ProcessDescription</td>
+                                                        <td class="text-end tabular-nums">@mkr.RateDisplay</td>
+                                                    </tr>
+                                                }
                                             }
                                         </tbody>
                                     </table>
                                 }
                                 else if (DetailsTab == 2)
                                 {
-                                    <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.82rem;">
-                                        <thead class="table-light text-secondary sticky-top">
+                                    <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.83rem;">
+                                        <thead class="table-light text-secondary sticky-top" style="font-size: 0.73rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
                                             <tr>
                                                 <th>Customer</th>
                                                 <th>Item ID</th>
@@ -748,22 +907,29 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            @foreach (var cat in DashboardData.CustomerCatalogs)
+                                            @if (!DashboardData.CustomerCatalogs.Any())
                                             {
-                                                <tr>
-                                                    <td><span class="badge bg-light text-dark border">@cat.CustCode</span></td>
-                                                    <td class="fw-bold">@cat.ItemID</td>
-                                                    <td>@cat.OCR</td>
-                                                    <td class="text-end fw-bold">@cat.OrderedQty.ToString("N0")</td>
-                                                </tr>
+                                                <tr><td colspan="4" class="text-center py-4 text-muted small">No customer catalog cross-references found.</td></tr>
+                                            }
+                                            else
+                                            {
+                                                @foreach (var cat in DashboardData.CustomerCatalogs)
+                                                {
+                                                    <tr>
+                                                        <td><span class="badge bg-light text-dark border">@cat.CustCode</span></td>
+                                                        <td class="fw-semibold">@cat.ItemID</td>
+                                                        <td>@cat.OCR</td>
+                                                        <td class="text-end fw-bold tabular-nums">@cat.OrderedQty.ToString("N0")</td>
+                                                    </tr>
+                                                }
                                             }
                                         </tbody>
                                     </table>
                                 }
                                 else
                                 {
-                                    <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.82rem;">
-                                        <thead class="table-light text-secondary sticky-top">
+                                    <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.83rem;">
+                                        <thead class="table-light text-secondary sticky-top" style="font-size: 0.73rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
                                             <tr>
                                                 <th>Complaint #</th>
                                                 <th>Description</th>
@@ -774,7 +940,7 @@
                                             @if (!DashboardData.Complaints.Any())
                                             {
                                                 <tr>
-                                                    <td colspan="3" class="text-center py-3 text-muted small">No quality complaints recorded for this article.</td>
+                                                    <td colspan="3" class="text-center py-4 text-muted small">No quality complaints recorded for this article.</td>
                                                 </tr>
                                             }
                                             else
@@ -785,8 +951,8 @@
                                                         <td class="fw-bold text-danger">@comp.ComplaintNo</td>
                                                         <td>@comp.Description</td>
                                                         <td class="text-end">
-                                                            <button type="button" class="btn btn-xs btn-outline-danger" @onclick="@(() => PrintComplaint(comp.EntryID))">
-                                                                <i class="fas fa-print me-1"></i> Print
+                                                            <button type="button" class="btn btn-xs btn-outline-danger rounded-pill px-2" @onclick="@(() => PrintComplaint(comp.EntryID))">
+                                                                <i class="fas fa-print me-1"></i>Print
                                                             </button>
                                                         </td>
                                                     </tr>
@@ -799,20 +965,18 @@
                         </div>
 
                     </div>
-
                 </div>
             }
             else if (!IsLoading)
             {
-                <div class="text-center py-5">
-                    <div class="mb-3 text-muted opacity-50" style="font-size: 3.5rem;">
+                <div class="pp-empty-hero text-center py-5">
+                    <div class="pp-empty-icon mx-auto mb-3">
                         <i class="fas fa-bullseye"></i>
                     </div>
-                    <h5 class="fw-bold text-secondary">Select an Article to View Production Planning Intelligence</h5>
-                    <p class="text-muted small">Choose a Customer &amp; Article above to calculate demand, shop floor pipeline, and available inventory.</p>
+                    <h5 class="fw-bold text-dark mb-1">Select an Article to View Production Planning Intelligence</h5>
+                    <p class="text-muted small mb-0">Pick a Customer &amp; Article above to inspect live demand, shop floor WIP, open POs, inventory, and forgings.</p>
                 </div>
             }
-
         </div>
     </div>
 </div>
@@ -900,7 +1064,7 @@
 
 <ContextMenu Id="forgContextMenu" Template="Win11Style">
     <Item OnClick="@((e) => OpenCrossDemandModal((e.Data as ForgingRawMaterialItem)?.RMID ?? 0, (e.Data as ForgingRawMaterialItem)?.MaterialID ?? string.Empty))">
-        <span class="win11-icon"><i class="fas fa-list-tree text-primary"></i></span>
+        <span class="win11-icon"><i class="fas fa-sitemap text-primary"></i></span>
         <span class="win11-menu-item">View Competing Demand</span>
     </Item>
     <Item OnClick="@((e) => PrintRMLinkedReport())">
@@ -914,99 +1078,618 @@
     </Item>
 </ContextMenu>
 
-<!-- ── CROSS DEMAND BREAKDOWN MODAL ─────────────────────────────────── -->
+<!-- ── ISOLATED COMPETING DEMAND MODAL (immune to site.css .modal overrides) ── -->
 @if (ShowCrossDemandModal)
 {
-    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.5);">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
-            <div class="modal-content border-0 shadow-lg" style="border-radius: 12px;">
-                <div class="modal-header bg-light py-2">
-                    <h6 class="modal-title fw-bold text-primary">
-                        <i class="fas fa-list-tree me-1"></i> Competing Demand for Material: @ActiveForgingCode
-                    </h6>
-                    <button type="button" class="btn-close" @onclick="() => ShowCrossDemandModal = false"></button>
+    <div class="pp-modal-backdrop" @onclick="() => ShowCrossDemandModal = false">
+        <div class="pp-modal-dialog" style="max-width: 820px;" @onclick:stopPropagation="true">
+            <div class="pp-modal-header">
+                <div class="d-flex align-items-center gap-3 min-w-0">
+                    <div class="pp-panel-icon" style="background:#fef2f2;color:#dc2626;width:36px;height:36px;font-size:0.95rem;">
+                        <i class="fas fa-sitemap"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h6 class="fw-bold text-dark mb-0 text-truncate">Competing Demand: @ActiveForgingCode</h6>
+                        <small class="text-muted">Click any competing article to jump directly to its planning board</small>
+                    </div>
                 </div>
-                <div class="modal-body p-3">
-                    <p class="small text-muted mb-2">Other active customer order articles consuming this raw material batch:</p>
-                    <div class="table-responsive" style="max-height: 300px;">
-                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.85rem;">
-                            <thead class="table-light text-secondary">
+                <button type="button" class="pp-modal-close-btn" @onclick="() => ShowCrossDemandModal = false" title="Close">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="pp-modal-body">
+                @if (IsCrossDemandLoading)
+                {
+                    <div class="text-center py-5 text-muted">
+                        <i class="fas fa-spinner fa-spin fa-lg mb-2 d-block"></i>
+                        Loading competing demand...
+                    </div>
+                }
+                else
+                {
+                    <div class="pp-modal-table-wrap">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.86rem;">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.74rem; text-transform: uppercase; z-index: 2;">
                                 <tr>
                                     <th>Item Code</th>
                                     <th>Item Name</th>
                                     <th class="text-end">Un-Shipped Demand</th>
+                                    <th class="text-center" style="width: 90px;">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @if (!CrossDemandItems.Any())
                                 {
                                     <tr>
-                                        <td colspan="3" class="text-center py-3 text-muted small">No other articles are competing for this raw material.</td>
+                                        <td colspan="4" class="text-center py-4 text-muted small">
+                                            No other active order articles are competing for this raw material.
+                                        </td>
                                     </tr>
                                 }
                                 else
                                 {
                                     @foreach (var c in CrossDemandItems)
                                     {
-                                        <tr>
-                                            <td class="fw-bold text-primary">@c.ItemID</td>
+                                        <tr style="cursor: pointer;" @onclick="() => JumpToArticleAsync(c.ItemID)">
+                                            <td class="fw-bold text-primary text-nowrap">@c.ItemID</td>
                                             <td>@c.ItemName</td>
-                                            <td class="text-end fw-bold text-danger">@c.UnshippedQty.ToString("N0") Pcs</td>
+                                            <td class="text-end fw-bold text-danger tabular-nums">@c.UnshippedQty.ToString("N0") Pcs</td>
+                                            <td class="text-center">
+                                                <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2" @onclick:stopPropagation="true" @onclick="() => JumpToArticleAsync(c.ItemID)">
+                                                    <i class="fas fa-arrow-up-right-from-square me-1"></i>Open
+                                                </button>
+                                            </td>
                                         </tr>
                                     }
                                 }
                             </tbody>
                         </table>
                     </div>
-                </div>
-                <div class="modal-footer py-2 bg-light">
-                    <button type="button" class="btn btn-sm btn-secondary" @onclick="() => ShowCrossDemandModal = false">Close</button>
-                </div>
+                }
+            </div>
+            <div class="pp-modal-footer">
+                <span class="small text-muted tabular-nums">
+                    @CrossDemandItems.Count competing articles &bull; @CrossDemandItems.Sum(x => x.UnshippedQty).ToString("N0") pcs unshipped
+                </span>
+                <button type="button" class="btn btn-sm btn-secondary rounded-pill px-3" @onclick="() => ShowCrossDemandModal = false">Close</button>
             </div>
         </div>
     </div>
 }
 
+<!-- ── ISOLATED MEDIA PREVIEW MODAL (Picture / Tech Drawing) ────────────── -->
 @if (ShowMediaModal)
 {
-    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.6); z-index: 10500;" @onclick="() => ShowMediaModal = false">
-        <div class="modal-dialog modal-xl modal-dialog-centered" style="max-height: 90vh; margin: 1.5rem auto;" @onclick:stopPropagation="true">
-            <div class="modal-content border-0 shadow-lg" style="border-radius: 12px; overflow: hidden; max-height: 90vh;">
-                <div class="modal-header py-2 bg-light border-bottom">
-                    <h6 class="modal-title fw-bold mb-0">
-                        <i class="fas @(MediaIsPdf ? "fa-file-pdf text-danger" : "fa-image text-primary") me-2"></i>@MediaModalTitle
-                    </h6>
-                    <div class="d-flex align-items-center gap-2">
-                        <a href="@MediaDataUrl" download="@MediaFileName" class="btn btn-sm btn-outline-primary">
-                            <i class="fas fa-download me-1"></i> Download
-                        </a>
-                        <button type="button" class="btn btn-sm btn-danger" @onclick="() => ShowMediaModal = false">
-                            <i class="fas fa-times me-1"></i> Close
-                        </button>
+    <div class="pp-modal-backdrop" @onclick="() => ShowMediaModal = false">
+        <div class="pp-modal-dialog" style="max-width: 1120px;" @onclick:stopPropagation="true">
+            <div class="pp-modal-header">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <i class="fas @(MediaIsPdf ? "fa-file-pdf text-danger" : "fa-image text-primary") fa-lg"></i>
+                    <h6 class="fw-bold mb-0 text-dark text-truncate">@MediaModalTitle</h6>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <a href="@MediaDataUrl" download="@MediaFileName" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                        <i class="fas fa-download me-1"></i>Download
+                    </a>
+                    <button type="button" class="pp-modal-close-btn" @onclick="() => ShowMediaModal = false" title="Close">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="pp-modal-body text-center" style="background: #f1f5f9;">
+                @if (MediaIsPdf)
+                {
+                    <iframe src="@MediaDataUrl" style="width: 100%; height: 68vh; border: none; border-radius: 10px; background: #ffffff;"></iframe>
+                }
+                else
+                {
+                    <div style="overflow: auto; max-height: 70vh;">
+                        <img src="@MediaDataUrl" alt="@MediaModalTitle" class="img-fluid rounded-3 shadow-sm" style="max-height: 68vh; object-fit: contain; background: #ffffff;" />
                     </div>
-                </div>
-                <div class="modal-body p-2 bg-dark bg-opacity-10 text-center" style="max-height: 70vh; overflow: auto;">
-                    @if (MediaIsPdf)
-                    {
-                        <iframe src="@MediaDataUrl" style="width: 100%; height: 65vh; border: none; border-radius: 6px;"></iframe>
-                    }
-                    else
-                    {
-                        <img src="@MediaDataUrl" alt="@MediaModalTitle" class="img-fluid rounded shadow-sm" style="max-height: 72vh; object-fit: contain;" />
-                    }
-                </div>
+                }
             </div>
         </div>
     </div>
 }
 
 <style>
-    .btn-xs { padding: 0.15rem 0.45rem; font-size: 0.75rem; border-radius: 4px; }
-    .blazored-typeahead { height: 35px !important; font-size: 0.85rem !important; padding-top: 0 !important; padding-bottom: 0 !important; box-sizing: border-box !important; }
+    .pp-canvas {
+        background: #f8fafc;
+        min-height: calc(100vh - 70px);
+    }
+
+    .pp-surface {
+        background: transparent;
+    }
+
+    .pp-hero-badge {
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        background: #eff6ff;
+        color: #1d4ed8;
+        border: 1px solid #dbeafe;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.15rem;
+        flex-shrink: 0;
+    }
+
+    .pp-page-title {
+        font-size: 1.28rem;
+        color: #0f172a;
+        letter-spacing: -0.015em;
+    }
+
+    .pp-sync-pill {
+        background: #f0fdf4;
+        color: #15803d;
+        border: 1px solid #bbf7d0;
+        border-radius: 999px;
+        padding: 2px 9px;
+        font-size: 0.7rem;
+        font-weight: 600;
+    }
+
+    .pp-tool-btn {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        color: #334155;
+        font-size: 0.77rem;
+        font-weight: 600;
+        border-radius: 999px;
+        padding: 4px 11px;
+    }
+
+    .pp-tool-btn:hover:not(:disabled) {
+        background: #f1f5f9;
+        border-color: #cbd5e1;
+        color: #0f172a;
+    }
+
+    .pp-refresh-btn {
+        background: #0f172a;
+        border: 1px solid #0f172a;
+        color: #ffffff;
+        font-size: 0.78rem;
+        font-weight: 600;
+        border-radius: 999px;
+        padding: 5px 14px;
+    }
+
+    .pp-refresh-btn:hover:not(:disabled) {
+        background: #1e293b;
+        color: #ffffff;
+    }
+
+    .pp-filter-bar {
+        background: #ffffff;
+        border: 1px solid rgba(226, 232, 240, 0.9);
+        border-radius: 14px;
+        padding: 12px 14px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        position: relative !important;
+        z-index: 9999 !important;
+    }
+
+    .pp-grid-content {
+        position: relative !important;
+        z-index: 1 !important;
+    }
+
+    .pp-kpi-strip {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    @@media (max-width: 1399.98px) {
+        .pp-kpi-strip {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
+    @@media (max-width: 767.98px) {
+        .pp-kpi-strip {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @@media (max-width: 479.98px) {
+        .pp-kpi-strip {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .pp-kpi-card {
+        background: #ffffff;
+        border-radius: 14px;
+        border: 1px solid rgba(226, 232, 240, 0.9);
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        padding: 13px 14px;
+    }
+
+    .pp-kpi-deficit {
+        background: #fff5f5;
+        border-color: #fecaca;
+    }
+
+    .pp-kpi-surplus {
+        background: #f0fdf4;
+        border-color: #bbf7d0;
+    }
+
+    .pp-kpi-label {
+        font-size: 0.7rem;
+        font-weight: 700;
+        color: #64748b;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+
+    .pp-kpi-badge {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.8rem;
+        flex-shrink: 0;
+    }
+
+    .pp-kpi-value {
+        font-size: 1.28rem;
+        font-weight: 700;
+        color: #0f172a;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+        margin-bottom: 4px;
+    }
+
+    .pp-kpi-unit {
+        font-size: 0.76rem;
+        font-weight: 500;
+        color: #64748b;
+    }
+
+    .pp-kpi-sub {
+        font-size: 0.73rem;
+        color: #64748b;
+    }
+
+    .pp-progress-track {
+        width: 100%;
+        height: 5px;
+        border-radius: 999px;
+        background: #e2e8f0;
+        overflow: hidden;
+    }
+
+    .pp-progress-fill {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 0.25s ease;
+    }
+
+    .pp-panel {
+        background: #ffffff;
+        border-radius: 16px;
+        border: 1px solid rgba(226, 232, 240, 0.9);
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        overflow: hidden;
+    }
+
+    .pp-panel-header {
+        padding: 11px 14px;
+        border-bottom: 1px solid #f1f5f9;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .pp-panel-icon {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.8rem;
+        flex-shrink: 0;
+    }
+
+    .pp-panel-title {
+        font-size: 0.9rem;
+        font-weight: 700;
+        color: #0f172a;
+    }
+
+    .pp-mini-btn {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        color: #334155;
+        font-weight: 600;
+        border-radius: 999px;
+        padding: 2px 9px;
+    }
+
+    .pp-mini-btn:hover:not(:disabled) {
+        background: #e2e8f0;
+        color: #0f172a;
+    }
+
+    .pp-pill-tabs {
+        background: #f1f5f9;
+        border-radius: 10px;
+        padding: 3px;
+        gap: 3px;
+    }
+
+    .pp-pill-tabs .nav-link {
+        color: #475569;
+        font-weight: 600;
+        border-radius: 8px;
+        padding: 4px 8px;
+    }
+
+    .pp-pill-tabs .nav-link.active {
+        background: #ffffff;
+        color: #1d4ed8;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    /* Clean Segmented Filter Controls */
+    .pp-seg-group {
+        display: inline-flex;
+        align-items: center;
+        background: #f1f5f9;
+        border-radius: 8px;
+        padding: 2px;
+        gap: 2px;
+        height: 28px;
+    }
+
+    .pp-seg-btn {
+        border: none;
+        background: transparent;
+        color: #475569;
+        font-size: 0.74rem;
+        font-weight: 600;
+        padding: 0 9px;
+        height: 24px;
+        border-radius: 6px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        white-space: nowrap;
+        transition: background-color 0.12s ease, color 0.12s ease;
+    }
+
+    .pp-seg-btn:hover:not(.active) {
+        color: #0f172a;
+        background: rgba(255, 255, 255, 0.6);
+    }
+
+    .pp-seg-btn.active {
+        background: #ffffff;
+        color: #0f172a;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+    }
+
+    .pp-seg-btn.active-reg {
+        color: #1d4ed8;
+    }
+
+    .pp-seg-btn.active-rwk {
+        color: #b45309;
+    }
+
+    .pp-search-box {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        background: #ffffff;
+        width: 190px;
+    }
+
+    .pp-search-box:focus-within {
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.12);
+    }
+
+    .pp-search-box input {
+        border: none;
+        outline: none;
+        background: transparent;
+        font-size: 0.76rem;
+        color: #0f172a;
+        width: 100%;
+        padding: 0;
+    }
+
+    .pp-date-input {
+        height: 28px;
+        padding: 0 7px;
+        font-size: 0.74rem;
+        color: #334155;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        width: 122px;
+        outline: none;
+    }
+
+    .pp-date-input:focus {
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.12);
+    }
+
+    /* Clean Row Accent Strips (avoids Bootstrap border-3 4-sided box bug) */
+    .pp-clean-table > tbody > tr > td {
+        border-bottom: 1px solid #eef2f6;
+    }
+
+    tr.pp-row-regular > td:first-child {
+        box-shadow: inset 3px 0 0 #3b82f6;
+    }
+
+    tr.pp-row-rework > td {
+        background-color: #fffbeb !important;
+    }
+
+    tr.pp-row-rework > td:first-child {
+        box-shadow: inset 3px 0 0 #f59e0b;
+    }
+
+    tr.pp-row-rework:hover > td {
+        background-color: #fef3c7 !important;
+    }
+
+    tr.pp-row-overdue > td {
+        background-color: #fff8f8 !important;
+    }
+
+    tr.pp-row-overdue > td:first-child {
+        box-shadow: inset 3px 0 0 #ef4444;
+    }
+
+    tr.pp-row-overdue:hover > td {
+        background-color: #fee2e2 !important;
+    }
+
+    tr.pp-row-selected > td {
+        background-color: #fef9c3 !important;
+    }
+
+    tr.pp-row-selected > td:first-child {
+        box-shadow: inset 3px 0 0 #eab308;
+    }
+
+    .pp-empty-hero {
+        background: #ffffff;
+        border: 1px dashed #cbd5e1;
+        border-radius: 16px;
+    }
+
+    .pp-empty-icon {
+        width: 64px;
+        height: 64px;
+        border-radius: 18px;
+        background: #eff6ff;
+        color: #2563eb;
+        font-size: 1.8rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .tabular-nums {
+        font-variant-numeric: tabular-nums;
+    }
+
+    .btn-xs {
+        padding: 0.16rem 0.48rem;
+        font-size: 0.74rem;
+        border-radius: 6px;
+    }
+
+    /* BlazoredTypeahead sizing symmetry (matches btn-sm / 35px) */
+    .blazored-typeahead { height: 35px !important; font-size: 0.85rem !important; padding: 0 !important; box-sizing: border-box !important; }
     .blazored-typeahead__input, .blazored-typeahead__controls { height: 33px !important; padding-top: 0 !important; padding-bottom: 0 !important; box-sizing: border-box !important; font-size: 0.85rem !important; }
     .blazored-typeahead__input-mask, .blazored-typeahead__input-mask-wrapper { height: 33px !important; display: flex !important; align-items: center !important; box-sizing: border-box !important; max-width: 100% !important; font-size: 0.85rem !important; }
-    .blazored-typeahead__results { max-height: 250px !important; overflow-y: auto !important; z-index: 10000 !important; }
+    .blazored-typeahead__results { max-height: 280px !important; overflow-y: auto !important; z-index: 10000 !important; }
+
+    /* Win11 Context Menu rules */
     .win11-section-header { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: #6c757d; padding: 4px 12px; }
     .win11-icon { width: 16px; text-align: center; }
     .win11-context-menu-container, .blazor-context-menu { max-height: 40vh !important; overflow-y: auto !important; }
+
+    /* Isolated Modal (immune to site.css .modal.fade.show.d-block bugs) */
+    .pp-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.55);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+        z-index: 10500;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+    }
+
+    .pp-modal-dialog {
+        background: #ffffff;
+        border-radius: 16px;
+        border: 1px solid rgba(226, 232, 240, 0.9);
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+        width: 95%;
+        max-height: 88vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .pp-modal-header {
+        padding: 14px 18px;
+        border-bottom: 1px solid #e2e8f0;
+        background: #fcfdff;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .pp-modal-close-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 1px solid #e2e8f0;
+        background: #f1f5f9;
+        color: #475569;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .pp-modal-close-btn:hover {
+        background: #fee2e2;
+        border-color: #fecaca;
+        color: #dc2626;
+    }
+
+    .pp-modal-body {
+        padding: 16px 18px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+    }
+
+    .pp-modal-table-wrap {
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        overflow: auto;
+        max-height: 55vh;
+        flex: 1 1 auto;
+    }
+
+    .pp-modal-footer {
+        padding: 12px 18px;
+        border-top: 1px solid #e2e8f0;
+        background: #fcfdff;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
 </style>

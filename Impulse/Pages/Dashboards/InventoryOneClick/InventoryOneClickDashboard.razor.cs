@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading.Tasks;
 using DataAccessLibrary.Models.ViewModels.Dashboards;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Constants;
 using Impulse.Services;
 using Impulse.Services.Dashboards;
 using Impulse.Services.Production;
@@ -284,22 +285,22 @@ namespace Impulse.Pages.Dashboards.InventoryOneClick
                 {
                     case "A1_BilledNotClosed":
                         await PrintReceivingMilestoneAsync(
-                            "ReceivingList_Milestore_Billed_NotClosed.rpt",
-                            "{VVendReceivingList.LotNo} <> '0' and (not IsNull({VVendReceivingList.MPB_D_EntryID}) and {VVendReceivingList.MPB_D_EntryID} > 0) and (IsNull({VVendReceivingList.DispatchListNo}) or Trim({VVendReceivingList.DispatchListNo}) = '') and (IsNull({VVendReceivingList.TTRFD_EntryID}) or {VVendReceivingList.TTRFD_EntryID} = 0) and {VVendReceivingList.IsLotClosed} = false",
+                            ReportNames.Production.ReceivingList_Milestone_Billed_NotClosed,
+                            "{VVendReceivingList.MilestoneBucket} = 'Billed_NotClosed' and {VVendReceivingList.IsLastInBucket} = true",
                             "Billed - Not Closed");
                         break;
 
                     case "A2_OpenLotsNonBilled":
                         await PrintReceivingMilestoneAsync(
-                            "ReceivingList_Milestore_OpenLots.rpt",
-                            "{VVendReceivingList.LotNo} <> '0' and (IsNull({VVendReceivingList.MPB_D_EntryID}) or {VVendReceivingList.MPB_D_EntryID} = 0) and (IsNull({VVendReceivingList.DispatchListNo}) or Trim({VVendReceivingList.DispatchListNo}) = '') and (IsNull({VVendReceivingList.TTRFD_EntryID}) or {VVendReceivingList.TTRFD_EntryID} = 0) and {VVendReceivingList.IsLotClosed} = false",
+                            ReportNames.Production.ReceivingList_Milestone_OpenLots,
+                            "{VVendReceivingList.MilestoneBucket} = 'Open_NonBilled' and {VVendReceivingList.IsLastInBucket} = true",
                             "Open Lots (Non-Billed)");
                         break;
 
                     case "A3_CloseLotsNonBilled":
                         await PrintReceivingMilestoneAsync(
-                            "ReceivingList_NonBilled_Mature.rpt",
-                            "{VVendReceivingList.LotNo} <> '0' and (IsNull({VVendReceivingList.MPB_D_EntryID}) or {VVendReceivingList.MPB_D_EntryID} = 0) and ((not IsNull({VVendReceivingList.DispatchListNo}) and Trim({VVendReceivingList.DispatchListNo}) <> '') or (not IsNull({VVendReceivingList.TTRFD_EntryID}) and {VVendReceivingList.TTRFD_EntryID} > 0) or {VVendReceivingList.IsLotClosed} = true)",
+                            ReportNames.Production.ReceivingList_NonBilled_Mature,
+                            "{VVendReceivingList.MilestoneBucket} = 'Close_NonBilled' and {VVendReceivingList.IsLastInBucket} = true",
                             "Close Lots (Non-Billed)");
                         break;
 
@@ -311,7 +312,7 @@ namespace Impulse.Pages.Dashboards.InventoryOneClick
                     case "A5_OpenStockLots":
                         await ReportNavigationService.PrintReportAsync(new ReportRequest
                         {
-                            ReportName = "RunningLotsStock.rpt",
+                            ReportName = ReportNames.Production.RunningLotsStock,
                             SelectionFormula = "{VRunningLots.OrderNo} IN ['Stock-Order', 'Stock-OrderIss']"
                         });
                         break;
@@ -319,7 +320,7 @@ namespace Impulse.Pages.Dashboards.InventoryOneClick
                     case "A6_RunningAgainstOrders":
                         await ReportNavigationService.PrintReportAsync(new ReportRequest
                         {
-                            ReportName = "RunningLots_Value.rpt",
+                            ReportName = ReportNames.Production.RunningLots_Value,
                             SelectionFormula = "NOT ({VRunningLots.OrderNo} IN ['Stock-Order', 'Stock-OrderIss'])"
                         });
                         break;
@@ -327,7 +328,7 @@ namespace Impulse.Pages.Dashboards.InventoryOneClick
                     case "B1_OpenMakerPO_Orders":
                         await ReportNavigationService.PrintReportAsync(new ReportRequest
                         {
-                            ReportName = "InventoryOneClick_Maker_Open_POs.rpt",
+                            ReportName = ReportNames.Production.InventoryOneClick_Maker_Open_POs,
                             SelectionFormula = "NOT ({VItemOpenPOs_Ex.OrderNo} IN ['Stock-Order', 'Stock-OrderIss', 'Stock']) and Trim({VItemOpenPOs_Ex.OrderNo}) <> ''"
                         });
                         break;
@@ -335,7 +336,7 @@ namespace Impulse.Pages.Dashboards.InventoryOneClick
                     case "B2_OpenMakerPO_Stock":
                         await ReportNavigationService.PrintReportAsync(new ReportRequest
                         {
-                            ReportName = "InventoryOneClick_Maker_Open_POs.rpt",
+                            ReportName = ReportNames.Production.InventoryOneClick_Maker_Open_POs,
                             SelectionFormula = "({VItemOpenPOs_Ex.OrderNo} IN ['Stock-Order', 'Stock-OrderIss', 'Stock'] or IsNull({VItemOpenPOs_Ex.OrderNo}) or Trim({VItemOpenPOs_Ex.OrderNo}) = '')"
                         });
                         break;
@@ -343,7 +344,7 @@ namespace Impulse.Pages.Dashboards.InventoryOneClick
                     case "B3_OverdueMakerPO_Orders":
                         await ReportNavigationService.PrintReportAsync(new ReportRequest
                         {
-                            ReportName = "InventoryOneClick_Maker_Open_POs.rpt",
+                            ReportName = ReportNames.Production.InventoryOneClick_Maker_Open_POs,
                             SelectionFormula = "NOT ({VItemOpenPOs_Ex.OrderNo} IN ['Stock-Order', 'Stock-OrderIss', 'Stock']) and Trim({VItemOpenPOs_Ex.OrderNo}) <> '' and Date({VItemOpenPOs_Ex.ReturnDT}) < CurrentDate"
                         });
                         break;
@@ -351,7 +352,7 @@ namespace Impulse.Pages.Dashboards.InventoryOneClick
                     case "B4_OverdueMakerPO_Stock":
                         await ReportNavigationService.PrintReportAsync(new ReportRequest
                         {
-                            ReportName = "InventoryOneClick_Maker_Open_POs.rpt",
+                            ReportName = ReportNames.Production.InventoryOneClick_Maker_Open_POs,
                             SelectionFormula = "({VItemOpenPOs_Ex.OrderNo} IN ['Stock-Order', 'Stock-OrderIss', 'Stock'] or IsNull({VItemOpenPOs_Ex.OrderNo}) or Trim({VItemOpenPOs_Ex.OrderNo}) = '') and Date({VItemOpenPOs_Ex.ReturnDT}) < CurrentDate"
                         });
                         break;
@@ -369,7 +370,7 @@ namespace Impulse.Pages.Dashboards.InventoryOneClick
                     case "C5_RawMaterial":
                         await ReportNavigationService.PrintReportAsync(new ReportRequest
                         {
-                            ReportName = "RMList_Value.rpt",
+                            ReportName = ReportNames.Production.RMList_Value,
                             SelectionFormula = "{VRM.QtyInStock} > 0"
                         });
                         break;
@@ -444,8 +445,8 @@ namespace Impulse.Pages.Dashboards.InventoryOneClick
         {
             bool isDispatch = rowKey == "A4_DispatchNotShipped";
             string reportName = isDispatch
-                ? "InventoryOneClick_DispatchNotShipped.rpt"
-                : "InventoryOneClick_ShippedNotClosed.rpt";
+                ? ReportNames.Production.InventoryOneClick_DispatchNotShipped
+                : ReportNames.Production.InventoryOneClick_ShippedNotClosed;
 
             string formula = string.Empty;
             if (FilterFrom.HasValue && FilterTo.HasValue)

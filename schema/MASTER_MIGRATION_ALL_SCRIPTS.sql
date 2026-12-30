@@ -14026,34 +14026,151 @@ BEGIN
         (15, 'C4_SFMGoods',              'C', 'Store & Inventory Position',     'SFM Goods',                    'Items', @StoreId_SFMGoods,  'SFM Goods'),
         (16, 'C5_RawMaterial',           'C', 'Store & Inventory Position',     'Raw Material',                 'Items', NULL,               'Raw Material');
 
-    -- Populate A1, A2, A3
-    ;WITH VrdBuckets AS (
+    -- Populate A1, A2, A3 (Unified ProcessMaturityMapping + band checkpoint + Store/Dispatch/Closed + last entry per lot/bucket)
+    DECLARE @ClosingProcID INT = ISNULL((
+        SELECT TOP 1 TRY_CAST(LTRIM(RTRIM(gd.DataValue)) AS INT)
+        FROM dbo.GeneralData gd WITH (NOLOCK)
+        WHERE gd.DataName = 'ReceivingList_ClosingProcessID'
+          AND TRY_CAST(LTRIM(RTRIM(gd.DataValue)) AS INT) > 0
+    ), 19);
+
+    IF OBJECT_ID('tempdb..#MatPoints') IS NOT NULL DROP TABLE #MatPoints;
+    CREATE TABLE #MatPoints (ProcessID INT NOT NULL PRIMARY KEY);
+    INSERT INTO #MatPoints (ProcessID)
+    SELECT DISTINCT MaturityProcessID FROM dbo.ProcessMaturityMapping WITH (NOLOCK) WHERE MaturityProcessID IS NOT NULL
+    UNION
+    SELECT @ClosingProcID;
+
+    IF OBJECT_ID('tempdb..#ItemProcTarget') IS NOT NULL DROP TABLE #ItemProcTarget;
+    CREATE TABLE #ItemProcTarget (
+        ItemID       VARCHAR(100) NOT NULL,
+        ProcessID    INT NOT NULL,
+        TargetMatSNO INT NULL,
+        PRIMARY KEY (ItemID, ProcessID)
+    );
+    ;WITH ItemProcAgg AS (
+        SELECT ItemID, ProcessID, MAX(SNO) AS SNO
+        FROM dbo.ItemProcesses WITH (NOLOCK)
+        GROUP BY ItemID, ProcessID
+    ),
+    ItemProcWin AS (
         SELECT
+            ip.ItemID,
+            ip.ProcessID,
+            MIN(CASE WHEN mp.ProcessID IS NOT NULL THEN ip.SNO END)
+                OVER (
+                    PARTITION BY ip.ItemID
+                    ORDER BY ip.SNO ASC, CASE WHEN mp.ProcessID IS NOT NULL THEN 0 ELSE 1 END ASC
+                    ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING
+                ) AS NextMatSNO,
+            MAX(CASE WHEN ip.ProcessID = @ClosingProcID THEN ip.SNO END)
+                OVER (PARTITION BY ip.ItemID) AS CloseSNO
+        FROM ItemProcAgg ip
+        LEFT JOIN #MatPoints mp ON mp.ProcessID = ip.ProcessID
+    )
+    INSERT INTO #ItemProcTarget (ItemID, ProcessID, TargetMatSNO)
+    SELECT
+        ip.ItemID,
+        ip.ProcessID,
+        COALESCE(mappedMat.SNO, CASE WHEN pmm.ProcessID IS NULL THEN ip.NextMatSNO END, ip.CloseSNO) AS TargetMatSNO
+    FROM ItemProcWin ip
+    LEFT JOIN dbo.ProcessMaturityMapping pmm WITH (NOLOCK) ON pmm.ProcessID = ip.ProcessID
+    LEFT JOIN ItemProcAgg mappedMat ON mappedMat.ItemID = ip.ItemID AND mappedMat.ProcessID = pmm.MaturityProcessID;
+
+    IF OBJECT_ID('tempdb..#CloseMat') IS NOT NULL DROP TABLE #CloseMat;
+    CREATE TABLE #CloseMat (
+        ItemID   VARCHAR(100) NOT NULL PRIMARY KEY,
+        CloseSNO INT NOT NULL
+    );
+    INSERT INTO #CloseMat (ItemID, CloseSNO)
+    SELECT ItemID, MAX(SNO) AS CloseSNO
+    FROM dbo.ItemProcesses WITH (NOLOCK)
+    WHERE ProcessID = @ClosingProcID
+    GROUP BY ItemID;
+
+    IF OBJECT_ID('tempdb..#LotFlags') IS NOT NULL DROP TABLE #LotFlags;
+    CREATE TABLE #LotFlags (
+        LotNo          VARCHAR(100) NOT NULL PRIMARY KEY,
+        MaxLotSNO      INT NULL,
+        HasClosingProc BIT NOT NULL,
+        HasDispatch    BIT NOT NULL,
+        HasFinishStore BIT NOT NULL,
+        HasSFStore     BIT NOT NULL,
+        IsLotClosed    BIT NOT NULL
+    );
+    INSERT INTO #LotFlags (LotNo, MaxLotSNO, HasClosingProc, HasDispatch, HasFinishStore, HasSFStore, IsLotClosed)
+    SELECT
+        vrd.LotNo,
+        MAX(ip.SNO) AS MaxLotSNO,
+        CAST(MAX(CASE WHEN vr.ProcessID = @ClosingProcID THEN 1 ELSE 0 END) AS BIT) AS HasClosingProc,
+        CAST(MAX(CASE WHEN dld.VRD_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasDispatch,
+        CAST(MAX(CASE WHEN trf.VRD_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasFinishStore,
+        CAST(MAX(CASE WHEN ltd.VRD_From_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasSFStore,
+        CAST(MAX(CASE WHEN lc.LotNo IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS IsLotClosed
+    FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
+    INNER JOIN dbo.VendReceived vr WITH (NOLOCK) ON vrd.RefID = vr.EntryID
+    LEFT JOIN dbo.ItemProcesses ip WITH (NOLOCK) ON ip.ItemID = vrd.ItemCode AND ip.ProcessID = vr.ProcessID
+    LEFT JOIN (SELECT DISTINCT VRD_RefID FROM dbo.DispatchListDetail_VRD WITH (NOLOCK) WHERE VRD_RefID IS NOT NULL) dld ON dld.VRD_RefID = vrd.EntryID
+    LEFT JOIN (SELECT DISTINCT VRD_RefID FROM dbo.TransferredToReadyFinishLotsDetail WITH (NOLOCK) WHERE VRD_RefID IS NOT NULL) trf ON trf.VRD_RefID = vrd.EntryID
+    LEFT JOIN (SELECT DISTINCT VRD_From_RefID FROM dbo.LotTransferDetails WITH (NOLOCK) WHERE SOO_RefID IS NOT NULL AND SOO_RefID > 0) ltd ON ltd.VRD_From_RefID = vrd.EntryID
+    LEFT JOIN (SELECT DISTINCT LotNo FROM dbo.Lots_Closed WITH (NOLOCK) WHERE LotNo IS NOT NULL) lc ON lc.LotNo = vrd.LotNo
+    WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+    GROUP BY vrd.LotNo;
+
+    ;WITH Classified AS (
+        SELECT
+            vrd.LotNo,
+            vrd.EntryID AS VRD_EntryID,
+            vr.DT,
+            CAST(ISNULL(vrd.RcvdQty, 0) AS DECIMAL(18, 2)) AS RcvdQty,
+            CAST(ISNULL(NULLIF(vid.Rate, 0), ISNULL(vrd.Rate, 0)) AS DECIMAL(18, 4)) AS Rate,
             CASE
-                WHEN b.VRD_RefID IS NOT NULL AND cl.LotNo IS NULL THEN 'A1_BilledNotClosed'
-                WHEN b.VRD_RefID IS NULL AND cl.LotNo IS NULL THEN 'A2_OpenLotsNonBilled'
-                WHEN b.VRD_RefID IS NULL AND cl.LotNo IS NOT NULL THEN 'A3_CloseLotsNonBilled'
+                WHEN b.VRD_RefID IS NOT NULL AND IsMatured.Val = 0 THEN 'A1_BilledNotClosed'
+                WHEN b.VRD_RefID IS NULL     AND IsMatured.Val = 0 THEN 'A2_OpenLotsNonBilled'
+                WHEN b.VRD_RefID IS NULL     AND IsMatured.Val = 1 THEN 'A3_CloseLotsNonBilled'
                 ELSE NULL
-            END AS RowKey,
-            COUNT(DISTINCT vrd.LotNo) AS LotCount,
-            SUM(CAST(ISNULL(vrd.RcvdQty, 0) AS DECIMAL(18, 2))) AS TotalQty,
-            SUM(CAST(ISNULL(vrd.RcvdQty, 0) AS DECIMAL(18, 2))
-                * CAST(ISNULL(NULLIF(vid.Rate, 0), ISNULL(vrd.Rate, 0)) AS DECIMAL(18, 4))) AS TotalValue
+            END AS RowKey
         FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
         INNER JOIN dbo.VendReceived vr WITH (NOLOCK) ON vrd.RefID = vr.EntryID
-        LEFT JOIN dbo.VendIssdDetail vid WITH (NOLOCK) ON vrd.Issue_RefID = vid.EntryID
+        INNER JOIN dbo.Makers m WITH (NOLOCK) ON vr.VendID = m.VendID
+        INNER JOIN dbo.Processes p WITH (NOLOCK) ON vr.ProcessID = p.ProcessID
+        INNER JOIN dbo.Items i WITH (NOLOCK) ON vrd.ItemCode = i.ItemID
+        INNER JOIN #LotFlags lf ON lf.LotNo = vrd.LotNo
+        LEFT JOIN #ItemProcTarget ipt ON ipt.ItemID = vrd.ItemCode AND ipt.ProcessID = vr.ProcessID
+        LEFT JOIN #CloseMat cm ON cm.ItemID = vrd.ItemCode
         LEFT JOIN #BilledVRD b ON vrd.EntryID = b.VRD_RefID
-        LEFT JOIN #ClosedLots cl ON vrd.LotNo = cl.LotNo
-        WHERE vrd.LotNo IS NOT NULL
-          AND vrd.LotNo <> '0'
-          AND (@FromBound IS NULL OR vr.DT >= @FromBound)
-          AND (@ToBoundExcl IS NULL OR vr.DT < @ToBoundExcl)
-        GROUP BY CASE
-                WHEN b.VRD_RefID IS NOT NULL AND cl.LotNo IS NULL THEN 'A1_BilledNotClosed'
-                WHEN b.VRD_RefID IS NULL AND cl.LotNo IS NULL THEN 'A2_OpenLotsNonBilled'
-                WHEN b.VRD_RefID IS NULL AND cl.LotNo IS NOT NULL THEN 'A3_CloseLotsNonBilled'
-                ELSE NULL
-            END
+        LEFT JOIN dbo.VendIssdDetail vid WITH (NOLOCK) ON vrd.Issue_RefID = vid.EntryID
+        CROSS APPLY (
+            SELECT CASE
+                WHEN lf.HasDispatch = 1 OR lf.HasFinishStore = 1 OR lf.HasSFStore = 1 OR lf.IsLotClosed = 1 OR lf.HasClosingProc = 1 THEN 1
+                WHEN COALESCE(ipt.TargetMatSNO, cm.CloseSNO) IS NOT NULL AND lf.MaxLotSNO >= COALESCE(ipt.TargetMatSNO, cm.CloseSNO) THEN 1
+                ELSE 0
+            END AS Val
+        ) IsMatured
+        WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+    ),
+    LastPerBucketLot AS (
+        SELECT
+            RowKey,
+            LotNo,
+            DT,
+            RcvdQty,
+            Rate,
+            ROW_NUMBER() OVER (PARTITION BY RowKey, LotNo ORDER BY DT DESC, VRD_EntryID DESC) AS rn
+        FROM Classified
+        WHERE RowKey IS NOT NULL
+    ),
+    VrdBuckets AS (
+        SELECT
+            RowKey,
+            COUNT(*) AS LotCount,
+            SUM(RcvdQty) AS TotalQty,
+            SUM(RcvdQty * Rate) AS TotalValue
+        FROM LastPerBucketLot
+        WHERE rn = 1
+          AND (@FromBound IS NULL OR DT >= @FromBound)
+          AND (@ToBoundExcl IS NULL OR DT < @ToBoundExcl)
+        GROUP BY RowKey
     )
     UPDATE s
     SET s.RecordCount = ISNULL(vb.LotCount, 0),
@@ -14365,53 +14482,154 @@ BEGIN
 
     IF @RowKey IN ('A1_BilledNotClosed', 'A2_OpenLotsNonBilled', 'A3_CloseLotsNonBilled')
     BEGIN
-        IF OBJECT_ID('tempdb..#DClosedLots') IS NOT NULL DROP TABLE #DClosedLots;
-        CREATE TABLE #DClosedLots (LotNo VARCHAR(100) NOT NULL PRIMARY KEY);
-        INSERT INTO #DClosedLots (LotNo)
-        SELECT DISTINCT vrd.LotNo FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
-        INNER JOIN dbo.DispatchListDetail_VRD dld WITH (NOLOCK) ON vrd.EntryID = dld.VRD_RefID
-        WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+        DECLARE @DClosingProcID INT = ISNULL((
+            SELECT TOP 1 TRY_CAST(LTRIM(RTRIM(gd.DataValue)) AS INT)
+            FROM dbo.GeneralData gd WITH (NOLOCK)
+            WHERE gd.DataName = 'ReceivingList_ClosingProcessID'
+              AND TRY_CAST(LTRIM(RTRIM(gd.DataValue)) AS INT) > 0
+        ), 19);
+
+        IF OBJECT_ID('tempdb..#DMatPoints') IS NOT NULL DROP TABLE #DMatPoints;
+        CREATE TABLE #DMatPoints (ProcessID INT NOT NULL PRIMARY KEY);
+        INSERT INTO #DMatPoints (ProcessID)
+        SELECT DISTINCT MaturityProcessID FROM dbo.ProcessMaturityMapping WITH (NOLOCK) WHERE MaturityProcessID IS NOT NULL
         UNION
-        SELECT DISTINCT vrd.LotNo FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
-        INNER JOIN dbo.TransferredToReadyFinishLotsDetail trf WITH (NOLOCK) ON vrd.EntryID = trf.VRD_RefID
-        WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
-        UNION
-        SELECT DISTINCT LotNo FROM dbo.Lots_Closed WITH (NOLOCK)
-        WHERE LotNo IS NOT NULL AND LotNo <> '0';
+        SELECT @DClosingProcID;
+
+        IF OBJECT_ID('tempdb..#DItemProcTarget') IS NOT NULL DROP TABLE #DItemProcTarget;
+        CREATE TABLE #DItemProcTarget (
+            ItemID       VARCHAR(100) NOT NULL,
+            ProcessID    INT NOT NULL,
+            TargetMatSNO INT NULL,
+            PRIMARY KEY (ItemID, ProcessID)
+        );
+        ;WITH ItemProcAgg AS (
+            SELECT ItemID, ProcessID, MAX(SNO) AS SNO
+            FROM dbo.ItemProcesses WITH (NOLOCK)
+            GROUP BY ItemID, ProcessID
+        ),
+        ItemProcWin AS (
+            SELECT
+                ip.ItemID,
+                ip.ProcessID,
+                MIN(CASE WHEN mp.ProcessID IS NOT NULL THEN ip.SNO END)
+                    OVER (
+                        PARTITION BY ip.ItemID
+                        ORDER BY ip.SNO ASC, CASE WHEN mp.ProcessID IS NOT NULL THEN 0 ELSE 1 END ASC
+                        ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING
+                    ) AS NextMatSNO,
+                MAX(CASE WHEN ip.ProcessID = @DClosingProcID THEN ip.SNO END)
+                    OVER (PARTITION BY ip.ItemID) AS CloseSNO
+            FROM ItemProcAgg ip
+            LEFT JOIN #DMatPoints mp ON mp.ProcessID = ip.ProcessID
+        )
+        INSERT INTO #DItemProcTarget (ItemID, ProcessID, TargetMatSNO)
+        SELECT
+            ip.ItemID,
+            ip.ProcessID,
+            COALESCE(mappedMat.SNO, CASE WHEN pmm.ProcessID IS NULL THEN ip.NextMatSNO END, ip.CloseSNO) AS TargetMatSNO
+        FROM ItemProcWin ip
+        LEFT JOIN dbo.ProcessMaturityMapping pmm WITH (NOLOCK) ON pmm.ProcessID = ip.ProcessID
+        LEFT JOIN ItemProcAgg mappedMat ON mappedMat.ItemID = ip.ItemID AND mappedMat.ProcessID = pmm.MaturityProcessID;
+
+        IF OBJECT_ID('tempdb..#DCloseMat') IS NOT NULL DROP TABLE #DCloseMat;
+        CREATE TABLE #DCloseMat (ItemID VARCHAR(100) NOT NULL PRIMARY KEY, CloseSNO INT NOT NULL);
+        INSERT INTO #DCloseMat (ItemID, CloseSNO)
+        SELECT ItemID, MAX(SNO) FROM dbo.ItemProcesses WITH (NOLOCK) WHERE ProcessID = @DClosingProcID GROUP BY ItemID;
 
         IF OBJECT_ID('tempdb..#DBilledVRD') IS NOT NULL DROP TABLE #DBilledVRD;
         CREATE TABLE #DBilledVRD (VRD_RefID INT NOT NULL PRIMARY KEY);
         INSERT INTO #DBilledVRD (VRD_RefID)
         SELECT DISTINCT VRD_RefID FROM dbo.MakerPostedBillsDetail_Receivings WITH (NOLOCK) WHERE VRD_RefID IS NOT NULL;
 
-        SELECT TOP 2000
-            CAST(ISNULL(vrd.LotNo, '') AS VARCHAR(100)) AS RefNo,
-            CAST(ISNULL(vrd.OrderNo, '') AS VARCHAR(100)) AS SecondaryRef,
-            CAST(ISNULL(m.VenderName, '') AS VARCHAR(150)) AS PartyOrLocation,
-            CAST(ISNULL(vrd.ItemCode, '') AS VARCHAR(100)) AS ItemCode,
-            CAST(ISNULL(i.ItemName, '') AS VARCHAR(250)) AS ItemName,
-            CAST(ISNULL(p.Description, '') AS VARCHAR(150)) AS ProcessOrStatus,
-            vr.DT AS ActivityDT,
-            CAST(ISNULL(vrd.RcvdQty, 0) AS DECIMAL(18, 2)) AS Qty,
-            CAST(ISNULL(NULLIF(vid.Rate, 0), ISNULL(vrd.Rate, 0)) AS DECIMAL(18, 4)) AS UnitRate,
-            CAST(ISNULL(vrd.RcvdQty, 0) AS DECIMAL(18, 2)) * CAST(ISNULL(NULLIF(vid.Rate, 0), ISNULL(vrd.Rate, 0)) AS DECIMAL(18, 4)) AS TotalValue
+        IF OBJECT_ID('tempdb..#DLotFlags') IS NOT NULL DROP TABLE #DLotFlags;
+        CREATE TABLE #DLotFlags (
+            LotNo          VARCHAR(100) NOT NULL PRIMARY KEY,
+            MaxLotSNO      INT NULL,
+            HasClosingProc BIT NOT NULL,
+            HasDispatch    BIT NOT NULL,
+            HasFinishStore BIT NOT NULL,
+            HasSFStore     BIT NOT NULL,
+            IsLotClosed    BIT NOT NULL
+        );
+        INSERT INTO #DLotFlags (LotNo, MaxLotSNO, HasClosingProc, HasDispatch, HasFinishStore, HasSFStore, IsLotClosed)
+        SELECT
+            vrd.LotNo,
+            MAX(ip.SNO) AS MaxLotSNO,
+            CAST(MAX(CASE WHEN vr.ProcessID = @DClosingProcID THEN 1 ELSE 0 END) AS BIT) AS HasClosingProc,
+            CAST(MAX(CASE WHEN dld.VRD_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasDispatch,
+            CAST(MAX(CASE WHEN trf.VRD_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasFinishStore,
+            CAST(MAX(CASE WHEN ltd.VRD_From_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasSFStore,
+            CAST(MAX(CASE WHEN lc.LotNo IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS IsLotClosed
         FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
         INNER JOIN dbo.VendReceived vr WITH (NOLOCK) ON vrd.RefID = vr.EntryID
-        LEFT JOIN dbo.VendIssdDetail vid WITH (NOLOCK) ON vrd.Issue_RefID = vid.EntryID
-        LEFT JOIN #DBilledVRD b ON vrd.EntryID = b.VRD_RefID
-        LEFT JOIN #DClosedLots cl ON vrd.LotNo = cl.LotNo
-        LEFT JOIN dbo.Makers m WITH (NOLOCK) ON vr.VendID = m.VendID
-        LEFT JOIN dbo.Items i WITH (NOLOCK) ON vrd.ItemCode = i.ItemID
-        LEFT JOIN dbo.Processes p WITH (NOLOCK) ON vr.ProcessID = p.ProcessID
+        LEFT JOIN dbo.ItemProcesses ip WITH (NOLOCK) ON ip.ItemID = vrd.ItemCode AND ip.ProcessID = vr.ProcessID
+        LEFT JOIN (SELECT DISTINCT VRD_RefID FROM dbo.DispatchListDetail_VRD WITH (NOLOCK) WHERE VRD_RefID IS NOT NULL) dld ON dld.VRD_RefID = vrd.EntryID
+        LEFT JOIN (SELECT DISTINCT VRD_RefID FROM dbo.TransferredToReadyFinishLotsDetail WITH (NOLOCK) WHERE VRD_RefID IS NOT NULL) trf ON trf.VRD_RefID = vrd.EntryID
+        LEFT JOIN (SELECT DISTINCT VRD_From_RefID FROM dbo.LotTransferDetails WITH (NOLOCK) WHERE SOO_RefID IS NOT NULL AND SOO_RefID > 0) ltd ON ltd.VRD_From_RefID = vrd.EntryID
+        LEFT JOIN (SELECT DISTINCT LotNo FROM dbo.Lots_Closed WITH (NOLOCK) WHERE LotNo IS NOT NULL) lc ON lc.LotNo = vrd.LotNo
         WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
-          AND (@FromBound IS NULL OR vr.DT >= @FromBound)
-          AND (@ToBoundExcl IS NULL OR vr.DT < @ToBoundExcl)
-          AND (
-              (@RowKey = 'A1_BilledNotClosed'    AND b.VRD_RefID IS NOT NULL AND cl.LotNo IS NULL)
-           OR (@RowKey = 'A2_OpenLotsNonBilled'  AND b.VRD_RefID IS NULL     AND cl.LotNo IS NULL)
-           OR (@RowKey = 'A3_CloseLotsNonBilled' AND b.VRD_RefID IS NULL     AND cl.LotNo IS NOT NULL)
-          )
-        ORDER BY vr.DT DESC, TotalValue DESC;
+        GROUP BY vrd.LotNo;
+
+        ;WITH Classified AS (
+            SELECT
+                vrd.LotNo,
+                vrd.OrderNo,
+                m.VenderName,
+                vrd.ItemCode,
+                i.ItemName,
+                p.Description AS ProcessName,
+                vr.DT,
+                vrd.EntryID AS VRD_EntryID,
+                CAST(ISNULL(vrd.RcvdQty, 0) AS DECIMAL(18, 2)) AS Qty,
+                CAST(ISNULL(NULLIF(vid.Rate, 0), ISNULL(vrd.Rate, 0)) AS DECIMAL(18, 4)) AS UnitRate,
+                CASE
+                    WHEN b.VRD_RefID IS NOT NULL AND IsMatured.Val = 0 THEN 'A1_BilledNotClosed'
+                    WHEN b.VRD_RefID IS NULL     AND IsMatured.Val = 0 THEN 'A2_OpenLotsNonBilled'
+                    WHEN b.VRD_RefID IS NULL     AND IsMatured.Val = 1 THEN 'A3_CloseLotsNonBilled'
+                    ELSE NULL
+                END AS RowKey
+            FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
+            INNER JOIN dbo.VendReceived vr WITH (NOLOCK) ON vrd.RefID = vr.EntryID
+            INNER JOIN dbo.Makers m WITH (NOLOCK) ON vr.VendID = m.VendID
+            INNER JOIN dbo.Processes p WITH (NOLOCK) ON vr.ProcessID = p.ProcessID
+            INNER JOIN dbo.Items i WITH (NOLOCK) ON vrd.ItemCode = i.ItemID
+            INNER JOIN #DLotFlags lf ON lf.LotNo = vrd.LotNo
+            LEFT JOIN #DItemProcTarget ipt ON ipt.ItemID = vrd.ItemCode AND ipt.ProcessID = vr.ProcessID
+            LEFT JOIN #DCloseMat cm ON cm.ItemID = vrd.ItemCode
+            LEFT JOIN #DBilledVRD b ON vrd.EntryID = b.VRD_RefID
+            LEFT JOIN dbo.VendIssdDetail vid WITH (NOLOCK) ON vrd.Issue_RefID = vid.EntryID
+            CROSS APPLY (
+                SELECT CASE
+                    WHEN lf.HasDispatch = 1 OR lf.HasFinishStore = 1 OR lf.HasSFStore = 1 OR lf.IsLotClosed = 1 OR lf.HasClosingProc = 1 THEN 1
+                    WHEN COALESCE(ipt.TargetMatSNO, cm.CloseSNO) IS NOT NULL AND lf.MaxLotSNO >= COALESCE(ipt.TargetMatSNO, cm.CloseSNO) THEN 1
+                    ELSE 0
+                END AS Val
+            ) IsMatured
+            WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+        ),
+        Ranked AS (
+            SELECT *,
+                   ROW_NUMBER() OVER (PARTITION BY RowKey, LotNo ORDER BY DT DESC, VRD_EntryID DESC) AS rn
+            FROM Classified
+            WHERE RowKey = @RowKey
+        )
+        SELECT TOP 2000
+            CAST(ISNULL(LotNo, '') AS VARCHAR(100)) AS RefNo,
+            CAST(ISNULL(OrderNo, '') AS VARCHAR(100)) AS SecondaryRef,
+            CAST(ISNULL(VenderName, '') AS VARCHAR(150)) AS PartyOrLocation,
+            CAST(ISNULL(ItemCode, '') AS VARCHAR(100)) AS ItemCode,
+            CAST(ISNULL(ItemName, '') AS VARCHAR(250)) AS ItemName,
+            CAST(ISNULL(ProcessName, '') AS VARCHAR(150)) AS ProcessOrStatus,
+            DT AS ActivityDT,
+            Qty,
+            UnitRate,
+            Qty * UnitRate AS TotalValue
+        FROM Ranked
+        WHERE rn = 1
+          AND (@FromBound IS NULL OR DT >= @FromBound)
+          AND (@ToBoundExcl IS NULL OR DT < @ToBoundExcl)
+        ORDER BY DT DESC, TotalValue DESC;
         RETURN;
     END
 
@@ -14646,4 +14864,331 @@ INNER JOIN dbo.Makers
 WHERE dbo.VendIssued.Closed = 0
   AND dbo.VendIssdDetail.LotNo = '0'
   AND (dbo.VendIssdDetail_ReturnDTs.IssQty + ISNULL(VMasterPOReturnToOriginatorWastage.Wastage, 0) - dbo.VendIssdDetail_ReturnDTs.RcvQty) > 0;
+GO
+
+-- ====================================================================================================
+-- Dedicated Milestone Receiving List View (Leaves dbo.VVendReceivingList 100% Untouched)
+-- Database-independent & Idempotent
+-- Supports: ProcessMaturityMapping + band/next maturity checkpoint (ItemProcesses.SNO)
+--           + Finish Store / Semi-Finish Store (SOO_RefID) / Dispatch / Lots_Closed
+--           + Last entry per (MilestoneBucket, LotNo)
+-- ====================================================================================================
+IF OBJECT_ID('dbo.ItemProcesses', 'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1
+       FROM sys.indexes
+       WHERE object_id = OBJECT_ID('dbo.ItemProcesses')
+         AND name = 'IX_ItemProcesses_ItemID_ProcessID_SNO'
+   )
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_ItemProcesses_ItemID_ProcessID_SNO
+        ON dbo.ItemProcesses (ItemID, ProcessID) INCLUDE (SNO);
+END
+GO
+
+IF OBJECT_ID('dbo.LotTransferDetails', 'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1
+       FROM sys.indexes
+       WHERE object_id = OBJECT_ID('dbo.LotTransferDetails')
+         AND name = 'IX_LotTransferDetails_VRDFrom_SOO'
+   )
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_LotTransferDetails_VRDFrom_SOO
+        ON dbo.LotTransferDetails (VRD_From_RefID) INCLUDE (SOO_RefID);
+END
+GO
+
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE OR ALTER VIEW [dbo].[VVendReceivingList_Milestone]
+AS
+WITH ClosingCfg AS (
+    SELECT ISNULL((
+        SELECT TOP 1 TRY_CAST(LTRIM(RTRIM(gd.DataValue)) AS INT)
+        FROM dbo.GeneralData gd
+        WHERE gd.DataName = 'ReceivingList_ClosingProcessID'
+          AND TRY_CAST(LTRIM(RTRIM(gd.DataValue)) AS INT) > 0
+    ), 19) AS ClosingProcID
+),
+MatPoints AS (
+    SELECT DISTINCT MaturityProcessID AS ProcessID
+    FROM dbo.ProcessMaturityMapping
+    WHERE MaturityProcessID IS NOT NULL
+    UNION
+    SELECT ClosingProcID AS ProcessID
+    FROM ClosingCfg
+),
+ItemProcAgg AS (
+    SELECT ItemID, ProcessID, MAX(SNO) AS SNO
+    FROM dbo.ItemProcesses
+    GROUP BY ItemID, ProcessID
+),
+ItemProcWin AS (
+    SELECT
+        ip.ItemID,
+        ip.ProcessID,
+        MIN(CASE WHEN mp.ProcessID IS NOT NULL THEN ip.SNO END)
+            OVER (
+                PARTITION BY ip.ItemID
+                ORDER BY ip.SNO ASC, CASE WHEN mp.ProcessID IS NOT NULL THEN 0 ELSE 1 END ASC
+                ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING
+            ) AS NextMatSNO,
+        MAX(CASE WHEN ip.ProcessID = cfg.ClosingProcID THEN ip.SNO END)
+            OVER (PARTITION BY ip.ItemID) AS CloseSNO
+    FROM ItemProcAgg ip
+    CROSS JOIN ClosingCfg cfg
+    LEFT JOIN MatPoints mp ON mp.ProcessID = ip.ProcessID
+),
+ItemProcTarget AS (
+    SELECT
+        ip.ItemID,
+        ip.ProcessID,
+        COALESCE(mappedMat.SNO, CASE WHEN pmm.ProcessID IS NULL THEN ip.NextMatSNO END, ip.CloseSNO) AS TargetMatSNO
+    FROM ItemProcWin ip
+    LEFT JOIN dbo.ProcessMaturityMapping pmm ON pmm.ProcessID = ip.ProcessID
+    LEFT JOIN ItemProcAgg mappedMat ON mappedMat.ItemID = ip.ItemID AND mappedMat.ProcessID = pmm.MaturityProcessID
+),
+LotFlags AS (
+    SELECT
+        vrd.LotNo,
+        MAX(ip.SNO) AS MaxLotSNO,
+        CAST(MAX(CASE WHEN vr.ProcessID = cfg.ClosingProcID THEN 1 ELSE 0 END) AS BIT) AS HasClosingProc,
+        CAST(MAX(CASE WHEN dld.VRD_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasDispatch,
+        CAST(MAX(CASE WHEN trf.VRD_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasFinishStore,
+        CAST(MAX(CASE WHEN ltd.VRD_From_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasSFStore,
+        CAST(MAX(CASE WHEN lc.LotNo IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS IsLotClosed,
+        MAX(vrd.EntryID) AS LastVRD_EntryID
+    FROM dbo.vendRcvdDetail vrd
+    INNER JOIN dbo.VendReceived vr ON vrd.RefID = vr.EntryID
+    CROSS JOIN ClosingCfg cfg
+    LEFT JOIN dbo.ItemProcesses ip ON ip.ItemID = vrd.ItemCode AND ip.ProcessID = vr.ProcessID
+    LEFT JOIN (SELECT DISTINCT VRD_RefID FROM dbo.DispatchListDetail_VRD WHERE VRD_RefID IS NOT NULL) dld ON dld.VRD_RefID = vrd.EntryID
+    LEFT JOIN (SELECT DISTINCT VRD_RefID FROM dbo.TransferredToReadyFinishLotsDetail WHERE VRD_RefID IS NOT NULL) trf ON trf.VRD_RefID = vrd.EntryID
+    LEFT JOIN (SELECT DISTINCT VRD_From_RefID FROM dbo.LotTransferDetails WHERE SOO_RefID IS NOT NULL AND SOO_RefID > 0) ltd ON ltd.VRD_From_RefID = vrd.EntryID
+    LEFT JOIN (SELECT DISTINCT LotNo FROM dbo.Lots_Closed WHERE LotNo IS NOT NULL) lc ON lc.LotNo = vrd.LotNo
+    WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+    GROUP BY vrd.LotNo
+),
+Classified AS (
+    SELECT
+        vrd.EntryID AS VRD_EntryID,
+        vrd.LotNo,
+        vr.DT,
+        lf.HasDispatch,
+        lf.HasFinishStore,
+        lf.IsLotClosed,
+        lf.LastVRD_EntryID,
+        CAST(mat.IsMat AS BIT) AS IsMatured,
+        CASE
+            WHEN mpb.VRD_RefID IS NOT NULL AND mat.IsMat = 0 THEN 'Billed_NotClosed'
+            WHEN mpb.VRD_RefID IS NULL     AND mat.IsMat = 0 THEN 'Open_NonBilled'
+            WHEN mpb.VRD_RefID IS NULL     AND mat.IsMat = 1 THEN 'Close_NonBilled'
+            ELSE 'Billed_Closed'
+        END AS MilestoneBucket
+    FROM dbo.vendRcvdDetail vrd
+    INNER JOIN dbo.VendReceived vr ON vrd.RefID = vr.EntryID
+    INNER JOIN dbo.Makers m ON vr.VendID = m.VendID
+    INNER JOIN dbo.Processes p ON vr.ProcessID = p.ProcessID
+    INNER JOIN dbo.Items i ON vrd.ItemCode = i.ItemID
+    INNER JOIN LotFlags lf ON lf.LotNo = vrd.LotNo
+    CROSS JOIN ClosingCfg cfg
+    LEFT JOIN ItemProcTarget ipt ON ipt.ItemID = vrd.ItemCode AND ipt.ProcessID = vr.ProcessID
+    LEFT JOIN ItemProcAgg closeMat ON closeMat.ItemID = vrd.ItemCode AND closeMat.ProcessID = cfg.ClosingProcID
+    LEFT JOIN (SELECT DISTINCT VRD_RefID FROM dbo.MakerPostedBillsDetail_Receivings WHERE VRD_RefID IS NOT NULL) mpb ON mpb.VRD_RefID = vrd.EntryID
+    CROSS APPLY (
+        SELECT CASE
+            WHEN lf.HasDispatch = 1 OR lf.HasFinishStore = 1 OR lf.HasSFStore = 1 OR lf.IsLotClosed = 1 OR lf.HasClosingProc = 1 THEN 1
+            WHEN COALESCE(ipt.TargetMatSNO, closeMat.SNO) IS NOT NULL AND lf.MaxLotSNO >= COALESCE(ipt.TargetMatSNO, closeMat.SNO) THEN 1
+            ELSE 0
+        END AS IsMat
+    ) mat
+    WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+),
+Ranked AS (
+    SELECT
+        VRD_EntryID,
+        HasDispatch,
+        HasFinishStore,
+        IsLotClosed,
+        LastVRD_EntryID,
+        IsMatured,
+        MilestoneBucket,
+        CAST(CASE
+            WHEN ROW_NUMBER() OVER (PARTITION BY MilestoneBucket, LotNo ORDER BY DT DESC, VRD_EntryID DESC) = 1 THEN 1
+            ELSE 0
+        END AS BIT) AS IsLastInBucket
+    FROM Classified
+)
+SELECT
+    vr.EntryID,
+    vr.VendID,
+    vr.DT,
+    vr.UserID,
+    vr.ProcessID,
+    vrd.RecieptID,
+    vrd.ItemCode,
+    vrd.RcvdQty,
+    vrd.Wastage,
+    vrd.LostQty,
+    m.VenderName,
+    m.VendID1,
+    CAST(CONVERT(varchar(10), vr.DT, 1) AS datetime) AS OnlyDT,
+    vrd.ReqAuth,
+    vr.Issuance_RefID,
+    p.Description,
+    ip.Scanning,
+    vrd.LotNo,
+    vrd.NextProcessID,
+    vrd.IssQty,
+    vrd.EntryID AS VRD_EntryID,
+    vrd.Opening_RefID,
+    i.CatID,
+    vrd.OrderNo,
+    vi.MasterPONo,
+    vrd.ReWorkLot,
+    FOrderItems.CompItemCode,
+    vrd.ReWorkQty,
+    fco.CustCode,
+    i.ItemName,
+    i.ItemSize,
+    i.SizeUnit,
+    i.Type,
+    i.GroupID,
+    ig.Description AS ItemGroup,
+    vr.EmpID,
+    T1.VRD_From_RefID,
+    vi.DT AS IssDT,
+    vid.IssQty AS Issuance_IssQty,
+    vid.RcvdQty AS Issuance_RcvdQty,
+    TEmp.Empoloyees,
+    TDL.VRD_RefID,
+    vid.ReturnDT,
+    TMPB.MPB_D_EntryID,
+    TMPB.BillNo,
+    fco.InternalRefNo,
+    FOrderItems.OrderQty,
+    vi.Closed,
+    vic.ItemID AS ComplaintItemID,
+    ll.Batch_No,
+    ll.Mill_Certificate_No,
+    i.TipSize,
+    vr.EntryDT,
+    emp.Phone1,
+    vhs.Hub_Name,
+    vhs.Supervisors,
+    ISNULL(TDL.DispatchQty, 0) AS DispatchQty,
+    ISNULL(TTRF.StoreTransferQty, 0) AS StoreTransferQty,
+    r.IsLotClosed,
+    vi.BillingDays,
+    vid.Rate,
+    TLotDispatch.DispatchListNo,
+    TTRFLD.TTRFD_EntryID,
+    CASE WHEN r.IsLotClosed = 0 THEN pLast.Description ELSE NULL END AS Lot_Current_Process,
+    TTotalRcvd.Total_Rcvd_Qty,
+    TTRFLD.Shelf_RefID,
+    TTRFLD.StoreName,
+    TTRFLD.RackNo,
+    TTRFLD.ShelfNo,
+    r.IsMatured AS IsClosingProcessReceived,
+    r.IsMatured AS IsMaturityProcessReceived,
+    r.IsMatured,
+    r.MilestoneBucket,
+    r.IsLastInBucket
+FROM Ranked r
+INNER JOIN dbo.vendRcvdDetail vrd ON vrd.EntryID = r.VRD_EntryID
+INNER JOIN dbo.VendReceived vr ON vr.EntryID = vrd.RefID
+INNER JOIN dbo.Makers m ON m.VendID = vr.VendID
+INNER JOIN dbo.Processes p ON p.ProcessID = vr.ProcessID
+INNER JOIN dbo.Items i ON i.ItemID = vrd.ItemCode
+LEFT OUTER JOIN dbo.Employees emp ON emp.empid = vr.EmpID
+LEFT OUTER JOIN dbo.Lots_List ll ON ll.LotNo = vrd.LotNo
+LEFT OUTER JOIN dbo.FCustomerOrders fco ON fco.OrderNo = vrd.OrderNo
+LEFT OUTER JOIN dbo.VItems_Complaints vic ON vic.ItemID = i.ItemID
+LEFT OUTER JOIN dbo.VendIssdDetail vid ON vid.EntryID = vrd.Issue_RefID
+LEFT OUTER JOIN dbo.VendIssued vi ON vi.EntryID = vid.RefID
+LEFT OUTER JOIN dbo.ItemGroups ig ON ig.ID = i.GroupID
+LEFT OUTER JOIN dbo.ItemProcesses ip
+    ON ip.ItemID = vrd.ItemCode
+   AND ip.ProcessID = vr.ProcessID
+LEFT OUTER JOIN dbo.ItemProcessGroups ipg ON ipg.ItemID = vrd.ItemCode
+LEFT OUTER JOIN dbo.ProcessGroupsProcesses pgp
+    ON pgp.Group_RefID = ipg.PG_RefID
+   AND pgp.Process_RefID = vr.ProcessID
+LEFT OUTER JOIN dbo.VHubSupervisors vhs
+    ON vhs.GroupID = pgp.Group_RefID
+   AND vhs.Hub_Name = pgp.Hub_Name
+LEFT OUTER JOIN dbo.vendRcvdDetail vrdLast ON vrdLast.EntryID = r.LastVRD_EntryID
+LEFT OUTER JOIN dbo.VendReceived vrLast ON vrLast.EntryID = vrdLast.RefID
+LEFT OUTER JOIN dbo.Processes pLast ON pLast.ProcessID = vrLast.ProcessID
+OUTER APPLY (
+    SELECT TOP (1) mpbr.EntryID AS MPB_D_EntryID, mpbh.BillNo
+    FROM dbo.MakerPostedBillsDetail_Receivings mpbr
+    LEFT OUTER JOIN dbo.MakerPostedBills mpbh ON mpbh.EntryID = mpbr.MPB_RefID
+    WHERE mpbr.VRD_RefID = vrd.EntryID
+    ORDER BY mpbr.EntryID DESC
+) TMPB
+OUTER APPLY (
+    SELECT CAST(ISNULL(STRING_AGG(CAST(e2.Name AS VARCHAR(1000)), ', '), '') AS VARCHAR(1000)) AS Empoloyees
+    FROM dbo.VendReceived_Employees vre
+    INNER JOIN dbo.Employees e2 ON vre.EmpID = e2.empid
+    WHERE vre.VR_RefID = vr.EntryID
+) TEmp
+OUTER APPLY (
+    SELECT foi.CompItemCode, SUM(foi.Qty) AS OrderQty
+    FROM dbo.VFOrderItems foi
+    WHERE foi.OrderNo = vrd.OrderNo
+      AND foi.CompItemCode = vrd.ItemCode
+    GROUP BY foi.CompItemCode
+) FOrderItems
+OUTER APPLY (
+    SELECT TOP (1) ltd.VRD_From_RefID
+    FROM dbo.LotTransferDetails ltd
+    WHERE ltd.Type = 1
+      AND ltd.VRD_From_RefID = vrd.EntryID
+) T1
+OUTER APPLY (
+    SELECT dld.VRD_RefID, SUM(dld.Qty) AS DispatchQty
+    FROM dbo.DispatchListDetail_VRD dld
+    WHERE dld.VRD_RefID = vrd.EntryID
+    GROUP BY dld.VRD_RefID
+) TDL
+OUTER APPLY (
+    SELECT MAX(dl.DispatchListNo) AS DispatchListNo
+    FROM dbo.vendRcvdDetail vrd2
+    INNER JOIN dbo.DispatchListDetail_VRD dld2 ON vrd2.EntryID = dld2.VRD_RefID
+    INNER JOIN dbo.DispatchListDetail_Inners dldi ON dld2.DLDC_RefID = dldi.EntryID
+    INNER JOIN dbo.DispatchListDetails_Adv dlda ON dldi.RefID = dlda.EntryID
+    INNER JOIN dbo.DispatchList dl ON dlda.RefID = dl.EntryID
+    WHERE r.HasDispatch = 1
+      AND vrd2.LotNo = vrd.LotNo
+) TLotDispatch
+OUTER APPLY (
+    SELECT
+        MAX(trf.EntryID) AS TTRFD_EntryID,
+        MAX(pl.Shelf_RefID) AS Shelf_RefID,
+        MAX(pl.StoreName) AS StoreName,
+        MAX(pl.ShelfNo) AS ShelfNo,
+        MAX(pl.RackNo) AS RackNo
+    FROM dbo.vendRcvdDetail vrd3
+    INNER JOIN dbo.TransferredToReadyFinishLotsDetail trf ON vrd3.EntryID = trf.VRD_RefID
+    INNER JOIN dbo.TransferredToReadyFinishLots trfh ON trf.RefID = trfh.EntryID
+    LEFT OUTER JOIN dbo.VRcvItemsSimpleDetail_Placement pl ON trfh.EntryID = pl.TTRFLD_RefID
+    WHERE r.HasFinishStore = 1
+      AND vrd3.LotNo = vrd.LotNo
+) TTRFLD
+OUTER APPLY (
+    SELECT SUM(trf2.Qty) AS StoreTransferQty
+    FROM dbo.TransferredToReadyFinishLotsDetail trf2
+    WHERE r.HasFinishStore = 1
+      AND trf2.VRD_RefID = vrd.EntryID
+) TTRF
+OUTER APPLY (
+    SELECT SUM(vrd4.RcvdQty) AS Total_Rcvd_Qty
+    FROM dbo.vendRcvdDetail vrd4
+    WHERE vrd.Issue_RefID <> 0
+      AND vrd4.Issue_RefID = vrd.Issue_RefID
+) TTotalRcvd;
 GO

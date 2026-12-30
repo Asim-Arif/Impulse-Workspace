@@ -1,12 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using DataAccessLibrary.Models.ReportModels;
 using DataAccessLibrary.Models.ViewModels.Dashboard;
+using Impulse.Constants;
 using Impulse.Services;
 using Impulse.Services.Dashboard;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using Radzen;
 
 namespace Impulse.Pages.Dashboards.CommandCenter
@@ -25,9 +30,15 @@ namespace Impulse.Pages.Dashboards.CommandCenter
         [Inject]
         public NavigationManager NavigationManager { get; set; } = default!;
 
+        [Inject]
+        public IJSRuntime JSRuntime { get; set; } = default!;
+
         protected CommandCenterDashboardData Data { get; set; } = new();
         protected bool IsLoading { get; set; } = false;
         protected bool IsDataLoaded { get; set; } = false;
+        protected long ElapsedLoadMs { get; set; } = 0;
+        protected bool ShowWarningsPanel { get; set; } = false;
+        protected bool ShowConfiguredStations { get; set; } = false;
 
         // ── 2-Level Stock Drilldown Modal State ──────────────────────────────
         protected bool IsStockModalOpen { get; set; } = false;
@@ -54,6 +65,11 @@ namespace Impulse.Pages.Dashboards.CommandCenter
                     x.ItemID.Contains(ModalSearchText, StringComparison.OrdinalIgnoreCase) ||
                     x.ItemName.Contains(ModalSearchText, StringComparison.OrdinalIgnoreCase));
 
+        protected decimal AverageMonthlySalary =>
+            Data.HR.TotalActiveEmployees > 0
+                ? Data.HR.TotalMonthlyPayroll / Data.HR.TotalActiveEmployees
+                : 0m;
+
         protected override async Task OnInitializedAsync()
         {
             await RefreshDataAsync();
@@ -62,10 +78,15 @@ namespace Impulse.Pages.Dashboards.CommandCenter
         protected async Task RefreshDataAsync()
         {
             IsLoading = true;
+            var sw = Stopwatch.StartNew();
             try
             {
-                Data = await DashboardService.GetCommandCenterDataAsync();
+                Data = await DashboardService.GetCommandCenterDataAsync(includeMonthlyTrend: false);
                 IsDataLoaded = true;
+                if (!Data.LoadWarnings.Any())
+                {
+                    ShowWarningsPanel = false;
+                }
             }
             catch (Exception ex)
             {
@@ -79,9 +100,48 @@ namespace Impulse.Pages.Dashboards.CommandCenter
             }
             finally
             {
+                sw.Stop();
+                ElapsedLoadMs = sw.ElapsedMilliseconds;
                 IsLoading = false;
             }
         }
+
+        protected void ToggleWarningsPanel() => ShowWarningsPanel = !ShowWarningsPanel;
+
+        protected void NavigateToVisualAnalytics()
+        {
+            NavigationManager.NavigateTo("/dashboards/command-center-analytics");
+        }
+
+        // ── Formatting & Share Helpers ───────────────────────────────────────
+        protected static string FormatCompact(decimal value)
+        {
+            string sign = value < 0 ? "-" : string.Empty;
+            decimal abs = Math.Abs(value);
+            if (abs >= 1_000_000_000m) return $"{sign}Rs. {(abs / 1_000_000_000m):N2}B";
+            if (abs >= 1_000_000m) return $"{sign}Rs. {(abs / 1_000_000m):N2}M";
+            if (abs >= 1_000m) return $"{sign}Rs. {(abs / 1_000m):N1}K";
+            return $"{sign}Rs. {abs:N0}";
+        }
+
+        protected static string FormatExact(decimal value) => $"Rs. {value:N0}";
+
+        protected decimal GetTierSharePercent(decimal tierValue)
+        {
+            decimal total = Data.Stock.TotalInventoryValue;
+            if (total <= 0m || tierValue <= 0m) return 0m;
+            return Math.Min(100m, Math.Round((tierValue / total) * 100m, 1));
+        }
+
+        protected decimal GetStageSharePercent(long stageQty)
+        {
+            long total = Data.Production.RunningLotsQty;
+            if (total <= 0 || stageQty <= 0) return 0m;
+            return Math.Min(100m, Math.Round(((decimal)stageQty / total) * 100m, 1));
+        }
+
+        protected static string ToCssPercent(decimal value) =>
+            Math.Clamp(value, 0m, 100m).ToString("0.##", CultureInfo.InvariantCulture) + "%";
 
         // ── Inventory Modal Drilldowns ───────────────────────────────────────
         protected async Task OpenStockGroupModal(int stockType, string title)
@@ -153,8 +213,65 @@ namespace Impulse.Pages.Dashboards.CommandCenter
         {
             IsStockModalOpen = false;
             IsShowingItemDetail = false;
+            ModalSearchText = string.Empty;
             GroupSummaries.Clear();
             ItemDetails.Clear();
+        }
+
+        protected async Task ExportStockModalCsvAsync()
+        {
+            static string Esc(string? s)
+            {
+                if (string.IsNullOrEmpty(s)) return "";
+                return "\"" + s.Replace("\"", "\"\"") + "\"";
+            }
+
+            var sb = new StringBuilder();
+            string safeTitle = new string(ModalStockTitle.Where(c => char.IsLetterOrDigit(c) || c == '_').ToArray());
+            string fileName;
+
+            if (IsShowingItemDetail)
+            {
+                var rows = FilteredItemDetails.ToList();
+                if (rows.Count == 0) return;
+
+                sb.AppendLine("ItemID,ItemName,StockUnits,ValuationPKR");
+                foreach (var itm in rows)
+                {
+                    sb.AppendLine(string.Join(",",
+                        Esc(itm.ItemID),
+                        Esc(itm.ItemName),
+                        itm.TotalStock.ToString(CultureInfo.InvariantCulture),
+                        itm.TotalValue.ToString("0.00", CultureInfo.InvariantCulture)));
+                }
+                string safeGroup = new string(SelectedGroupName.Where(c => char.IsLetterOrDigit(c) || c == '_').ToArray());
+                fileName = $"{safeTitle}_{safeGroup}_{DateTime.Now:yyyyMMdd_HHmm}.csv";
+            }
+            else
+            {
+                var rows = FilteredGroupSummary.ToList();
+                if (rows.Count == 0) return;
+
+                sb.AppendLine("GroupID,GroupName,StockUnits,ValuationPKR");
+                foreach (var g in rows)
+                {
+                    sb.AppendLine(string.Join(",",
+                        g.GroupID.ToString(CultureInfo.InvariantCulture),
+                        Esc(g.GroupName),
+                        g.TotalStock.ToString(CultureInfo.InvariantCulture),
+                        g.TotalValue.ToString("0.00", CultureInfo.InvariantCulture)));
+                }
+                fileName = $"{safeTitle}_Groups_{DateTime.Now:yyyyMMdd_HHmm}.csv";
+            }
+
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("inventoryOneClickChart.downloadCsv", fileName, sb.ToString());
+            }
+            catch (JSDisconnectedException)
+            {
+                // Circuit closed; safe to ignore
+            }
         }
 
         // ── Reports Integration ──────────────────────────────────────────────
@@ -164,7 +281,7 @@ namespace Impulse.Pages.Dashboards.CommandCenter
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "CashBookReport.rpt",
+                    ReportName = ReportNames.Accounts.CashBookReport,
                     Parameters = new Dictionary<string, object>
                     {
                         { "@DTFrom", DateTime.Today },
@@ -194,7 +311,7 @@ namespace Impulse.Pages.Dashboards.CommandCenter
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "rptFOrderList.rpt",
+                    ReportName = ReportNames.Export.FOrderList,
                     SelectionFormula = "{VFOrderList.TotalShippedQty} < {VFOrderList.TotalOrderQty} AND (IsNull({VFOrderList.Cancelled}) OR {VFOrderList.Cancelled} = 0) AND {VFOrderList.CustCode} <> 'Stock'",
                     FormulaValues = new Dictionary<string, object>
                     {
@@ -221,7 +338,7 @@ namespace Impulse.Pages.Dashboards.CommandCenter
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "Payroll/rptEmpAbsentSheetSummary.rpt",
+                    ReportName = ReportNames.Payroll.EmpAbsentSheetSummary,
                     Parameters = new Dictionary<string, object>
                     {
                         { "@DTFrom", DateTime.Today },
@@ -247,7 +364,7 @@ namespace Impulse.Pages.Dashboards.CommandCenter
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "Payroll/rptEmpLoanBalance.rpt",
+                    ReportName = ReportNames.Payroll.EmpLoanBalance,
                     Parameters = new Dictionary<string, object>
                     {
                         { "@DT", DateTime.Today },
@@ -277,7 +394,7 @@ namespace Impulse.Pages.Dashboards.CommandCenter
 
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "TotalExport.rpt",
+                    ReportName = ReportNames.Export.TotalExport,
                     SelectionFormula = $"{{VTotalExport.DT}} in Date({fyFrom.Year}, {fyFrom.Month}, {fyFrom.Day}) to Date({fyTo.Year}, {fyTo.Month}, {fyTo.Day})",
                     FormulaValues = new Dictionary<string, object>
                     {
@@ -305,7 +422,7 @@ namespace Impulse.Pages.Dashboards.CommandCenter
                 string formula = processId > 0 ? $"{{VRunningLots.ProcessID}} = {processId}" : string.Empty;
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "RunningLots.rpt",
+                    ReportName = ReportNames.Production.RunningLots,
                     SelectionFormula = formula
                 });
             }
@@ -327,7 +444,7 @@ namespace Impulse.Pages.Dashboards.CommandCenter
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "ReWorkLots.rpt",
+                    ReportName = ReportNames.Production.ReWorkLots,
                     SelectionFormula = "{VVendRcvdDetailReWorkDetail.Qty} > {VVendRcvdDetailReWorkDetail.IssQty}"
                 });
             }
@@ -349,7 +466,7 @@ namespace Impulse.Pages.Dashboards.CommandCenter
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "Maker_Open_POs.rpt"
+                    ReportName = ReportNames.Production.Maker_Open_POs
                 });
             }
             catch (Exception ex)
@@ -370,7 +487,7 @@ namespace Impulse.Pages.Dashboards.CommandCenter
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "RM_PO_List.rpt",
+                    ReportName = ReportNames.Production.RM_PO_List,
                     SelectionFormula = "{VVendOrdersToRcv.OrderNo} = {VVendOrders.OrderNo} AND {@BalanceQty} > 0 AND {Material.ForgingGroupID} <> 0",
                     FormulaValues = new Dictionary<string, object>
                     {

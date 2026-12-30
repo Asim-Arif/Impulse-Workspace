@@ -6,7 +6,7 @@ namespace DataAccessLibrary.Interface.Dashboard
 {
     public interface ICommandCenterDashboardDataAccess
     {
-        Task<CommandCenterDashboardData> GetCommandCenterDataAsync();
+        Task<CommandCenterDashboardData> GetCommandCenterDataAsync(bool includeMonthlyTrend = true);
         Task<List<StockGroupSummaryItem>> GetStockGroupSummaryAsync(int stockType);
         Task<List<StockGroupItemDetail>> GetStockGroupDetailAsync(int stockType, int groupID);
     }

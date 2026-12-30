@@ -456,7 +456,7 @@ namespace Impulse.Pages.Export.Invoices
         {
             if (contextMenuRowItem == null) return;
             var returnUrl = Uri.EscapeDataString($"/export/invoices/{InvoiceTypeString}");
-            NavigationManager.NavigateTo($"/export/custominvoices/new-custominvoice/{contextMenuRowItem.CustomInvoice}?returnUrl={returnUrl}");
+            NavigationManager.NavigateTo($"/export/custominvoices/new-custominvoice?invoiceNo={Uri.EscapeDataString(contextMenuRowItem.CustomInvoice)}&returnUrl={returnUrl}");
         }
 
         private void UpdateRebateRates(ItemClickEventArgs e)

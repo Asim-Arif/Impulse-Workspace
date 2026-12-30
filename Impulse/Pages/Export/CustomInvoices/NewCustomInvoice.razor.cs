@@ -16,7 +16,10 @@ namespace Impulse.Pages.Export.CustomInvoices
     public partial class NewCustomInvoice
     {
         [Parameter] public string? CustomInvoiceNo { get; set; }
+        [SupplyParameterFromQuery(Name = "invoiceNo")] public string? QueryInvoiceNo { get; set; }
         [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
+
+        private string? EffectiveInvoiceNo => !string.IsNullOrEmpty(QueryInvoiceNo) ? QueryInvoiceNo : CustomInvoiceNo;
 
         [Inject] private ICustomInvoiceService InvoiceService { get; set; } = default!;
         [Inject] private NotificationService NotificationService { get; set; } = default!;
@@ -28,7 +31,7 @@ namespace Impulse.Pages.Export.CustomInvoices
         public CustomInvoiceViewModel Invoice { get; set; } = new();
         
         // ── State ──────────────────────────────────────────────────────────
-        private bool IsEditMode => !string.IsNullOrEmpty(CustomInvoiceNo);
+        private bool IsEditMode => !string.IsNullOrEmpty(EffectiveInvoiceNo);
         private bool IsLoading = false;
         private int ActiveTab = 0; // Starts at 0: Invoice Items
         private int AttachmentCount = 0;
@@ -101,7 +104,7 @@ namespace Impulse.Pages.Export.CustomInvoices
 
         private async Task LoadCustomInvoice()
         {
-            var data = await InvoiceService.GetCustomInvoiceAsync(CustomInvoiceNo!);
+            var data = await InvoiceService.GetCustomInvoiceAsync(EffectiveInvoiceNo!);
             if (data == null)
             {
                 ShowError("Invoice not found.");
@@ -367,8 +370,9 @@ namespace Impulse.Pages.Export.CustomInvoices
                         await GoBack();
                     else if (!IsEditMode)
                     {
-                        var query = !string.IsNullOrWhiteSpace(ReturnUrl) ? $"?returnUrl={Uri.EscapeDataString(ReturnUrl)}" : string.Empty;
-                        NavManager.NavigateTo($"/export/custominvoices/new-custominvoice/{Invoice.CustomInvoiceNo}{query}");
+                        var invNo = Uri.EscapeDataString(Invoice.CustomInvoiceNo);
+                        var query = !string.IsNullOrWhiteSpace(ReturnUrl) ? $"&returnUrl={Uri.EscapeDataString(ReturnUrl)}" : string.Empty;
+                        NavManager.NavigateTo($"/export/custominvoices/new-custominvoice?invoiceNo={invNo}{query}");
                     }
                     return true;
                 }

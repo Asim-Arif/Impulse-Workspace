@@ -80,6 +80,13 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.Path = "/";
 });
 
+builder.Services.AddAntiforgery(options =>
+{
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+});
+
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddRazorPages();
@@ -648,6 +655,38 @@ else
 // {
 //     app.UseHttpsRedirection();
 // }
+
+// Opt-in HTTP -> HTTPS redirect (disabled by default so HTTP/:8080 clients remain unaffected).
+// Set SecuritySettings:EnforceHttps = true in a client's appsettings.json to enable.
+// Leaves /.well-known open for ACME SSL renewals and skips non-80 ports unless EnforceHttpsOnAllPorts = true.
+var enforceHttps = builder.Configuration.GetValue<bool>("SecuritySettings:EnforceHttps");
+var enforceHttpsOnAllPorts = builder.Configuration.GetValue<bool>("SecuritySettings:EnforceHttpsOnAllPorts");
+var canonicalHttpsHost = builder.Configuration.GetValue<string>("SecuritySettings:CanonicalHost")?.Trim();
+if (enforceHttps)
+{
+    app.Use(async (context, next) =>
+    {
+        if (!context.Request.IsHttps
+            && !context.Request.Path.StartsWithSegments("/.well-known", StringComparison.OrdinalIgnoreCase))
+        {
+            var host = context.Request.Host;
+            bool isLoopback = string.Equals(host.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+                || host.Host == "127.0.0.1"
+                || host.Host == "::1";
+            bool isAllowedPort = enforceHttpsOnAllPorts || !host.Port.HasValue || host.Port.Value == 80;
+
+            if (!isLoopback && isAllowedPort)
+            {
+                var targetHost = !string.IsNullOrWhiteSpace(canonicalHttpsHost) ? canonicalHttpsHost : host.Host;
+                var targetUrl = $"https://{targetHost}{context.Request.PathBase}{context.Request.Path}{context.Request.QueryString}";
+                context.Response.Redirect(targetUrl, permanent: true);
+                return;
+            }
+        }
+
+        await next();
+    });
+}
 
 app.UseStaticFiles();
 

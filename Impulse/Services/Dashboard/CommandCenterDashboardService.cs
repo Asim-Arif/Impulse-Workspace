@@ -20,16 +20,19 @@ namespace Impulse.Services.Dashboard
             _logger = logger;
         }
 
-        public async Task<CommandCenterDashboardData> GetCommandCenterDataAsync()
+        public async Task<CommandCenterDashboardData> GetCommandCenterDataAsync(bool includeMonthlyTrend = true)
         {
             try
             {
-                return await _dataAccess.GetCommandCenterDataAsync();
+                return await _dataAccess.GetCommandCenterDataAsync(includeMonthlyTrend);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error fetching Command Center Dashboard data.");
-                return new CommandCenterDashboardData();
+                return new CommandCenterDashboardData
+                {
+                    LoadWarnings = new List<string> { $"Command Center load failed: {ex.Message}" }
+                };
             }
         }
 

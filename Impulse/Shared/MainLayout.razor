@@ -463,6 +463,14 @@ else
                     await ReportService.PrintReportAsync(req);
                 }
                 break;
+            case "export-aging-report":
+                req = new ReportRequest
+                {
+                    ReportName = "ReceivablesInvoicesAging.rpt",
+                    SelectionFormula = "{SP_PaymentStatus;1.EntryID}=0 AND {SP_PaymentStatus;1.AWBNoDT}<>#12/25/2001#"
+                };
+                await ReportService.PrintReportAsync(req);
+                break;
             case "tax-reports":
 
                 AccountHeads = await DB.GetListAsync<GenericDropDownModel>("'{ ' + AccNo + ' } ' + AccTitle AS DropDownValue_Description,AccNo AS DropDownValue_ID", "VAccounts_Parent");

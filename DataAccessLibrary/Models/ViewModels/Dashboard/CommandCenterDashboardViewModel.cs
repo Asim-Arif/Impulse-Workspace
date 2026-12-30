@@ -66,6 +66,14 @@ namespace DataAccessLibrary.Models.ViewModels.Dashboard
         public List<MonthlyExportSalesTrendItem> MonthlyTrend { get; set; } = new();
     }
 
+    public class BottleneckStageItem
+    {
+        public long ProcessID { get; set; }
+        public string ProcessName { get; set; } = string.Empty;
+        public int LotCount { get; set; }
+        public long TotalQty { get; set; }
+    }
+
     public class ProductionPillarData
     {
         public int RunningLotsCount { get; set; }
@@ -77,22 +85,29 @@ namespace DataAccessLibrary.Models.ViewModels.Dashboard
         public int ForgingOrdersCount { get; set; }
         public long ForgingOrdersQty { get; set; }
 
-        // Critical Bottleneck Stations
+        // Critical Bottleneck Stations (configured in GeneralData)
         public long HeatTreatmentProcessID { get; set; }
+        public string HeatTreatmentProcessName { get; set; } = "Heat Treatment";
         public int LotsAtTemperCount { get; set; }
         public long LotsAtTemperQty { get; set; }
 
         public long PolishingProcessID { get; set; }
+        public string PolishingProcessName { get; set; } = "Polishing";
         public int LotsAtPolishingCount { get; set; }
         public long LotsAtPolishingQty { get; set; }
 
         public long QCProcessID { get; set; }
+        public string QCProcessName { get; set; } = "QC 100%";
         public int LotsAtQCCount { get; set; }
         public long LotsAtQCQty { get; set; }
 
         public long PackingProcessID { get; set; }
+        public string PackingProcessName { get; set; } = "Packing";
         public int LotsAtPackedCount { get; set; }
         public long LotsAtPackedQty { get; set; }
+
+        // Dynamic live top bottleneck stages from VRunningLots_Simple
+        public List<BottleneckStageItem> TopBottleneckStages { get; set; } = new();
     }
 
     public class StockGroupSummaryItem
@@ -119,5 +134,6 @@ namespace DataAccessLibrary.Models.ViewModels.Dashboard
         public FinancialPillarData Financial { get; set; } = new();
         public ExportPillarData Export { get; set; } = new();
         public ProductionPillarData Production { get; set; } = new();
+        public List<string> LoadWarnings { get; set; } = new();
     }
 }

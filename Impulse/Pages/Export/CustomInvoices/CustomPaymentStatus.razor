@@ -33,11 +33,12 @@
             </div>
 
             <!-- Filters -->
-            <div class="row g-3 mb-3">
+            <div class="row g-3 mb-3" style="position: relative; z-index: 9999;">
                 <div class="col-md-3">
                     <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">Customer</label>
                     <BlazoredTypeahead SearchMethod="SearchCustomers"
                                        EnableDropDown="true"
+                                       MaximumSuggestions="1000"
                                        TValue="CustomerLookupModel"
                                        TItem="CustomerLookupModel"
                                        Value="SelectedCustomer"
@@ -62,27 +63,38 @@
                 </div>
                 <div class="col-md-7 d-flex justify-content-end align-items-end">
                      <div class="p-2 border rounded bg-light" style="font-size: 0.85rem; display: @(TotalAmount > 0 ? "block" : "none")">
-                         <span class="fw-bold">Amount: </span><span class="text-danger me-3">@TotalAmount.ToString("#,##0.00")</span>
+                         <span class="fw-bold">Amount: </span><span class="text-danger me-3" style="font-variant-numeric: tabular-nums;">@TotalAmount.ToString("#,##0.00")</span>
                          <span class="fw-bold">In Words: </span><span class="text-primary">@AmountInWords</span>
                      </div>
                 </div>
             </div>
 
             <!-- Main Grid -->
-            <div style="display: @(ShowAllCustomers ? "none" : "block")">
-                <div class="table-responsive" style="height: 60vh; overflow-y: auto;">
-                    <table class="table table-sm table-hover table-bordered align-middle" style="font-size: 0.85rem;">
-                        <thead class="table-light sticky-top" style="z-index: 1;">
+            <div style="display: @(ShowAllCustomers ? "none" : "block"); position: relative; z-index: 1;">
+                <div class="table-responsive border rounded-3" style="height: 60vh; overflow-y: auto;">
+                    <table class="table table-hover table-sm align-middle mb-0 cps-table" style="font-size: 0.86rem;">
+                        <colgroup>
+                            <col style="width: 9%;" />
+                            <col style="width: 11%;" />
+                            <col style="width: 24%;" />
+                            <col style="width: 12%;" />
+                            <col style="width: 10%;" />
+                            <col style="width: 9%;" />
+                            <col style="width: 9%;" />
+                            <col style="width: 8%;" />
+                            <col style="width: 8%;" />
+                        </colgroup>
+                        <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
                             <tr>
                                 <th>Customer</th>
                                 <th>Invoice No</th>
                                 <th>Order No</th>
                                 <th>Form E</th>
                                 <th>FDBC No</th>
-                                <th>FDBC Date</th>
-                                <th>Inv. Date</th>
-                                <th class="text-end">Inv. Amt</th>
-                                <th class="text-end">Balance</th>
+                                <th class="text-nowrap">FDBC Date</th>
+                                <th class="text-nowrap">Inv. Date</th>
+                                <th class="text-end text-nowrap">Inv. Amt</th>
+                                <th class="text-end text-nowrap">Balance</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -102,31 +114,34 @@
                                     if (item.EntryType == 0)
                                     {
                                         <!-- Invoice Row -->
-                                        <tr class="clickable-row fw-bold" @oncontextmenu='e => ShowContextMenu(e, item, "paymentContextMenu")' @oncontextmenu:preventDefault="true">
-                                            <td>@item.CustCode</td>
-                                            <td>@item.CustomInvoice</td>
-                                            <td>@item.Orders</td>
-                                            <td>@item.FormE</td>
-                                            <td>@item.FDBCNo</td>
-                                            <td>@(item.FDBCDT?.ToString("dd-MMM-yyyy"))</td>
-                                            <td>@(item.DT?.ToString("dd-MMM-yyyy"))</td>
-                                            <td class="text-end">@item.TotalCustomAmt.ToString("N0")</td>
-                                            <td class="text-end" style="@(item.CustomAmtToRcv > 0 ? "color: red;" : "")">@item.CustomAmtToRcv.ToString("N0")</td>
+                                        <tr class="clickable-row fw-semibold" @oncontextmenu='e => ShowContextMenu(e, item, "paymentContextMenu")' @oncontextmenu:preventDefault="true">
+                                            <td class="cps-ellipsis" title="@item.CustCode">@item.CustCode</td>
+                                            <td class="cps-ellipsis" title="@item.CustomInvoice">@item.CustomInvoice</td>
+                                            <td class="cps-ellipsis text-secondary fw-normal" title="@item.Orders">@item.Orders</td>
+                                            <td class="cps-ellipsis fw-normal" title="@item.FormE">@item.FormE</td>
+                                            <td class="cps-ellipsis fw-normal" title="@item.FDBCNo">@item.FDBCNo</td>
+                                            <td class="text-nowrap fw-normal">@(item.FDBCDT?.ToString("dd-MMM-yyyy"))</td>
+                                            <td class="text-nowrap fw-normal">@(item.DT?.ToString("dd-MMM-yyyy"))</td>
+                                            <td class="text-end text-nowrap cps-num">@item.TotalCustomAmt.ToString("N0")</td>
+                                            <td class="text-end text-nowrap cps-num" style="@(item.CustomAmtToRcv > 0 ? "color: #dc2626;" : "")">@item.CustomAmtToRcv.ToString("N0")</td>
                                         </tr>
                                     }
                                     else
                                     {
                                         <!-- Payment Row (Child) -->
+                                        var paymentLabel = string.IsNullOrWhiteSpace(item.Description)
+                                            ? "Payment Rcvd"
+                                            : $"Payment Rcvd — {item.Description}";
                                         <tr class="clickable-row bg-light text-secondary" @oncontextmenu='e => ShowContextMenu(e, item, "paymentContextMenuRcvd")' @oncontextmenu:preventDefault="true">
-                                            <td colspan="4" class="text-end fst-italic pe-4" style="border-right: none;">
+                                            <td colspan="4" class="cps-ellipsis fst-italic ps-4 pe-3" title="@paymentLabel">
                                                 <i class="fas fa-level-up-alt fa-rotate-90 text-primary me-2"></i>
-                                                <span class="text-muted">Payment Rcvd:</span>
+                                                <span class="text-muted">@paymentLabel</span>
                                             </td>
-                                            <td style="border-left: none;">@item.FDBCNo</td>
-                                            <td></td>
-                                            <td>@(item.DT?.ToString("dd-MMM-yyyy"))</td>
-                                            <td class="text-end text-success fw-semibold">@item.TotalCommercialAmt.ToString("N0")</td>
-                                            <td class="text-end text-muted fst-italic">@item.Description</td>
+                                            <td class="cps-ellipsis" title="@item.FDBCNo">@item.FDBCNo</td>
+                                            <td class="text-nowrap"></td>
+                                            <td class="text-nowrap">@(item.DT?.ToString("dd-MMM-yyyy"))</td>
+                                            <td class="text-end text-nowrap text-success fw-semibold cps-num">@item.TotalCommercialAmt.ToString("N0")</td>
+                                            <td class="text-end text-nowrap text-muted cps-num"></td>
                                         </tr>
                                     }
                                 }
@@ -139,19 +154,21 @@
             <!-- All Customers Grid -->
             @if (ShowAllCustomers)
             {
-                <div class="card mt-3 border-0 shadow-sm">
-                    <div class="card-header bg-primary text-white fw-bold py-2">
-                        All Customers Balance
-                    </div>
-                    <div class="card-body p-0">
-                        <div class="table-responsive" style="max-height: 50vh; overflow-y: auto;">
-                            <table class="table table-sm table-hover table-bordered align-middle" style="font-size: 0.85rem;">
-                                <thead class="table-light sticky-top">
+                <div class="card border-0 shadow-sm mt-3" style="background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); border-radius: 12px; position: relative; z-index: 1;">
+                    <div class="card-body">
+                        <div class="d-flex align-items-end pb-2 mb-3 border-bottom">
+                            <h6 class="mb-0 fw-bold text-primary">
+                                <i class="fas fa-users me-2"></i>All Customers Balance
+                            </h6>
+                        </div>
+                        <div class="table-responsive border rounded-3" style="max-height: 50vh; overflow-y: auto;">
+                            <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.86rem;">
+                                <thead class="table-light text-secondary sticky-top" style="font-size: 0.78rem; text-transform: uppercase; z-index: 2; box-shadow: 0 1px 0 #dee2e6;">
                                     <tr>
                                         <th>Currency</th>
-                                        <th class="text-end">Balance</th>
-                                        <th class="text-end">Exch. Rate</th>
-                                        <th class="text-end">Balance PK</th>
+                                        <th class="text-end text-nowrap">Balance</th>
+                                        <th class="text-end text-nowrap">Exch. Rate</th>
+                                        <th class="text-end text-nowrap">Balance PK</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -166,18 +183,17 @@
                                         @foreach (var item in AllCustomersBalances)
                                         {
                                             <tr>
-                                                <td>@item.Currency</td>
-                                                <td class="text-end">@item.Balance.ToString("N2")</td>
-                                                <td class="text-end">@item.ExchangeRate.ToString("N4")</td>
-                                                <td class="text-end">@item.BalancePK.ToString("N2")</td>
+                                                <td class="fw-semibold">@item.Currency</td>
+                                                <td class="text-end text-nowrap cps-num">@item.Balance.ToString("N2")</td>
+                                                <td class="text-end text-nowrap cps-num">@item.ExchangeRate.ToString("N4")</td>
+                                                <td class="text-end text-nowrap cps-num fw-semibold">@item.BalancePK.ToString("N2")</td>
                                             </tr>
                                         }
                                     }
                                 </tbody>
                             </table>
                         </div>
-                        
-                        <div class="bg-light p-2 border-top text-end fw-bold">
+                        <div class="bg-light p-2 mt-2 rounded border text-end fw-bold cps-num">
                             Total Balance PK: <span class="text-danger">@AllCustomersBalances.Sum(x => x.BalancePK).ToString("N2")</span>
                         </div>
                     </div>
@@ -231,24 +247,43 @@
 </BlazorContextMenu.ContextMenu>
 
 <style>
-    /* Fix Blazored Typeahead height to match .form-select-sm */
+    /* Blazored Typeahead sizing & symmetry per Rule #11 */
     .blazored-typeahead {
-        height: 31px !important;
+        height: 35px !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
         font-size: 0.875rem !important;
-        padding-top: 0 !important;
-        padding-bottom: 0 !important;
     }
     .blazored-typeahead__input, .blazored-typeahead__controls {
-        height: 29px !important;
+        height: 33px !important;
         padding-top: 0 !important;
         padding-bottom: 0 !important;
     }
     .blazored-typeahead__input-icon {
-        padding: 0 0.5rem !important; 
+        padding: 0 0.5rem !important;
         display: flex !important;
         align-items: center !important;
     }
-    
+
+    /* Fixed table layout & clean single-line ellipsis */
+    .cps-table {
+        table-layout: fixed;
+        width: 100%;
+        min-width: 980px;
+    }
+    .cps-table th,
+    .cps-table td {
+        padding: 0.42rem 0.6rem;
+    }
+    .cps-ellipsis {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .cps-num {
+        font-variant-numeric: tabular-nums;
+    }
+
     /* Prevent Context Menu from getting cut off by ensuring it mathematically fits the viewport */
     .win11-context-menu-container, .blazor-context-menu {
         max-height: 40vh !important;

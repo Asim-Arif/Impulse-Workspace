@@ -4,838 +4,1342 @@
 @attribute [Authorize]
 @using DataAccessLibrary.Models.ViewModels.Dashboard
 @using Radzen
-@using Radzen.Blazor
 
 <PageTitle>Command Center Visual Analytics | Impulse ERP</PageTitle>
-<meta name="description" content="Executive Power BI Visual Analytics Command Center covering Treasury, Exports, Workforce, Multi-Tier Inventory, and Factory Bottlenecks." />
+<meta name="description" content="Executive visual analytics cockpit covering Treasury, Exports, Workforce, Multi-Tier Inventory, and Factory Bottlenecks." />
 
-<div class="container-fluid py-2" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
-    <div class="pbi-cc-container">
+<div class="container-fluid py-3 ccv-canvas" style="font-family: 'Calibri', 'Segoe UI', sans-serif;">
 
-        <!-- ── Power BI Executive Cockpit Header ────────────────────────── -->
-        <div class="card border-0 shadow-sm mb-3" style="background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border-radius: 12px;">
-            <div class="card-body p-3">
-                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
-                    
-                    <!-- Title & Brand -->
-                    <div class="d-flex align-items-center gap-3">
-                        <div style="width: 46px; height: 46px; background: linear-gradient(135deg, #005A9E 0%, #118DFF 100%); border-radius: 12px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(0, 90, 158, 0.35);">
-                            <i class="fas fa-tower-observation text-white" style="font-size: 1.35rem;"></i>
-                        </div>
-                        <div>
-                            <div class="d-flex align-items-center gap-2">
-                                <h1 class="mb-0 fw-bold" style="font-size: 1.35rem; color: #005A9E; letter-spacing: -0.3px;">Enterprise Command Center</h1>
-                                <span class="badge rounded-pill px-2 py-1" style="background: rgba(17, 141, 255, 0.12); color: #005A9E; font-size: 0.72rem; font-weight: 700; border: 1px solid rgba(17, 141, 255, 0.25);">
-                                    <i class="fas fa-bolt me-1 text-warning"></i> POWER BI SUITE
-                                </span>
-                            </div>
-                            <small class="text-muted" style="font-size: 0.78rem;">
-                                Executive Cross-Functional Pulse: Treasury Liquidity, Global Exports, Workforce, Stock Valuation &amp; Shop Floor Throughput
-                            </small>
-                        </div>
-                    </div>
-
-                    <!-- Right Quick Actions & Sync Timestamp -->
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <div class="d-none d-md-flex align-items-center px-2 py-1 bg-light rounded-pill border text-muted" style="font-size: 0.76rem;">
-                            <i class="fas fa-satellite-dish me-1 text-success fa-beat"></i>
-                            Live Sync: <strong class="text-dark ms-1">@Data.AsOfDate.ToString("dd-MMM-yyyy HH:mm")</strong>
-                        </div>
-
-                        <!-- View Mode Switcher -->
-                        <div class="btn-group btn-group-sm p-1 rounded-pill bg-light border shadow-sm" role="group">
-                            <button type="button" class="btn btn-sm rounded-pill px-3 @(ActiveViewMode == 0 ? "btn-primary shadow-sm" : "btn-light text-secondary")" @onclick="() => ActiveViewMode = 0">
-                                <i class="fas fa-chart-pie me-1"></i> Visuals Cockpit
-                            </button>
-                            <button type="button" class="btn btn-sm rounded-pill px-3 @(ActiveViewMode == 1 ? "btn-primary shadow-sm" : "btn-light text-secondary")" @onclick="() => ActiveViewMode = 1">
-                                <i class="fas fa-list-check me-1"></i> Executive Actions
-                            </button>
-                        </div>
-
-                        <button type="button" class="btn btn-sm btn-primary fw-bold shadow-sm" @onclick="RefreshDataAsync" disabled="@IsLoading">
-                            <i class="fas fa-sync-alt me-1 @(IsLoading ? "fa-spin" : "")"></i> Refresh
-                        </button>
-                    </div>
-
+    <!-- ── AWM-Finance Style Clean Executive Header ─────────────────────── -->
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-3">
+        <div class="d-flex align-items-center gap-3 min-w-0">
+            <div class="ccv-brand-icon">
+                <i class="fas fa-tower-observation"></i>
+            </div>
+            <div class="min-w-0">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h1 class="mb-0 fw-bold ccv-title">Enterprise Command Center</h1>
+                    @if (IsDataLoaded)
+                    {
+                        <span class="ccv-sync-pill tabular-nums">
+                            <i class="fas fa-circle text-success me-1" style="font-size: 0.48rem; vertical-align: middle;"></i>
+                            @Data.AsOfDate.ToString("dd MMM, HH:mm")
+                        </span>
+                        @if (ElapsedLoadMs > 0)
+                        {
+                            <span class="ccv-ms-pill tabular-nums">@ElapsedLoadMs ms</span>
+                        }
+                    }
+                </div>
+                <div class="text-muted text-truncate" style="font-size: 0.8rem;">
+                    Treasury Liquidity, Global Exports, Workforce, Stock Valuation &amp; Shop Floor Throughput
                 </div>
             </div>
         </div>
 
-        @if (IsLoading && !IsDataLoaded)
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="ccv-seg-group" role="group">
+                <button type="button" class="ccv-seg-btn @(ActiveViewMode == 0 ? "active" : "")" @onclick="() => SetViewMode(0)">
+                    <i class="fas fa-chart-line me-1"></i>Visuals Cockpit
+                </button>
+                <button type="button" class="ccv-seg-btn @(ActiveViewMode == 1 ? "active" : "")" @onclick="() => SetViewMode(1)">
+                    <i class="fas fa-list-check me-1"></i>Executive Actions
+                </button>
+            </div>
+
+            <button type="button" class="btn btn-sm ccv-outline-btn" @onclick="NavigateToGridDashboard">
+                <i class="fas fa-table-cells-large me-1 text-primary"></i>Grid View
+            </button>
+
+            <button type="button" class="btn btn-sm ccv-dark-btn" @onclick="RefreshDataAsync" disabled="@IsLoading">
+                <i class="fas fa-sync-alt me-1 @(IsLoading ? "fa-spin" : "")"></i>Refresh
+            </button>
+        </div>
+    </div>
+
+    @if (IsLoading && !IsDataLoaded)
+    {
+        <!-- Soft AWM-Finance Skeleton Shimmer -->
+        <div class="ccv-kpi-grid mb-3">
+            @for (int i = 0; i < 5; i++)
+            {
+                <div class="ccv-skeleton" style="height: 100px;"></div>
+            }
+        </div>
+        <div class="ccv-pnl-grid mb-3">
+            @for (int i = 0; i < 4; i++)
+            {
+                <div class="ccv-skeleton" style="height: 74px;"></div>
+            }
+        </div>
+        <div class="row g-3">
+            <div class="col-12 col-xl-8"><div class="ccv-skeleton" style="height: 410px;"></div></div>
+            <div class="col-12 col-xl-4"><div class="ccv-skeleton" style="height: 410px;"></div></div>
+        </div>
+    }
+    else
+    {
+        <!-- ── Tier 1: Top 5 Compact KPI Strip (AWM-Finance KpiCard) ──────── -->
+        <div class="ccv-kpi-grid mb-3">
+            <div class="ccv-kpi-card">
+                <div class="d-flex align-items-center justify-content-between">
+                    <span class="ccv-kpi-label">Net Liquid Cash</span>
+                    <span class="ccv-icon-badge" style="background: #ecfdf5; color: #059669;"><i class="fas fa-vault"></i></span>
+                </div>
+                <div class="ccv-kpi-val tabular-nums">@FormatCompact(Data.Financial.NetLiquidCash)</div>
+                <div class="ccv-kpi-sub tabular-nums">Cash: @FormatCompact(Data.Financial.CashInHand) &bull; Bank: @FormatCompact(Data.Financial.BankBalance)</div>
+            </div>
+
+            <div class="ccv-kpi-card ccv-clickable" @onclick="PrintUnshippedOrderList" title="Click to print Unshipped Export Order Backlog">
+                <div class="d-flex align-items-center justify-content-between">
+                    <span class="ccv-kpi-label">In-Hand Exports</span>
+                    <span class="ccv-icon-badge" style="background: #eef2ff; color: #4f46e5;"><i class="fas fa-plane-departure"></i></span>
+                </div>
+                <div class="ccv-kpi-val tabular-nums" style="color: #4338ca;">@FormatCompact(Data.Export.InHandValue)</div>
+                <div class="ccv-kpi-sub tabular-nums">@Data.Export.InHandQty.ToString("N0") pcs pending shipment</div>
+            </div>
+
+            <div class="ccv-kpi-card ccv-clickable" @onclick="PrintAbsentSheet" title="Click to print Today's Absent Sheet">
+                <div class="d-flex align-items-center justify-content-between">
+                    <span class="ccv-kpi-label">Attendance Today</span>
+                    <span class="ccv-icon-badge" style="background: #ecfeff; color: #0891b2;"><i class="fas fa-users"></i></span>
+                </div>
+                <div class="ccv-kpi-val tabular-nums">@Data.HR.AttendancePercentage.ToString("0.0")<span class="ccv-unit">%</span></div>
+                <div class="ccv-kpi-sub tabular-nums">
+                    <span class="text-success fw-semibold">@Data.HR.TotalPresentEmployees present</span> &bull;
+                    <span class="text-danger">@Data.HR.TotalAbsentEmployees absent</span>
+                </div>
+            </div>
+
+            <div class="ccv-kpi-card ccv-clickable" @onclick='@(() => OpenStockGroupModal(0, "Finished Goods Inventory"))' title="Click to drill down into inventory valuation">
+                <div class="d-flex align-items-center justify-content-between">
+                    <span class="ccv-kpi-label">Total Inventory</span>
+                    <span class="ccv-icon-badge" style="background: #f5f3ff; color: #7c3aed;"><i class="fas fa-boxes-stacked"></i></span>
+                </div>
+                <div class="ccv-kpi-val tabular-nums">@FormatCompact(Data.Stock.TotalInventoryValue)</div>
+                <div class="ccv-kpi-sub tabular-nums">@Data.Stock.TotalInventoryQty.ToString("N0") units &bull; 4 tiers &rsaquo;</div>
+            </div>
+
+            <div class="ccv-kpi-card ccv-clickable" @onclick="() => PrintRunningLots(0)" title="Click to print All Running Lots">
+                <div class="d-flex align-items-center justify-content-between">
+                    <span class="ccv-kpi-label">Shop Floor WIP</span>
+                    <span class="ccv-icon-badge" style="background: #fffbeb; color: #d97706;"><i class="fas fa-industry"></i></span>
+                </div>
+                <div class="ccv-kpi-val tabular-nums">@Data.Production.RunningLotsQty.ToString("N0") <span class="ccv-unit">pcs</span></div>
+                <div class="ccv-kpi-sub tabular-nums">@Data.Production.RunningLotsCount.ToString("N0") active lots &bull; @Data.Production.MakerOrdersCount POs</div>
+            </div>
+        </div>
+
+        <!-- ── Tier 2: Slim 4-Card Secondary P&L / Pulse Strip ────────────── -->
+        <div class="ccv-pnl-grid mb-3">
+            <div class="ccv-pnl-card ccv-clickable" @onclick="PrintTotalExportCurrentFY">
+                <div>
+                    <div class="ccv-pnl-label">Current FY Exports</div>
+                    <div class="ccv-pnl-val tabular-nums text-dark">@FormatCompact(Data.Export.TotalSalesCurrentFY)</div>
+                    <div class="ccv-pnl-sub tabular-nums">Lifetime: @FormatCompact(Data.Export.LifetimeTotalSales)</div>
+                </div>
+                <span class="ccv-pnl-icon" style="background: #eef2ff; color: #4f46e5;"><i class="fas fa-earth-americas"></i></span>
+            </div>
+
+            <div class="ccv-pnl-card">
+                <div>
+                    <div class="ccv-pnl-label">Debtors / Creditors</div>
+                    <div class="ccv-pnl-val tabular-nums" style="color: #059669;">@FormatCompact(Data.Financial.AccountsReceivable)</div>
+                    <div class="ccv-pnl-sub tabular-nums">Payable: <span class="text-danger fw-semibold">@FormatCompact(Data.Financial.AccountsPayable)</span></div>
+                </div>
+                <span class="ccv-pnl-icon" style="background: #ecfdf5; color: #059669;"><i class="fas fa-scale-balanced"></i></span>
+            </div>
+
+            <div class="ccv-pnl-card ccv-clickable" @onclick="PrintLoanBalance">
+                <div>
+                    <div class="ccv-pnl-label">Monthly Payroll</div>
+                    <div class="ccv-pnl-val tabular-nums text-dark">@FormatCompact(Data.HR.TotalMonthlyPayroll)</div>
+                    <div class="ccv-pnl-sub tabular-nums">Loans: @FormatCompact(Data.HR.LongTermLoansBalance + Data.HR.ShortTermAdvancesBalance)</div>
+                </div>
+                <span class="ccv-pnl-icon" style="background: #f1f5f9; color: #334155;"><i class="fas fa-money-check-dollar"></i></span>
+            </div>
+
+            <div class="ccv-pnl-card ccv-clickable" @onclick="PrintReWorkLots">
+                <div>
+                    <div class="ccv-pnl-label">Vendor POs &amp; Rework</div>
+                    <div class="ccv-pnl-val tabular-nums text-dark">@((Data.Production.MakerOrdersQty + Data.Production.ForgingOrdersQty).ToString("N0")) <span class="ccv-unit">pcs</span></div>
+                    <div class="ccv-pnl-sub tabular-nums">
+                        @if (Data.Stock.TotalReWorkLots > 0)
+                        {
+                            <span class="text-danger fw-semibold">@Data.Stock.TotalReWorkLots rework lots pending</span>
+                        }
+                        else
+                        {
+                            <span class="text-success">Zero rework backlog</span>
+                        }
+                    </div>
+                </div>
+                <span class="ccv-pnl-icon" style="@(Data.Stock.TotalReWorkLots > 0 ? "background:#fff1f2;color:#e11d48;" : "background:#ecfdf5;color:#059669;")">
+                    <i class="fas @(Data.Stock.TotalReWorkLots > 0 ? "fa-wrench" : "fa-circle-check")"></i>
+                </span>
+            </div>
+        </div>
+
+        @if (ActiveViewMode == 0)
         {
-            <!-- Skeleton Loader -->
-            <div class="card border-0 shadow-sm p-5 text-center my-4" style="border-radius: 12px;">
-                <div class="spinner-border text-primary mb-3" style="width: 3rem; height: 3rem;" role="status"></div>
-                <h5 class="fw-bold text-dark">Aggregating Cross-Pillar ERP Intelligence...</h5>
-                <p class="text-muted small">Loading live balances for Treasury, Exports, HR, Warehouse &amp; Manufacturing stations.</p>
+            <!-- ── Tier 3: Signature AWM-Finance 2/3 + 1/3 Visual Row ─────── -->
+            <div class="row g-3 mb-3">
+
+                <!-- LEFT 2/3: 12-Month Export Bar + Smooth Gradient Area/Line -->
+                <div class="col-12 col-xl-8">
+                    <div class="ccv-card h-100 d-flex flex-column">
+                        <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
+                            <div>
+                                <h2 class="ccv-card-title mb-0">12-Month Export Shipments &amp; Trend</h2>
+                                <p class="ccv-card-sub mb-0 tabular-nums">
+                                    @if (SelectedMonthData != null)
+                                    {
+                                        <span class="text-dark fw-semibold">@SelectedMonthData.MonthLabel</span>
+                                        <text>: @SelectedMonthData.TotalShippedQty.ToString("N0") pcs &bull; @SelectedMonthData.InvoiceCount invoices</text>
+                                        <button type="button" class="btn btn-link btn-sm p-0 ms-2 text-decoration-none" style="font-size: 0.74rem;" @onclick="() => SelectedMonthLabel = null">Clear</button>
+                                    }
+                                    else if (Data.Export.MonthlyTrend != null && Data.Export.MonthlyTrend.Any())
+                                    {
+                                        <text>Total 12M: <strong class="text-dark">@Data.Export.MonthlyTrend.Sum(x => x.TotalShippedQty).ToString("N0") pcs</strong> &bull; @Data.Export.MonthlyTrend.Sum(x => x.InvoiceCount).ToString("N0") invoices &mdash; click any month bar to highlight</text>
+                                    }
+                                    else
+                                    {
+                                        <text>Monthly shipment momentum &amp; invoice count</text>
+                                    }
+                                </p>
+                            </div>
+
+                            <!-- AWM-Finance Interactive Toggleable Legend Pills -->
+                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                <button type="button"
+                                        class="ccv-legend-pill @(ShowVolumeSeries ? "on" : "off")"
+                                        @onclick="ToggleVolumeSeries">
+                                    <span class="ccv-legend-dot" style="background: @(ShowVolumeSeries ? "#6366f1" : "#cbd5e1");"></span>
+                                    Volume (pcs)
+                                </button>
+                                <button type="button"
+                                        class="ccv-legend-pill @(ShowInvoicesSeries ? "on" : "off")"
+                                        @onclick="ToggleInvoicesSeries">
+                                    <span class="ccv-legend-dot" style="background: @(ShowInvoicesSeries ? "#10b981" : "#cbd5e1");"></span>
+                                    Invoices
+                                </button>
+                            </div>
+                        </div>
+
+                        @if (Data.Export.MonthlyTrend == null || !Data.Export.MonthlyTrend.Any())
+                        {
+                            <div class="text-center py-5 text-muted small my-auto">
+                                No monthly shipment records found for the last 12 months.
+                            </div>
+                        }
+                        else
+                        {
+                            long maxVol = Math.Max(1, Data.Export.MonthlyTrend.Max(x => x.TotalShippedQty));
+                            int maxInv = Math.Max(1, Data.Export.MonthlyTrend.Max(x => x.InvoiceCount));
+
+                            <!-- Clickable Rounded Monthly Bar Strip (AWM-Finance Signature) -->
+                            <div class="ccv-bar-strip mb-3">
+                                @foreach (var m in Data.Export.MonthlyTrend)
+                                {
+                                    var volPct = Math.Max(m.TotalShippedQty > 0 ? 6 : 0, (int)Math.Round((double)m.TotalShippedQty / maxVol * 100));
+                                    var invPct = Math.Max(m.InvoiceCount > 0 ? 8 : 0, (int)Math.Round((double)m.InvoiceCount / maxInv * 100));
+                                    bool isSelected = SelectedMonthLabel == m.MonthLabel;
+                                    <button type="button"
+                                            class="ccv-bar-col @(isSelected ? "selected" : "")"
+                                            title="@($"{m.MonthLabel} — {m.TotalShippedQty:N0} pcs | {m.InvoiceCount} invoices")"
+                                            @onclick="() => ToggleMonthHighlight(m.MonthLabel)">
+                                        <div class="ccv-bar-tray @(isSelected ? "selected" : "")">
+                                            <div class="ccv-bar-vol" style="height: @(volPct)%; background: @(isSelected ? "#4f46e5" : "#818cf8");"></div>
+                                            <div class="ccv-bar-inv" style="height: @(invPct)%;"></div>
+                                        </div>
+                                        <span class="ccv-bar-label @(isSelected ? "selected" : "")">@m.MonthLabel.Split(' ')[0]</span>
+                                    </button>
+                                }
+                            </div>
+
+                            <!-- Smooth Gradient Area/Line Chart.js Canvas -->
+                            <div class="pt-3 border-top flex-grow-1" style="border-color: #f1f5f9 !important;">
+                                <div class="position-relative" style="height: 225px; width: 100%;">
+                                    <canvas id="ccv-export-line"></canvas>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- RIGHT 1/3: Treasury Donut + Workforce Attendance Gauge -->
+                <div class="col-12 col-xl-4 d-flex flex-column gap-3">
+                    <!-- Treasury Card -->
+                    <div class="ccv-card flex-fill d-flex flex-column justify-content-between">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                            <div>
+                                <h2 class="ccv-card-title mb-0">Treasury &amp; Liquidity</h2>
+                                <p class="ccv-card-sub mb-0">Cash, bank &amp; receivables mix</p>
+                            </div>
+                            <button type="button" class="btn btn-xs ccv-pill-link" @onclick="PrintCashBookReport">
+                                <i class="fas fa-print me-1"></i>Cash Book
+                            </button>
+                        </div>
+
+                        <div class="row align-items-center g-2 my-1">
+                            <div class="col-5">
+                                <div class="position-relative mx-auto" style="width: 128px; height: 128px;">
+                                    <canvas id="ccv-treasury-donut"></canvas>
+                                    <div class="ccv-donut-center tabular-nums">
+                                        <div class="ccv-donut-val">@FormatCompact(Data.Financial.NetLiquidCash).Replace("Rs. ", "")</div>
+                                        <div class="ccv-donut-lbl">Liquid</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-7 d-flex flex-column gap-2 tabular-nums" style="font-size: 0.78rem;">
+                                <div class="ccv-stat-row">
+                                    <span class="d-flex align-items-center gap-2 text-muted"><span class="ccv-dot" style="background:#10b981;"></span>Cash</span>
+                                    <strong class="text-dark">@FormatCompact(Data.Financial.CashInHand)</strong>
+                                </div>
+                                <div class="ccv-stat-row">
+                                    <span class="d-flex align-items-center gap-2 text-muted"><span class="ccv-dot" style="background:#6366f1;"></span>Bank</span>
+                                    <strong class="text-dark">@FormatCompact(Data.Financial.BankBalance)</strong>
+                                </div>
+                                <div class="ccv-stat-row">
+                                    <span class="d-flex align-items-center gap-2 text-muted"><span class="ccv-dot" style="background:#f59e0b;"></span>Debtors</span>
+                                    <strong class="text-dark">@FormatCompact(Data.Financial.AccountsReceivable)</strong>
+                                </div>
+                                <div class="ccv-stat-row pt-1 border-top" style="border-color: #f1f5f9 !important;">
+                                    <span class="text-muted">Creditors</span>
+                                    <strong class="text-danger">@FormatCompact(Data.Financial.AccountsPayable)</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Attendance Gauge Card -->
+                    <div class="ccv-card flex-fill d-flex flex-column justify-content-between">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                            <div>
+                                <h2 class="ccv-card-title mb-0">Workforce &amp; Attendance</h2>
+                                <p class="ccv-card-sub mb-0">@Data.HR.TotalActiveEmployees active staff today</p>
+                            </div>
+                            <button type="button" class="btn btn-xs ccv-pill-link" @onclick="PrintAbsentSheet">
+                                <i class="fas fa-print me-1"></i>Absentees
+                            </button>
+                        </div>
+
+                        <div class="position-relative mx-auto my-1" style="width: 196px; height: 112px;">
+                            <canvas id="ccv-attendance-gauge"></canvas>
+                            <div class="ccv-gauge-center tabular-nums">
+                                <div class="ccv-gauge-val">@Data.HR.AttendancePercentage.ToString("0.0")%</div>
+                                <div class="ccv-donut-lbl">@Data.HR.TotalPresentEmployees Present &bull; @Data.HR.TotalAbsentEmployees Absent</div>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 pt-2 border-top text-center tabular-nums" style="border-color: #f1f5f9 !important; font-size: 0.76rem;">
+                            <div class="col-4">
+                                <div class="text-muted" style="font-size: 0.68rem;">ACTIVE</div>
+                                <strong class="text-dark">@Data.HR.TotalActiveEmployees</strong>
+                            </div>
+                            <div class="col-4 border-start border-end" style="border-color: #f1f5f9 !important;">
+                                <div class="text-muted" style="font-size: 0.68rem;">PAYROLL</div>
+                                <strong class="text-dark">@FormatCompact(Data.HR.TotalMonthlyPayroll)</strong>
+                            </div>
+                            <div class="col-4 ccv-clickable" @onclick="PrintLoanBalance" title="Click to print loan balances">
+                                <div class="text-muted" style="font-size: 0.68rem;">LOANS</div>
+                                <strong class="text-danger">@FormatCompact(Data.HR.LongTermLoansBalance + Data.HR.ShortTermAdvancesBalance)</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ── Bottom 2-Column Deep-Dive Row ──────────────────────────── -->
+            <div class="row g-3">
+                <!-- Inventory Valuation Donut + 2×2 Clickable Tiers -->
+                <div class="col-12 col-xl-6">
+                    <div class="ccv-card h-100 d-flex flex-column">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                            <div>
+                                <h2 class="ccv-card-title mb-0">Multi-Tier Inventory Valuation</h2>
+                                <p class="ccv-card-sub mb-0">Click any tier to open 2-level group &amp; article drilldown</p>
+                            </div>
+                            <span class="badge rounded-pill tabular-nums px-3 py-2" style="background: #f5f3ff; color: #7c3aed; font-size: 0.76rem;">
+                                @FormatCompact(Data.Stock.TotalInventoryValue)
+                            </span>
+                        </div>
+
+                        <div class="row align-items-center g-3 mb-3">
+                            <div class="col-sm-4 text-center">
+                                <div class="position-relative mx-auto" style="width: 148px; height: 148px;">
+                                    <canvas id="ccv-inventory-donut"></canvas>
+                                    <div class="ccv-donut-center tabular-nums">
+                                        <div class="ccv-donut-val">@FormatCompact(Data.Stock.TotalInventoryValue).Replace("Rs. ", "")</div>
+                                        <div class="ccv-donut-lbl">@Data.Stock.TotalInventoryQty.ToString("N0") pcs</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-sm-8">
+                                <div class="ccv-inv-grid">
+                                    @foreach (var tier in InventoryValuationChartData)
+                                    {
+                                        var share = GetTierSharePercent((decimal)tier.ValueInMillions);
+                                        <div class="ccv-tier-card ccv-clickable" @onclick="() => OpenStockGroupModal(tier.StockType, tier.TierName)">
+                                            <div class="d-flex align-items-center justify-content-between mb-1">
+                                                <span class="d-flex align-items-center gap-1 fw-semibold" style="font-size: 0.76rem; color: #334155;">
+                                                    <span class="ccv-dot" style="background: @tier.Color;"></span>@tier.TierName
+                                                </span>
+                                                <span class="text-muted tabular-nums" style="font-size: 0.7rem;">@share.ToString("0.0")%</span>
+                                            </div>
+                                            <div class="fw-bold text-dark tabular-nums" style="font-size: 1rem;">@tier.FormattedValue</div>
+                                            <div class="text-muted tabular-nums" style="font-size: 0.72rem;">@tier.Quantity.ToString("N0") units &rsaquo;</div>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mt-auto pt-2 border-top d-flex align-items-center justify-content-between flex-wrap gap-2" style="border-color: #f1f5f9 !important;">
+                            @if (Data.Stock.TotalReWorkLots > 0)
+                            {
+                                <div class="ccv-rework-pill">
+                                    <i class="fas fa-wrench me-2"></i>
+                                    <span class="tabular-nums">@Data.Stock.TotalReWorkLots active rework lots (@Data.Stock.TotalReWorkQty.ToString("N0") pcs)</span>
+                                </div>
+                                <button type="button" class="btn btn-xs btn-outline-danger rounded-pill px-3" @onclick="PrintReWorkLots">
+                                    <i class="fas fa-print me-1"></i>Rework Report
+                                </button>
+                            }
+                            else
+                            {
+                                <span class="text-success small fw-semibold"><i class="fas fa-circle-check me-1"></i>No pending rework lots</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Shop Floor Bottlenecks (Top 6 Live vs Configured) -->
+                <div class="col-12 col-xl-6">
+                    <div class="ccv-card h-100 d-flex flex-column">
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                            <div>
+                                <h2 class="ccv-card-title mb-0">Shop Floor Bottlenecks &amp; Workload</h2>
+                                <p class="ccv-card-sub mb-0">Click any stage row to print its active running lots</p>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="ccv-seg-group" role="group">
+                                    <button type="button" class="ccv-seg-btn @(!ShowConfiguredStations ? "active" : "")" style="padding: 3px 10px; font-size: 0.72rem;" @onclick="() => ShowConfiguredStations = false">
+                                        Top 6 Live
+                                    </button>
+                                    <button type="button" class="ccv-seg-btn @(ShowConfiguredStations ? "active" : "")" style="padding: 3px 10px; font-size: 0.72rem;" @onclick="() => ShowConfiguredStations = true">
+                                        Configured
+                                    </button>
+                                </div>
+                                <button type="button" class="btn btn-xs ccv-pill-link" @onclick="() => PrintRunningLots(0)">
+                                    <i class="fas fa-print me-1"></i>All WIP
+                                </button>
+                            </div>
+                        </div>
+
+                        @if (!ShowConfiguredStations && Data.Production.TopBottleneckStages != null && Data.Production.TopBottleneckStages.Any())
+                        {
+                            string[] colors = { "#f43f5e", "#f59e0b", "#6366f1", "#06b6d4", "#10b981", "#64748b" };
+                            int rank = 1;
+                            <div class="d-flex flex-column gap-2 mb-3">
+                                @foreach (var stage in Data.Production.TopBottleneckStages)
+                                {
+                                    var share = GetStageSharePercent(stage.TotalQty);
+                                    var color = colors[Math.Min(rank - 1, colors.Length - 1)];
+                                    <div class="ccv-stage-row ccv-clickable" @onclick="() => PrintRunningLots(stage.ProcessID)">
+                                        <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                                <span class="ccv-rank-dot" style="background: @color;">@rank</span>
+                                                <span class="fw-semibold text-dark text-truncate" style="font-size: 0.84rem;">@stage.ProcessName</span>
+                                            </div>
+                                            <div class="text-nowrap small tabular-nums">
+                                                <strong class="text-dark">@stage.TotalQty.ToString("N0") pcs</strong>
+                                                <span class="text-muted ms-1">(@stage.LotCount lots &bull; @share.ToString("0.0")%)</span>
+                                            </div>
+                                        </div>
+                                        <div class="ccv-progress-track">
+                                            <div class="ccv-progress-fill" style="width: @ToCssPercent(share); background: @color;"></div>
+                                        </div>
+                                    </div>
+                                    rank++;
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="ccv-inv-grid mb-3">
+                                @foreach (var st in BottleneckStationsData)
+                                {
+                                    <div class="ccv-tier-card ccv-clickable" @onclick="() => PrintRunningLots(st.ProcessID)">
+                                        <div class="d-flex align-items-center justify-content-between mb-1">
+                                            <span class="fw-semibold text-dark text-truncate" style="font-size: 0.8rem;">
+                                                <i class="@st.Icon me-1" style="color: @st.Color;"></i>@st.StationName
+                                            </span>
+                                            <span class="badge bg-light text-dark border rounded-pill tabular-nums" style="font-size: 0.68rem;">@st.LotCount lots</span>
+                                        </div>
+                                        <div class="fw-bold tabular-nums" style="color: @st.Color; font-size: 1.08rem;">@st.Quantity.ToString("N0") <span class="ccv-unit">pcs</span></div>
+                                        <div class="ccv-progress-track mt-1">
+                                            <div class="ccv-progress-fill" style="width: @ToCssPercent(st.PercentageOfWip); background: @st.Color;"></div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        <div class="mt-auto pt-2 border-top d-flex align-items-center justify-content-between flex-wrap gap-2 tabular-nums" style="border-color: #f1f5f9 !important; font-size: 0.78rem;">
+                            <button type="button" class="btn btn-xs ccv-pill-link" @onclick="PrintOpenMakerOrders">
+                                <i class="fas fa-file-signature me-1" style="color:#6366f1;"></i>Maker POs: <strong>@Data.Production.MakerOrdersQty.ToString("N0") pcs</strong> (@Data.Production.MakerOrdersCount)
+                            </button>
+                            <button type="button" class="btn btn-xs ccv-pill-link" @onclick="PrintForgingOpenOrders">
+                                <i class="fas fa-hammer me-1" style="color:#f59e0b;"></i>Forging POs: <strong>@Data.Production.ForgingOrdersQty.ToString("N0") pcs</strong> (@Data.Production.ForgingOrdersCount)
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
         }
         else
         {
-            <!-- ── Top 5 Strategic Macro KPI Ribbon ────────────────────────── -->
-            <div class="row g-2 mb-3">
-                
-                <!-- 1. Treasury & Liquidity -->
-                <div class="col-12 col-sm-6 col-xl">
-                    <div class="pbi-cc-kpi shadow-sm p-3 h-100" style="border-top: 4px solid #107C41 !important;">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="pbi-cc-kpi-label">Net Liquid Cash</span>
-                            <i class="fas fa-vault text-success fs-5"></i>
+            <!-- ── View Mode 1: Executive Quick Actions ───────────────────── -->
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <div class="ccv-card h-100">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span class="ccv-icon-badge" style="background: #ecfdf5; color: #059669;"><i class="fas fa-vault"></i></span>
+                            <h2 class="ccv-card-title mb-0">Treasury &amp; Accounts</h2>
                         </div>
-                        <div class="pbi-cc-kpi-val text-success">
-                            PKR @((Data.Financial.NetLiquidCash / 1_000_000m).ToString("N2"))M
-                        </div>
-                        <div class="pbi-cc-kpi-sub d-flex justify-content-between">
-                            <span>Cash: @((Data.Financial.CashInHand / 1_000m).ToString("N0"))k</span>
-                            <span>Bank: @((Data.Financial.BankBalance / 1_000_000m).ToString("N2"))M</span>
+                        <p class="ccv-card-sub mb-3">Live liquidity registers, bank reconciliation, and daily cash summary reports.</p>
+                        <div class="d-flex flex-column gap-2">
+                            <button type="button" class="btn btn-sm ccv-action-btn" @onclick="PrintCashBookReport">
+                                <i class="fas fa-print text-success me-2"></i>Daily Cash Book Summary
+                            </button>
                         </div>
                     </div>
                 </div>
 
-                <!-- 2. Unshipped Export Demand -->
-                <div class="col-12 col-sm-6 col-xl">
-                    <div class="pbi-cc-kpi shadow-sm p-3 h-100" style="border-top: 4px solid #118DFF !important;">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="pbi-cc-kpi-label">In-Hand Export Demand</span>
-                            <i class="fas fa-plane-departure text-primary fs-5"></i>
+                <div class="col-md-4">
+                    <div class="ccv-card h-100">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span class="ccv-icon-badge" style="background: #eef2ff; color: #4f46e5;"><i class="fas fa-plane-departure"></i></span>
+                            <h2 class="ccv-card-title mb-0">Global Exports &amp; Sales</h2>
                         </div>
-                        <div class="pbi-cc-kpi-val text-primary">
-                            PKR @((Data.Export.InHandValue / 1_000_000m).ToString("N2"))M
-                        </div>
-                        <div class="pbi-cc-kpi-sub d-flex justify-content-between">
-                            <span>@Data.Export.InHandQty.ToString("N0") Pcs</span>
-                            <span class="text-primary fw-semibold">Foreign Orders</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 3. Workforce & Attendance -->
-                <div class="col-12 col-sm-6 col-xl">
-                    <div class="pbi-cc-kpi shadow-sm p-3 h-100" style="border-top: 4px solid #00BFA5 !important;">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="pbi-cc-kpi-label">Workforce Attendance</span>
-                            <i class="fas fa-users text-info fs-5"></i>
-                        </div>
-                        <div class="pbi-cc-kpi-val text-dark">
-                            @Data.HR.AttendancePercentage% <span class="fs-6 fw-normal text-muted">Present</span>
-                        </div>
-                        <div class="pbi-cc-kpi-sub d-flex justify-content-between">
-                            <span class="text-success fw-bold">@Data.HR.TotalPresentEmployees Active Today</span>
-                            <span class="text-danger">@Data.HR.TotalAbsentEmployees Absent</span>
+                        <p class="ccv-card-sub mb-3">Unshipped customer orders, shipping backlogs, and fiscal year export performance.</p>
+                        <div class="d-flex flex-column gap-2">
+                            <button type="button" class="btn btn-sm ccv-action-btn" @onclick="PrintUnshippedOrderList">
+                                <i class="fas fa-print text-primary me-2"></i>Unshipped Export Order Backlog
+                            </button>
+                            <button type="button" class="btn btn-sm ccv-action-btn" @onclick="PrintTotalExportCurrentFY">
+                                <i class="fas fa-print text-info me-2"></i>Current FY Export Turnover
+                            </button>
                         </div>
                     </div>
                 </div>
 
-                <!-- 4. Total Multi-Tier Inventory Valuation -->
-                <div class="col-12 col-sm-6 col-xl">
-                    <div class="pbi-cc-kpi shadow-sm p-3 h-100" style="border-top: 4px solid #EAA300 !important; cursor: pointer;"
-                         @onclick='@(() => OpenStockGroupModal(0, "Finished Goods Inventory"))' title="Click to drill down into Inventory Valuation">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="pbi-cc-kpi-label">Total Inventory Asset</span>
-                            <i class="fas fa-boxes-stacked text-warning fs-5"></i>
+                <div class="col-md-4">
+                    <div class="ccv-card h-100">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span class="ccv-icon-badge" style="background: #fff1f2; color: #e11d48;"><i class="fas fa-industry"></i></span>
+                            <h2 class="ccv-card-title mb-0">Workforce &amp; Shop Floor</h2>
                         </div>
-                        <div class="pbi-cc-kpi-val" style="color: #B78103;">
-                            PKR @((Data.Stock.TotalInventoryValue / 1_000_000m).ToString("N2"))M
-                        </div>
-                        <div class="pbi-cc-kpi-sub d-flex justify-content-between">
-                            <span>@Data.Stock.TotalInventoryQty.ToString("N0") Units</span>
-                            <span class="text-warning fw-bold">4 Tiers ➔</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 5. Shop Floor WIP & Throughput -->
-                <div class="col-12 col-sm-6 col-xl">
-                    <div class="pbi-cc-kpi shadow-sm p-3 h-100" style="border-top: 4px solid #7B1FA2 !important;">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="pbi-cc-kpi-label">Shop Floor WIP</span>
-                            <i class="fas fa-industry fs-5" style="color: #7B1FA2;"></i>
-                        </div>
-                        <div class="pbi-cc-kpi-val" style="color: #7B1FA2;">
-                            @Data.Production.RunningLotsQty.ToString("N0") <span class="fs-6 fw-normal text-muted">Pcs</span>
-                        </div>
-                        <div class="pbi-cc-kpi-sub d-flex justify-content-between">
-                            <span>@Data.Production.RunningLotsCount Active Lots</span>
-                            <span>@Data.Production.MakerOrdersCount Maker POs</span>
+                        <p class="ccv-card-sub mb-3">Attendance registers, loan balances, rework queues, and live running lots.</p>
+                        <div class="d-flex flex-column gap-2">
+                            <button type="button" class="btn btn-sm ccv-action-btn" @onclick="PrintAbsentSheet">
+                                <i class="fas fa-print text-danger me-2"></i>Today's Absent Employee Sheet
+                            </button>
+                            <button type="button" class="btn btn-sm ccv-action-btn" @onclick="PrintLoanBalance">
+                                <i class="fas fa-print text-warning me-2"></i>Employee Loan &amp; Advance Balances
+                            </button>
+                            <button type="button" class="btn btn-sm ccv-action-btn" @onclick="() => PrintRunningLots(0)">
+                                <i class="fas fa-print text-dark me-2"></i>Shop Floor Running Lots (All Stages)
+                            </button>
                         </div>
                     </div>
                 </div>
-
             </div>
-
-            <!-- ── Power BI Visuals Suite (View Mode 0) ─────────────────────── -->
-            @if (ActiveViewMode == 0)
-            {
-                <div class="row g-3 mb-3">
-
-                    <!-- VISUAL 1: Treasury & Liquidity Allocation Donut -->
-                    <div class="col-12 col-xl-4 col-lg-6">
-                        <div class="card border-0 shadow-sm h-100 pbi-cc-card">
-                            <div class="pbi-cc-card-header d-flex align-items-center justify-content-between">
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="pbi-cc-icon-badge bg-success-subtle text-success"><i class="fas fa-coins"></i></span>
-                                    <div>
-                                        <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.88rem;">Treasury &amp; Liquidity Assets</h6>
-                                        <small class="text-muted" style="font-size: 0.72rem;">Cash, Bank &amp; Accounts Receivable Balance</small>
-                                    </div>
-                                </div>
-                                <button type="button" class="btn btn-xs btn-outline-success" @onclick="PrintCashBookReport" title="Print Cash Book Report">
-                                    <i class="fas fa-print me-1"></i> Cash Book
-                                </button>
-                            </div>
-                            <div class="card-body p-3 d-flex flex-column justify-content-between" style="min-height: 270px;">
-                                <div class="row align-items-center g-2 my-auto">
-                                    <div class="col-6 text-center">
-                                        <RadzenChart Style="height: 170px; width: 100%;">
-                                            <RadzenDonutSeries Data="@FinancialAssetChartData" CategoryProperty="Category" ValueProperty="Value" Title="PKR">
-                                                <TitleTemplate>
-                                                    <div class="rz-donut-content text-center">
-                                                        <div class="fw-bold text-dark" style="font-size: 0.85rem;">PKR @((Data.Financial.NetLiquidCash / 1_000_000m).ToString("N1"))M</div>
-                                                        <div class="text-muted" style="font-size: 0.62rem;">Net Liquid</div>
-                                                    </div>
-                                                </TitleTemplate>
-                                            </RadzenDonutSeries>
-                                            <RadzenLegend Visible="false" />
-                                        </RadzenChart>
-                                    </div>
-                                    <div class="col-6">
-                                        <div class="d-flex flex-column gap-1" style="font-size: 0.75rem;">
-                                            <div class="p-1 px-2 rounded bg-light border d-flex justify-content-between">
-                                                <span><i class="fas fa-money-bill-wave text-success me-1"></i>Cash:</span>
-                                                <strong>@((Data.Financial.CashInHand / 1_000m).ToString("N0"))k</strong>
-                                            </div>
-                                            <div class="p-1 px-2 rounded bg-light border d-flex justify-content-between">
-                                                <span><i class="fas fa-building-columns text-primary me-1"></i>Bank:</span>
-                                                <strong>PKR @((Data.Financial.BankBalance / 1_000_000m).ToString("N2"))M</strong>
-                                            </div>
-                                            <div class="p-1 px-2 rounded bg-light border d-flex justify-content-between">
-                                                <span><i class="fas fa-hand-holding-dollar text-warning me-1"></i>Debtors:</span>
-                                                <strong>PKR @((Data.Financial.AccountsReceivable / 1_000_000m).ToString("N2"))M</strong>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Financial Obligations Bar -->
-                                <div class="pt-2 border-top mt-2 d-flex justify-content-between align-items-center" style="font-size: 0.78rem;">
-                                    <span class="text-muted"><i class="fas fa-file-invoice-dollar text-danger me-1"></i>Accounts Payable (Creditors):</span>
-                                    <strong class="text-danger">PKR @((Data.Financial.AccountsPayable / 1_000_000m).ToString("N2"))M</strong>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- VISUAL 2: Global Export Demand & FY Turnover Horizon -->
-                    <div class="col-12 col-xl-4 col-lg-6">
-                        <div class="card border-0 shadow-sm h-100 pbi-cc-card">
-                            <div class="pbi-cc-card-header d-flex align-items-center justify-content-between">
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="pbi-cc-icon-badge bg-primary-subtle text-primary"><i class="fas fa-earth-americas"></i></span>
-                                    <div>
-                                        <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.88rem;">Global Demand &amp; Export Horizon</h6>
-                                        <small class="text-muted" style="font-size: 0.72rem;">In-Hand Foreign Orders vs Realized Turnover</small>
-                                    </div>
-                                </div>
-                                <button type="button" class="btn btn-xs btn-outline-primary" @onclick="PrintUnshippedOrderList" title="Print Unshipped Orders">
-                                    <i class="fas fa-print me-1"></i> Orders
-                                </button>
-                            </div>
-                            <div class="card-body p-3 d-flex flex-column justify-content-between" style="min-height: 270px;">
-                                
-                                <div class="d-flex flex-column gap-2 my-auto">
-                                    @foreach (var pt in ExportTurnoverChartData)
-                                    {
-                                        <div class="p-2 rounded border bg-light">
-                                            <div class="d-flex justify-content-between align-items-center mb-1" style="font-size: 0.78rem;">
-                                                <span class="fw-semibold text-dark">@pt.Category</span>
-                                                <strong style="color: @pt.Color;">@pt.FormattedValue</strong>
-                                            </div>
-                                            <div class="progress" style="height: 7px; border-radius: 4px;">
-                                                <div class="progress-bar" role="progressbar"
-                                                     style="width: @(Math.Min(100, Math.Max(15, (pt.ValueInMillions / (ExportTurnoverChartData.Max(x => x.ValueInMillions) > 0 ? ExportTurnoverChartData.Max(x => x.ValueInMillions) : 1)) * 100)))%; background-color: @pt.Color;"></div>
-                                            </div>
-                                        </div>
-                                    }
-                                </div>
-
-                                <div class="pt-2 border-top mt-2 d-flex justify-content-between align-items-center" style="font-size: 0.78rem;">
-                                    <span class="text-muted"><i class="fas fa-boxes-packing text-primary me-1"></i>Unshipped Volume:</span>
-                                    <strong class="text-primary">@Data.Export.InHandQty.ToString("N0") Units</strong>
-                                    <button type="button" class="btn btn-xs btn-link text-decoration-none p-0" @onclick="PrintTotalExportCurrentFY">
-                                        <i class="fas fa-file-chart-column me-1"></i> FY Report
-                                    </button>
-                                </div>
-
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- VISUAL 3: Workforce Velocity & Attendance Arc Gauge -->
-                    <div class="col-12 col-xl-4 col-lg-6">
-                        <div class="card border-0 shadow-sm h-100 pbi-cc-card">
-                            <div class="pbi-cc-card-header d-flex align-items-center justify-content-between">
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="pbi-cc-icon-badge bg-info-subtle text-info"><i class="fas fa-id-badge"></i></span>
-                                    <div>
-                                        <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.88rem;">Human Capital &amp; Attendance</h6>
-                                        <small class="text-muted" style="font-size: 0.72rem;">Today's Factory Attendance &amp; Payroll Commitment</small>
-                                    </div>
-                                </div>
-                                <button type="button" class="btn btn-xs btn-outline-info" @onclick="PrintAbsentSheet" title="Print Today's Absentee Sheet">
-                                    <i class="fas fa-print me-1"></i> Absentees
-                                </button>
-                            </div>
-                            <div class="card-body p-3 d-flex flex-column justify-content-between" style="min-height: 270px;">
-                                
-                                <div class="d-flex justify-content-center align-items-center my-auto">
-                                    <RadzenArcGauge Style="width: 200px; height: 130px;">
-                                        <RadzenArcGaugeScale Min="0" Max="100" StartAngle="-90" EndAngle="90" Step="25" Y="0.8" Radius="1.2">
-                                            <RadzenArcGaugeScaleValue Value="@Data.HR.AttendancePercentage"
-                                                                      Fill="@(Data.HR.AttendancePercentage >= 90 ? "#107C41" : (Data.HR.AttendancePercentage >= 75 ? "#EAA300" : "#E81123"))" />
-                                        </RadzenArcGaugeScale>
-                                    </RadzenArcGauge>
-                                </div>
-
-                                <div class="row g-1 pt-2 border-top text-center mt-2" style="font-size: 0.75rem;">
-                                    <div class="col-4 border-end">
-                                        <span class="text-muted d-block" style="font-size: 0.68rem;">ACTIVE STAFF</span>
-                                        <strong class="text-dark">@Data.HR.TotalActiveEmployees</strong>
-                                    </div>
-                                    <div class="col-4 border-end">
-                                        <span class="text-muted d-block" style="font-size: 0.68rem;">MONTHLY PAY</span>
-                                        <strong class="text-primary">@((Data.HR.TotalMonthlyPayroll / 1_000_000m).ToString("N2"))M</strong>
-                                    </div>
-                                    <div class="col-4">
-                                        <span class="text-muted d-block" style="font-size: 0.68rem;">LOAN BALANCES</span>
-                                        <strong class="text-danger" style="cursor: pointer;" @onclick="PrintLoanBalance" title="Click to print loan balance">
-                                            @(((Data.HR.LongTermLoansBalance + Data.HR.ShortTermAdvancesBalance) / 1_000m).ToString("N0"))k
-                                        </strong>
-                                    </div>
-                                </div>
-
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- VISUAL 4A: 12-Month Export Demand Trajectory (Line Chart) -->
-                    <div class="col-12 col-xl-6">
-                        <div class="card border-0 shadow-sm h-100 pbi-cc-card">
-                            <div class="pbi-cc-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="pbi-cc-icon-badge bg-primary-subtle text-primary"><i class="fas fa-chart-line"></i></span>
-                                    <div>
-                                        <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.88rem;">12-Month Export Trajectory (Line)</h6>
-                                        <small class="text-muted" style="font-size: 0.72rem;">Shipment momentum &amp; trend curve</small>
-                                    </div>
-                                </div>
-
-                                <!-- Trend Metric Switcher -->
-                                <div class="btn-group btn-group-sm p-1 rounded-pill bg-light border shadow-sm" role="group">
-                                    <button type="button" class="btn btn-xs rounded-pill px-2 @(SelectedTrendMetric == 0 ? "btn-primary shadow-sm" : "btn-light text-secondary")"
-                                            @onclick="() => SelectedTrendMetric = 0">
-                                        <i class="fas fa-boxes-packing me-1"></i> Volume
-                                    </button>
-                                    <button type="button" class="btn btn-xs rounded-pill px-2 @(SelectedTrendMetric == 1 ? "btn-primary shadow-sm" : "btn-light text-secondary")"
-                                            @onclick="() => SelectedTrendMetric = 1">
-                                        <i class="fas fa-file-invoice me-1"></i> Invoices
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="card-body p-3">
-                                @if (Data.Export.MonthlyTrend == null || !Data.Export.MonthlyTrend.Any())
-                                {
-                                    <div class="text-center py-4 text-muted small">No monthly shipment records found for the last 12 months.</div>
-                                }
-                                else
-                                {
-                                    <RadzenChart Style="height: 220px; width: 100%;">
-                                        @if (SelectedTrendMetric == 0)
-                                        {
-                                            <RadzenLineSeries Data="@Data.Export.MonthlyTrend"
-                                                              CategoryProperty="MonthLabel"
-                                                              ValueProperty="TotalShippedQty"
-                                                              Title="Shipped Volume (Pcs)"
-                                                              Smooth="true"
-                                                              Stroke="#118DFF"
-                                                              StrokeWidth="3">
-                                                <RadzenMarkers MarkerType="MarkerType.Circle" Fill="#118DFF" Size="5" />
-                                            </RadzenLineSeries>
-                                        }
-                                        else
-                                        {
-                                            <RadzenLineSeries Data="@Data.Export.MonthlyTrend"
-                                                              CategoryProperty="MonthLabel"
-                                                              ValueProperty="InvoiceCount"
-                                                              Title="Invoices Dispatched"
-                                                              Smooth="true"
-                                                              Stroke="#00BFA5"
-                                                              StrokeWidth="3">
-                                                <RadzenMarkers MarkerType="MarkerType.Square" Fill="#00BFA5" Size="5" />
-                                            </RadzenLineSeries>
-                                        }
-                                        <RadzenCategoryAxis Padding="10">
-                                            <RadzenGridLines Visible="true" Stroke="rgba(0,0,0,0.05)" />
-                                        </RadzenCategoryAxis>
-                                        <RadzenValueAxis>
-                                            <RadzenGridLines Visible="true" Stroke="rgba(0,0,0,0.05)" />
-                                        </RadzenValueAxis>
-                                        <RadzenLegend Position="LegendPosition.Top" />
-                                    </RadzenChart>
-                                }
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- VISUAL 4B: 12-Month Monthly Export Volume Distribution (Bar / Column Chart) -->
-                    <div class="col-12 col-xl-6">
-                        <div class="card border-0 shadow-sm h-100 pbi-cc-card">
-                            <div class="pbi-cc-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="pbi-cc-icon-badge bg-info-subtle text-info"><i class="fas fa-chart-column"></i></span>
-                                    <div>
-                                        <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.88rem;">12-Month Export Distribution (Bar)</h6>
-                                        <small class="text-muted" style="font-size: 0.72rem;">Monthly volume comparison &amp; peak delivery periods</small>
-                                    </div>
-                                </div>
-
-                                <!-- Bar Metric Switcher -->
-                                <div class="btn-group btn-group-sm p-1 rounded-pill bg-light border shadow-sm" role="group">
-                                    <button type="button" class="btn btn-xs rounded-pill px-2 @(SelectedBarMetric == 0 ? "btn-primary shadow-sm" : "btn-light text-secondary")"
-                                            @onclick="() => SelectedBarMetric = 0">
-                                        <i class="fas fa-boxes-packing me-1"></i> Volume
-                                    </button>
-                                    <button type="button" class="btn btn-xs rounded-pill px-2 @(SelectedBarMetric == 1 ? "btn-primary shadow-sm" : "btn-light text-secondary")"
-                                            @onclick="() => SelectedBarMetric = 1">
-                                        <i class="fas fa-file-invoice me-1"></i> Invoices
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="card-body p-3">
-                                @if (Data.Export.MonthlyTrend == null || !Data.Export.MonthlyTrend.Any())
-                                {
-                                    <div class="text-center py-4 text-muted small">No monthly shipment records found for the last 12 months.</div>
-                                }
-                                else
-                                {
-                                    <RadzenChart Style="height: 220px; width: 100%;">
-                                        @if (SelectedBarMetric == 0)
-                                        {
-                                            <RadzenColumnSeries Data="@Data.Export.MonthlyTrend"
-                                                                CategoryProperty="MonthLabel"
-                                                                ValueProperty="TotalShippedQty"
-                                                                Title="Shipped Volume (Pcs)"
-                                                                Fill="#005A9E" />
-                                        }
-                                        else
-                                        {
-                                            <RadzenColumnSeries Data="@Data.Export.MonthlyTrend"
-                                                                CategoryProperty="MonthLabel"
-                                                                ValueProperty="InvoiceCount"
-                                                                Title="Invoices Dispatched"
-                                                                Fill="#107C41" />
-                                        }
-                                        <RadzenCategoryAxis Padding="10">
-                                            <RadzenGridLines Visible="true" Stroke="rgba(0,0,0,0.05)" />
-                                        </RadzenCategoryAxis>
-                                        <RadzenValueAxis>
-                                            <RadzenGridLines Visible="true" Stroke="rgba(0,0,0,0.05)" />
-                                        </RadzenValueAxis>
-                                        <RadzenLegend Position="LegendPosition.Top" />
-                                    </RadzenChart>
-                                }
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- VISUAL 5: Multi-Tier Warehouse Stock & Valuation Breakdown -->
-                    <div class="col-12 col-xl-6">
-                        <div class="card border-0 shadow-sm h-100 pbi-cc-card">
-                            <div class="pbi-cc-card-header d-flex align-items-center justify-content-between">
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="pbi-cc-icon-badge bg-warning-subtle text-warning"><i class="fas fa-layer-group"></i></span>
-                                    <div>
-                                        <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.88rem;">Multi-Tier Inventory Valuation &amp; Quality Rework</h6>
-                                        <small class="text-muted" style="font-size: 0.72rem;">Click any tier for interactive 2-level product group drilldown</small>
-                                    </div>
-                                </div>
-                                <span class="badge bg-warning text-dark">
-                                    Total: PKR @((Data.Stock.TotalInventoryValue / 1_000_000m).ToString("N2"))M
-                                </span>
-                            </div>
-                            <div class="card-body p-3">
-                                <div class="row g-2">
-                                    @foreach (var tier in InventoryValuationChartData)
-                                    {
-                                        <div class="col-sm-6">
-                                            <div class="p-2 rounded border bg-light pbi-hover-card"
-                                                 style="cursor: pointer;"
-                                                 @onclick="() => OpenStockGroupModal(tier.StockType, tier.TierName)"
-                                                 title="Click to view @tier.TierName items breakdown">
-                                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                                    <span class="fw-bold" style="color: @tier.Color; font-size: 0.82rem;">
-                                                        <i class="fas fa-cube me-1"></i>@tier.TierName
-                                                    </span>
-                                                    <span class="badge bg-white text-dark border" style="font-size: 0.68rem;">Drilldown ➔</span>
-                                                </div>
-                                                <div class="d-flex justify-content-between align-items-baseline">
-                                                    <strong class="fs-6 text-dark">@tier.FormattedValue</strong>
-                                                    <span class="text-muted" style="font-size: 0.72rem;">@tier.Quantity.ToString("N0") Units</span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    }
-                                </div>
-
-                                <!-- Quality Rework Lots Warning Strip -->
-                                @if (Data.Stock.TotalReWorkLots > 0)
-                                {
-                                    <div class="mt-2 p-2 rounded bg-danger-subtle border border-danger-subtle d-flex justify-content-between align-items-center" style="font-size: 0.78rem;">
-                                        <span class="text-danger fw-bold">
-                                            <i class="fas fa-triangle-exclamation me-1"></i> Quality Alert: @Data.Stock.TotalReWorkLots Rework Lots Pending (@Data.Stock.TotalReWorkQty.ToString("N0") Units)
-                                        </span>
-                                        <button type="button" class="btn btn-xs btn-outline-danger" @onclick="PrintReWorkLots">
-                                            <i class="fas fa-print me-1"></i> Rework List
-                                        </button>
-                                    </div>
-                                }
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- VISUAL 5: Shop Floor Bottleneck Stations & Subcontractor Load -->
-                    <div class="col-12 col-xl-6">
-                        <div class="card border-0 shadow-sm h-100 pbi-cc-card">
-                            <div class="pbi-cc-card-header d-flex align-items-center justify-content-between">
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="pbi-cc-icon-badge" style="background: rgba(123, 31, 162, 0.12); color: #7B1FA2;"><i class="fas fa-industry"></i></span>
-                                    <div>
-                                        <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.88rem;">Manufacturing Bottleneck Stations &amp; Workload</h6>
-                                        <small class="text-muted" style="font-size: 0.72rem;">Real-time queue at 4 critical manufacturing operations</small>
-                                    </div>
-                                </div>
-                                <button type="button" class="btn btn-xs btn-outline-dark" @onclick="() => PrintRunningLots(0)" title="Print All Running Lots">
-                                    <i class="fas fa-print me-1"></i> All WIP
-                                </button>
-                            </div>
-                            <div class="card-body p-3">
-                                <div class="row g-2 mb-2">
-                                    @foreach (var st in BottleneckStationsData)
-                                    {
-                                        <div class="col-sm-6">
-                                            <div class="p-2 rounded border bg-light pbi-hover-card"
-                                                 style="cursor: pointer;"
-                                                 @onclick="() => PrintRunningLots(st.ProcessID)"
-                                                 title="Click to print lots in @st.StationName">
-                                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                                    <span class="fw-bold text-dark" style="font-size: 0.8rem;">
-                                                        <i class="@st.Icon me-1" style="color: @st.Color;"></i>@st.StationName
-                                                    </span>
-                                                    <span class="badge rounded-pill bg-primary text-white" style="font-size: 0.68rem;">@st.LotCount Lots</span>
-                                                </div>
-                                                <div class="d-flex justify-content-between align-items-baseline mb-1">
-                                                    <strong class="fs-6" style="color: @st.Color;">@st.Quantity.ToString("N0")</strong>
-                                                    <span class="text-muted" style="font-size: 0.7rem;">@st.PercentageOfWip% of WIP</span>
-                                                </div>
-                                                <div class="progress" style="height: 5px;">
-                                                    <div class="progress-bar" role="progressbar" style="width: @st.PercentageOfWip%; background-color: @st.Color;"></div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    }
-                                </div>
-
-                                <!-- Subcontractor Maker & Forging Load -->
-                                <div class="pt-2 border-top d-flex justify-content-between align-items-center flex-wrap gap-2" style="font-size: 0.78rem;">
-                                    <div>
-                                        <span class="text-muted">Maker POs:</span> <strong class="text-purple" style="color: #7B1FA2;">@Data.Production.MakerOrdersQty.ToString("N0") Pcs</strong> <small class="text-muted">(@Data.Production.MakerOrdersCount POs)</small>
-                                        <button type="button" class="btn btn-xs btn-link text-decoration-none p-0 ms-1" @onclick="PrintOpenMakerOrders"><i class="fas fa-print"></i></button>
-                                    </div>
-                                    <div>
-                                        <span class="text-muted">Forging POs:</span> <strong class="text-danger">@Data.Production.ForgingOrdersQty.ToString("N0") Pcs</strong> <small class="text-muted">(@Data.Production.ForgingOrdersCount POs)</small>
-                                        <button type="button" class="btn btn-xs btn-link text-decoration-none p-0 ms-1" @onclick="PrintForgingOpenOrders"><i class="fas fa-print"></i></button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                </div>
-            }
-
-            <!-- ── Executive Operations & Report Center (View Mode 1) ────────── -->
-            @if (ActiveViewMode == 1)
-            {
-                <div class="card border-0 shadow-sm mb-3 pbi-cc-card">
-                    <div class="card-header bg-white p-3 border-bottom d-flex align-items-center justify-content-between">
-                        <div class="d-flex align-items-center gap-2">
-                            <i class="fas fa-file-invoice text-primary fs-5"></i>
-                            <h6 class="mb-0 fw-bold text-dark">Executive Reports &amp; Cross-Pillar Quick Audit</h6>
-                        </div>
-                    </div>
-                    <div class="card-body p-3">
-                        <div class="row g-3">
-                            
-                            <!-- Financial Audits -->
-                            <div class="col-md-4">
-                                <div class="p-3 rounded-3 border bg-light h-100">
-                                    <h6 class="fw-bold text-success mb-2"><i class="fas fa-vault me-1"></i> Treasury &amp; Accounts</h6>
-                                    <p class="text-muted small mb-3">Live liquidity registers, bank reconciliation, and cash flow reports.</p>
-                                    <div class="d-flex flex-column gap-2">
-                                        <button type="button" class="btn btn-sm btn-outline-success text-start" @onclick="PrintCashBookReport">
-                                            <i class="fas fa-print me-2"></i> Daily Cash Book Summary
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Export Audits -->
-                            <div class="col-md-4">
-                                <div class="p-3 rounded-3 border bg-light h-100">
-                                    <h6 class="fw-bold text-primary mb-2"><i class="fas fa-plane-departure me-1"></i> Global Exports &amp; Sales</h6>
-                                    <p class="text-muted small mb-3">Unshipped customer orders, shipping backlogs, and fiscal year progress.</p>
-                                    <div class="d-flex flex-column gap-2">
-                                        <button type="button" class="btn btn-sm btn-outline-primary text-start" @onclick="PrintUnshippedOrderList">
-                                            <i class="fas fa-print me-2"></i> Unshipped Export Order Backlog
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-outline-info text-start" @onclick="PrintTotalExportCurrentFY">
-                                            <i class="fas fa-print me-2"></i> Current Fiscal Year Export Turnover
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- HR & Manufacturing -->
-                            <div class="col-md-4">
-                                <div class="p-3 rounded-3 border bg-light h-100">
-                                    <h6 class="fw-bold text-danger mb-2"><i class="fas fa-industry me-1"></i> Workforce &amp; Shop Floor</h6>
-                                    <p class="text-muted small mb-3">Staff attendance registers, loan balances, and bottleneck station lots.</p>
-                                    <div class="d-flex flex-column gap-2">
-                                        <button type="button" class="btn btn-sm btn-outline-danger text-start" @onclick="PrintAbsentSheet">
-                                            <i class="fas fa-print me-2"></i> Today's Absent Employee Sheet
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-outline-warning text-dark text-start" @onclick="PrintLoanBalance">
-                                            <i class="fas fa-print me-2"></i> Employee Loan &amp; Advance Balances
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-outline-dark text-start" @onclick="() => PrintRunningLots(0)">
-                                            <i class="fas fa-print me-2"></i> Shop Floor Running Lots (All Stages)
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-            }
-
         }
-
-    </div>
+    }
 </div>
 
-<!-- ── 2-Level Stock Group & Item Drilldown Modal ──────────────────────────── -->
+<!-- ── Isolated 2-Level Stock Drilldown Modal (immune to site.css bugs) ── -->
 @if (IsStockModalOpen)
 {
-    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0, 0, 0, 0.5); z-index: 10000;" role="dialog">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
-            <div class="modal-content border-0 shadow-lg" style="border-radius: 12px;">
-                <div class="modal-header py-2 px-3 bg-light border-bottom align-items-center">
-                    <div class="d-flex align-items-center gap-2">
-                        <i class="fas fa-boxes-stacked text-warning fs-5"></i>
-                        <div>
-                            <h6 class="modal-title fw-bold text-dark mb-0">@ModalStockTitle</h6>
-                            <small class="text-muted">
-                                @(IsShowingItemDetail ? $"Group: {SelectedGroupName} ➔ Item Level Breakdown" : "Level 1: Summary by Product Category & Group")
-                            </small>
+    <div class="ccv-modal-backdrop" @onclick="CloseStockModal">
+        <div class="ccv-modal-dialog" @onclick:stopPropagation="true">
+            <div class="ccv-modal-header">
+                <div class="d-flex align-items-center gap-3 min-w-0">
+                    <span class="ccv-icon-badge" style="width: 36px; height: 36px; background: #f5f3ff; color: #7c3aed; font-size: 0.95rem;">
+                        <i class="fas fa-boxes-stacked"></i>
+                    </span>
+                    <div class="min-w-0">
+                        <h5 class="fw-bold text-dark mb-0 text-truncate">@ModalStockTitle</h5>
+                        <div class="text-muted small text-truncate">
+                            @if (IsShowingItemDetail)
+                            {
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none align-baseline" @onclick="BackToGroupSummary">Group Summary</button>
+                                <span class="mx-1">&rsaquo;</span>
+                                <strong class="text-dark">@SelectedGroupName</strong>
+                            }
+                            else
+                            {
+                                <text>Click any product group to inspect article balances</text>
+                            }
                         </div>
                     </div>
-                    <button type="button" class="btn-close btn-sm" @onclick="CloseStockModal"></button>
                 </div>
-                <div class="p-2 bg-light border-bottom d-flex align-items-center justify-content-between gap-2">
-                    @if (IsShowingItemDetail)
-                    {
-                        <button type="button" class="btn btn-xs btn-outline-secondary" @onclick="BackToGroupSummary">
-                            <i class="fas fa-arrow-left me-1"></i> Back to Categories
-                        </button>
-                    }
-                    else
-                    {
-                        <span class="badge bg-secondary">@GroupSummaries.Count Product Groups</span>
-                    }
-                    <div class="input-group input-group-sm" style="max-width: 260px;">
-                        <span class="input-group-text"><i class="fas fa-search"></i></span>
-                        <input type="text" class="form-control" placeholder="Search..." @bind="ModalSearchText" @bind:event="oninput" />
+
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3"
+                            @onclick="ExportStockModalCsvAsync"
+                            disabled="@(IsModalLoading || (IsShowingItemDetail ? !FilteredItemDetails.Any() : !FilteredGroupSummary.Any()))">
+                        <i class="fas fa-file-excel me-1"></i>Export CSV
+                    </button>
+                    <button type="button" class="ccv-modal-close-btn" @onclick="CloseStockModal" title="Close">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="ccv-modal-body">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                    <div class="d-flex align-items-center gap-2 flex-grow-1" style="max-width: 420px;">
+                        @if (IsShowingItemDetail)
+                        {
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill px-3 flex-shrink-0" @onclick="BackToGroupSummary">
+                                <i class="fas fa-arrow-left me-1"></i>Groups
+                            </button>
+                        }
+                        <div class="ccv-search-box w-100">
+                            <i class="fas fa-search text-muted" style="font-size: 0.75rem;"></i>
+                            <input type="text" placeholder="Filter @(IsShowingItemDetail ? "article code or name..." : "group name...")" @bind="ModalSearchText" @bind:event="oninput" />
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-2 tabular-nums">
+                        @if (IsShowingItemDetail)
+                        {
+                            var detailList = FilteredItemDetails.ToList();
+                            <span class="badge rounded-pill bg-light text-dark border px-3 py-2">Items: @detailList.Count.ToString("N0")</span>
+                            <span class="badge rounded-pill bg-light text-dark border px-3 py-2">Units: @detailList.Sum(x => x.TotalStock).ToString("N0")</span>
+                            <span class="badge rounded-pill px-3 py-2" style="background: #f5f3ff; color: #7c3aed;">@FormatExact(detailList.Sum(x => x.TotalValue))</span>
+                        }
+                        else
+                        {
+                            var grpList = FilteredGroupSummary.ToList();
+                            <span class="badge rounded-pill bg-light text-dark border px-3 py-2">Groups: @grpList.Count.ToString("N0")</span>
+                            <span class="badge rounded-pill bg-light text-dark border px-3 py-2">Units: @grpList.Sum(x => x.TotalStock).ToString("N0")</span>
+                            <span class="badge rounded-pill px-3 py-2" style="background: #f5f3ff; color: #7c3aed;">@FormatExact(grpList.Sum(x => x.TotalValue))</span>
+                        }
                     </div>
                 </div>
-                <div class="modal-body p-0" style="max-height: 420px; overflow-y: auto;">
+
+                <div class="ccv-modal-table-wrap">
                     @if (IsModalLoading)
                     {
                         <div class="text-center py-5">
                             <div class="spinner-border text-primary" role="status"></div>
-                            <div class="text-muted small mt-2">Loading inventory valuation data...</div>
+                            <div class="text-muted small mt-2">Loading inventory valuation...</div>
                         </div>
                     }
                     else if (!IsShowingItemDetail)
                     {
-                        <!-- Level 1: Group Summary Table -->
                         <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.86rem;">
-                            <thead class="table-light text-secondary sticky-top">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.74rem; text-transform: uppercase; z-index: 2;">
                                 <tr>
                                     <th>Product Category / Group</th>
-                                    <th class="text-end">Available Stock</th>
-                                    <th class="text-end">Valuation (PKR)</th>
-                                    <th class="text-center">Action</th>
+                                    <th class="text-end pe-3">Stock Units</th>
+                                    <th class="text-end pe-3">Valuation (PKR)</th>
+                                    <th class="text-center" style="width: 110px;">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @if (!FilteredGroupSummary.Any())
                                 {
-                                    <tr>
-                                        <td colspan="4" class="text-center py-4 text-muted small">No product groups found.</td>
-                                    </tr>
+                                    <tr><td colspan="4" class="text-center py-4 text-muted small">No product groups found.</td></tr>
                                 }
                                 else
                                 {
                                     @foreach (var g in FilteredGroupSummary)
                                     {
                                         <tr style="cursor: pointer;" @onclick="() => DrillDownIntoGroup(g)">
-                                            <td class="fw-bold text-primary"><i class="fas fa-folder-open text-warning me-2"></i>@g.GroupName</td>
-                                            <td class="text-end fw-bold">@g.TotalStock.ToString("N0")</td>
-                                            <td class="text-end fw-bold text-success">PKR @g.TotalValue.ToString("N0")</td>
+                                            <td class="fw-semibold text-primary"><i class="fas fa-folder-open text-warning me-2"></i>@g.GroupName</td>
+                                            <td class="text-end pe-3 fw-semibold tabular-nums">@g.TotalStock.ToString("N0")</td>
+                                            <td class="text-end pe-3 fw-bold text-success tabular-nums">@FormatExact(g.TotalValue)</td>
                                             <td class="text-center">
-                                                <button type="button" class="btn btn-xs btn-outline-primary">
-                                                    View Items ➔
-                                                </button>
+                                                <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2">Items &rsaquo;</button>
                                             </td>
                                         </tr>
                                     }
                                 }
                             </tbody>
-                            <tfoot class="table-light fw-bold">
-                                <tr>
-                                    <td>Total Valuation</td>
-                                    <td class="text-end">@GroupSummaries.Sum(x => x.TotalStock).ToString("N0")</td>
-                                    <td class="text-end text-success">PKR @GroupSummaries.Sum(x => x.TotalValue).ToString("N0")</td>
-                                    <td></td>
-                                </tr>
-                            </tfoot>
                         </table>
                     }
                     else
                     {
-                        <!-- Level 2: Item Detail Table -->
                         <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.86rem;">
-                            <thead class="table-light text-secondary sticky-top">
+                            <thead class="table-light text-secondary sticky-top" style="font-size: 0.74rem; text-transform: uppercase; z-index: 2;">
                                 <tr>
                                     <th>Article ID</th>
                                     <th>Description</th>
-                                    <th class="text-end">Stock Balance</th>
-                                    <th class="text-end">Total Valuation</th>
+                                    <th class="text-end pe-3">Stock Balance</th>
+                                    <th class="text-end pe-3">Total Valuation</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @if (!FilteredItemDetails.Any())
                                 {
-                                    <tr>
-                                        <td colspan="4" class="text-center py-4 text-muted small">No articles found in this category.</td>
-                                    </tr>
+                                    <tr><td colspan="4" class="text-center py-4 text-muted small">No articles found in this group.</td></tr>
                                 }
                                 else
                                 {
                                     @foreach (var itm in FilteredItemDetails)
                                     {
                                         <tr>
-                                            <td class="fw-bold text-primary">@itm.ItemID</td>
+                                            <td class="fw-bold text-primary text-nowrap">@itm.ItemID</td>
                                             <td>@itm.ItemName</td>
-                                            <td class="text-end fw-bold">@itm.TotalStock.ToString("N0")</td>
-                                            <td class="text-end fw-bold text-success">PKR @itm.TotalValue.ToString("N0")</td>
+                                            <td class="text-end pe-3 fw-semibold tabular-nums">@itm.TotalStock.ToString("N0")</td>
+                                            <td class="text-end pe-3 fw-bold text-success tabular-nums">@FormatExact(itm.TotalValue)</td>
                                         </tr>
                                     }
                                 }
                             </tbody>
-                            <tfoot class="table-light fw-bold">
-                                <tr>
-                                    <td colspan="2">Category Sub-Total</td>
-                                    <td class="text-end">@ItemDetails.Sum(x => x.TotalStock).ToString("N0")</td>
-                                    <td class="text-end text-success">PKR @ItemDetails.Sum(x => x.TotalValue).ToString("N0")</td>
-                                </tr>
-                            </tfoot>
                         </table>
                     }
                 </div>
-                <div class="modal-footer py-2 px-3 bg-light border-top">
-                    <button type="button" class="btn btn-sm btn-secondary" @onclick="CloseStockModal">Close</button>
-                </div>
+            </div>
+
+            <div class="ccv-modal-footer">
+                <span class="small text-muted">Click any group row to view individual article valuations.</span>
+                <button type="button" class="btn btn-sm btn-secondary rounded-pill px-3" @onclick="CloseStockModal">Close</button>
             </div>
         </div>
     </div>
 }
 
 <style>
-    /* Power BI Command Center Canvas */
-    .pbi-cc-container {
-        max-width: 100%;
-        margin: 0 auto;
-    }
-
-    /* KPI Cards */
-    .pbi-cc-kpi {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        transition: transform 0.15s ease, box-shadow 0.15s ease;
-    }
-    .pbi-cc-kpi:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08) !important;
-    }
-    .pbi-cc-kpi-label {
-        font-size: 0.72rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        color: #64748b;
-        letter-spacing: 0.3px;
-    }
-    .pbi-cc-kpi-val {
-        font-size: 1.35rem;
-        font-weight: 800;
-        line-height: 1.2;
-        margin: 0.2rem 0;
-    }
-    .pbi-cc-kpi-sub {
-        font-size: 0.7rem;
-        color: #64748b;
-    }
-
-    /* Visual Containers */
-    .pbi-cc-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        overflow: hidden;
-    }
-    .pbi-cc-card-header {
-        padding: 0.65rem 0.9rem;
+    .ccv-canvas {
         background: #f8fafc;
-        border-bottom: 1px solid #e2e8f0;
+        min-height: calc(100vh - 70px);
     }
-    .pbi-cc-icon-badge {
-        width: 28px;
-        height: 28px;
-        border-radius: 6px;
+
+    .ccv-brand-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 14px;
+        background: #eef2ff;
+        color: #4f46e5;
+        border: 1px solid #e0e7ff;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 0.85rem;
+        font-size: 1.2rem;
+        flex-shrink: 0;
     }
 
-    /* Hover Cards */
-    .pbi-hover-card {
+    .ccv-title {
+        font-size: 1.3rem;
+        color: #0f172a;
+        letter-spacing: -0.02em;
+    }
+
+    .ccv-sync-pill {
+        background: #ffffff;
+        color: #334155;
+        border: 1px solid #e2e8f0;
+        border-radius: 999px;
+        padding: 2px 10px;
+        font-size: 0.72rem;
+        font-weight: 600;
+    }
+
+    .ccv-ms-pill {
+        background: #ecfdf5;
+        color: #059669;
+        border: 1px solid #a7f3d0;
+        border-radius: 999px;
+        padding: 2px 9px;
+        font-size: 0.7rem;
+        font-weight: 600;
+    }
+
+    .ccv-seg-group {
+        display: inline-flex;
+        align-items: center;
+        background: #f1f5f9;
+        border-radius: 999px;
+        padding: 3px;
+        gap: 2px;
+        border: 1px solid #e2e8f0;
+    }
+
+    .ccv-seg-btn {
+        border: none;
+        background: transparent;
+        color: #475569;
+        font-size: 0.76rem;
+        font-weight: 600;
+        padding: 4px 12px;
+        border-radius: 999px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .ccv-seg-btn.active {
+        background: #ffffff;
+        color: #0f172a;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    .ccv-outline-btn {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        color: #334155;
+        font-size: 0.77rem;
+        font-weight: 600;
+        border-radius: 999px;
+        padding: 5px 13px;
+    }
+
+    .ccv-outline-btn:hover {
+        background: #f1f5f9;
+        border-color: #cbd5e1;
+        color: #0f172a;
+    }
+
+    .ccv-dark-btn {
+        background: #0f172a;
+        border: 1px solid #0f172a;
+        color: #ffffff;
+        font-size: 0.77rem;
+        font-weight: 600;
+        border-radius: 999px;
+        padding: 5px 14px;
+    }
+
+    .ccv-dark-btn:hover:not(:disabled) {
+        background: #1e293b;
+        color: #ffffff;
+    }
+
+    /* Tier 1 KPI Grid */
+    .ccv-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    @@media (max-width: 1279.98px) {
+        .ccv-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    @@media (max-width: 767.98px) {
+        .ccv-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @@media (max-width: 479.98px) {
+        .ccv-kpi-grid { grid-template-columns: 1fr; }
+    }
+
+    .ccv-kpi-card {
+        background: #ffffff;
+        border-radius: 16px;
+        border: 1px solid rgba(226, 232, 240, 0.85);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        padding: 13px 16px;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .ccv-kpi-label {
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #64748b;
+    }
+
+    .ccv-icon-badge {
+        width: 28px;
+        height: 28px;
+        border-radius: 9px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.8rem;
+        flex-shrink: 0;
+    }
+
+    .ccv-kpi-val {
+        font-size: 1.24rem;
+        font-weight: 700;
+        color: #0f172a;
+        letter-spacing: -0.02em;
+        margin-top: 6px;
+        line-height: 1.2;
+    }
+
+    .ccv-unit {
+        font-size: 0.74rem;
+        font-weight: 500;
+        color: #64748b;
+    }
+
+    .ccv-kpi-sub {
+        font-size: 0.72rem;
+        color: #64748b;
+        margin-top: 3px;
+    }
+
+    /* Tier 2 Secondary P&L Strip */
+    .ccv-pnl-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    @@media (max-width: 1199.98px) {
+        .ccv-pnl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @@media (max-width: 575.98px) {
+        .ccv-pnl-grid { grid-template-columns: 1fr; }
+    }
+
+    .ccv-pnl-card {
+        background: #ffffff;
+        border-radius: 16px;
+        border: 1px solid rgba(226, 232, 240, 0.85);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        padding: 12px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        transition: border-color 0.15s ease;
+    }
+
+    .ccv-pnl-label {
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #94a3b8;
+    }
+
+    .ccv-pnl-val {
+        font-size: 1.05rem;
+        font-weight: 700;
+        line-height: 1.25;
+    }
+
+    .ccv-pnl-sub {
+        font-size: 0.72rem;
+        color: #64748b;
+    }
+
+    .ccv-pnl-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.9rem;
+        flex-shrink: 0;
+    }
+
+    /* Main Cards */
+    .ccv-card {
+        background: #ffffff;
+        border-radius: 16px;
+        border: 1px solid rgba(226, 232, 240, 0.85);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        padding: 20px;
+    }
+
+    .ccv-card-title {
+        font-size: 0.94rem;
+        font-weight: 700;
+        color: #0f172a;
+        letter-spacing: -0.01em;
+    }
+
+    .ccv-card-sub {
+        font-size: 0.76rem;
+        color: #64748b;
+    }
+
+    /* AWM-Finance Toggleable Legend Pills */
+    .ccv-legend-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 11px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 600;
+        cursor: pointer;
+        border: 1px solid #e2e8f0;
         transition: all 0.15s ease;
     }
-    .pbi-hover-card:hover {
-        background-color: #f1f5f9 !important;
-        border-color: #cbd5e1 !important;
-        transform: translateY(-1px);
+
+    .ccv-legend-pill.on {
+        background: #f1f5f9;
+        color: #1e293b;
+        border-color: #cbd5e1;
+    }
+
+    .ccv-legend-pill.off {
+        background: #ffffff;
+        color: #94a3b8;
+        opacity: 0.65;
+    }
+
+    .ccv-legend-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+    }
+
+    /* Clickable 12-Month Bar Strip (AWM-Finance Signature) */
+    .ccv-bar-strip {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        gap: 6px;
+        overflow-x: auto;
+    }
+
+    .ccv-bar-col {
+        border: none;
+        background: transparent;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 5px;
+        cursor: pointer;
+        min-width: 34px;
+    }
+
+    .ccv-bar-tray {
+        width: 100%;
+        height: 112px;
+        background: #f8fafc;
+        border-radius: 10px;
+        padding: 5px;
+        display: flex;
+        align-items: flex-end;
+        gap: 3px;
+        border: 1px solid #f1f5f9;
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .ccv-bar-col:hover .ccv-bar-tray {
+        border-color: #c7d2fe;
+    }
+
+    .ccv-bar-tray.selected {
+        background: #eef2ff;
+        border-color: #a5b4fc;
+    }
+
+    .ccv-bar-vol {
+        flex: 1;
+        border-radius: 4px;
+        transition: height 0.25s ease;
+    }
+
+    .ccv-bar-inv {
+        width: 5px;
+        border-radius: 4px;
+        background: #34d399;
+        transition: height 0.25s ease;
+    }
+
+    .ccv-bar-label {
+        font-size: 0.66rem;
+        font-weight: 600;
+        color: #94a3b8;
+    }
+
+    .ccv-bar-label.selected {
+        color: #4f46e5;
+        font-weight: 700;
+    }
+
+    /* Donut & Gauge Center Overlays */
+    .ccv-donut-center {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        text-align: center;
+    }
+
+    .ccv-donut-val {
+        font-size: 0.94rem;
+        font-weight: 700;
+        color: #0f172a;
+        line-height: 1.1;
+    }
+
+    .ccv-donut-lbl {
+        font-size: 0.66rem;
+        color: #64748b;
+        margin-top: 2px;
+    }
+
+    .ccv-gauge-center {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 6px;
+        text-align: center;
+        pointer-events: none;
+    }
+
+    .ccv-gauge-val {
+        font-size: 1.45rem;
+        font-weight: 700;
+        color: #0f172a;
+        line-height: 1.1;
+    }
+
+    .ccv-stat-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .ccv-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
+        flex-shrink: 0;
+    }
+
+    /* Inventory & Station 2x2 Grid */
+    .ccv-inv-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    @@media (max-width: 575.98px) {
+        .ccv-inv-grid { grid-template-columns: 1fr; }
+    }
+
+    .ccv-tier-card {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 11px 13px;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .ccv-rework-pill {
+        background: #fff1f2;
+        color: #e11d48;
+        border: 1px solid #fecdd3;
+        border-radius: 999px;
+        padding: 4px 12px;
+        font-size: 0.76rem;
+        font-weight: 600;
+    }
+
+    .ccv-stage-row {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 9px 13px;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .ccv-rank-dot {
+        width: 20px;
+        height: 20px;
+        border-radius: 6px;
+        color: #ffffff;
+        font-size: 0.68rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .ccv-progress-track {
+        width: 100%;
+        height: 5px;
+        border-radius: 999px;
+        background: #e2e8f0;
+        overflow: hidden;
+    }
+
+    .ccv-progress-fill {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 0.25s ease;
+    }
+
+    .ccv-pill-link {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        color: #334155;
+        font-size: 0.74rem;
+        font-weight: 600;
+        border-radius: 999px;
+        padding: 3px 11px;
+    }
+
+    .ccv-pill-link:hover {
+        background: #eef2ff;
+        border-color: #c7d2fe;
+        color: #4f46e5;
+    }
+
+    .ccv-action-btn {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        color: #0f172a;
+        font-weight: 600;
+        border-radius: 10px;
+        text-align: left;
+        padding: 8px 12px;
+    }
+
+    .ccv-action-btn:hover {
+        background: #eef2ff;
+        border-color: #c7d2fe;
+        color: #3730a3;
+    }
+
+    .ccv-clickable {
+        cursor: pointer;
+    }
+
+    .ccv-clickable:hover {
+        border-color: #a5b4fc !important;
+        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.08);
+    }
+
+    .ccv-skeleton {
+        background: linear-gradient(90deg, #ffffff 25%, #f1f5f9 50%, #ffffff 75%);
+        background-size: 200% 100%;
+        animation: ccvShimmer 1.4s infinite;
+        border-radius: 16px;
+        border: 1px solid #e2e8f0;
+    }
+
+    @@keyframes ccvShimmer {
+        0% { background-position: 200% 0; }
+        100% { background-position: -200% 0; }
+    }
+
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .btn-xs { padding: 0.16rem 0.48rem; font-size: 0.74rem; border-radius: 6px; }
+
+    .ccv-search-box {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 32px;
+        padding: 0 11px;
+        border: 1px solid #cbd5e1;
+        border-radius: 9px;
+        background: #ffffff;
+    }
+
+    .ccv-search-box input {
+        border: none;
+        outline: none;
+        background: transparent;
+        font-size: 0.8rem;
+        width: 100%;
+    }
+
+    /* Isolated Modal (avoids site.css .modal.fade.show.d-block bugs) */
+    .ccv-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.55);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+        z-index: 10500;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+    }
+
+    .ccv-modal-dialog {
+        background: #ffffff;
+        border-radius: 16px;
+        border: 1px solid rgba(226, 232, 240, 0.9);
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+        width: 95%;
+        max-width: 1040px;
+        max-height: 88vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .ccv-modal-header {
+        padding: 14px 20px;
+        border-bottom: 1px solid #e2e8f0;
+        background: #fcfdff;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .ccv-modal-close-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 1px solid #e2e8f0;
+        background: #f1f5f9;
+        color: #475569;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .ccv-modal-close-btn:hover {
+        background: #fee2e2;
+        border-color: #fecaca;
+        color: #dc2626;
+    }
+
+    .ccv-modal-body {
+        padding: 16px 20px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+    }
+
+    .ccv-modal-table-wrap {
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        overflow: auto;
+        max-height: 55vh;
+        flex: 1 1 auto;
+    }
+
+    .ccv-modal-footer {
+        padding: 12px 20px;
+        border-top: 1px solid #e2e8f0;
+        background: #fcfdff;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
     }
 </style>

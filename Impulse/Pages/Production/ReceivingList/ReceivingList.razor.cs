@@ -1,5 +1,6 @@
 using BlazorContextMenu;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Constants;
 using Impulse.Services;
 using Impulse.Services.Production;
 using Impulse.Shared.Components;
@@ -1977,23 +1978,23 @@ namespace Impulse.Pages.Production.ReceivingList
 
         public Task PrintMilestoneOpenLots(ItemClickEventArgs args)
             => PrintMilestoneReportAsync(
-                "ReceivingList_Milestore_OpenLots.rpt",
-                "{VVendReceivingList.LotNo} <> '0' and {VVendReceivingList.IsClosingProcessReceived} = false");
+                ReportNames.Production.ReceivingList_Milestone_OpenLots,
+                "{VVendReceivingList.MilestoneBucket} = 'Open_NonBilled' and {VVendReceivingList.IsLastInBucket} = true");
 
         public Task PrintMilestoneBilledNotClosed(ItemClickEventArgs args)
             => PrintMilestoneReportAsync(
-                "ReceivingList_Milestore_Billed_NotClosed.rpt",
-                "{VVendReceivingList.LotNo} <> '0' and (not IsNull({VVendReceivingList.MPB_D_EntryID}) and {VVendReceivingList.MPB_D_EntryID} > 0) and {VVendReceivingList.IsClosingProcessReceived} = false");
+                ReportNames.Production.ReceivingList_Milestone_Billed_NotClosed,
+                "{VVendReceivingList.MilestoneBucket} = 'Billed_NotClosed' and {VVendReceivingList.IsLastInBucket} = true");
 
         public Task PrintMilestoneBilledClosed(ItemClickEventArgs args)
             => PrintMilestoneReportAsync(
-                "ReceivingList_Milestore_Billed_Closed.rpt",
-                "{VVendReceivingList.LotNo} <> '0' and (not IsNull({VVendReceivingList.MPB_D_EntryID}) and {VVendReceivingList.MPB_D_EntryID} > 0) and {VVendReceivingList.IsClosingProcessReceived} = true");
+                ReportNames.Production.ReceivingList_Milestone_Billed_Closed,
+                "{VVendReceivingList.MilestoneBucket} = 'Billed_Closed' and {VVendReceivingList.IsLastInBucket} = true");
 
         public Task PrintNonBilledMature(ItemClickEventArgs args)
             => PrintMilestoneReportAsync(
-                "ReceivingList_NonBilled_Mature.rpt",
-                "{VVendReceivingList.LotNo} <> '0' and (IsNull({VVendReceivingList.MPB_D_EntryID}) or {VVendReceivingList.MPB_D_EntryID} = 0) and {VVendReceivingList.IsMaturityProcessReceived} = true");
+                ReportNames.Production.ReceivingList_NonBilled_Mature,
+                "{VVendReceivingList.MilestoneBucket} = 'Close_NonBilled' and {VVendReceivingList.IsLastInBucket} = true");
 
         public async Task PrintDeletedLots(ItemClickEventArgs args)
         {

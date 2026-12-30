@@ -2227,3 +2227,13 @@ html body .blazored-typeahead .blazored-typeahead__input-mask > *,
     display: inline-block !important;
     vertical-align: middle !important;
 }
+
+/* ============================================================================
+   Scroll Performance: Disable GPU backdrop-filter blur on flat page cards
+   (Preserves frosted glass on Win11 context menus, Radzen toasts, modals,
+    loading overlays, login, and explicitly floating .card-glass / .position-fixed)
+   ============================================================================ */
+.card:not(.card-glass):not(.position-fixed) {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}

@@ -766,6 +766,9 @@
                         <SecureNavLink class="nav-link" href="/export/receive-custom-payment" OptionId="ExpReceiveCustomPayment" Module="Export">
                             <i class="fas fa-hand-holding-usd me-2"></i> Receive Custom Payment
                         </SecureNavLink>
+                        <SecureNavLink class="nav-link" OptionId="AgingReport" Module="Export" @onclick='() => ReportManager.RequestReport("export-aging-report")'>
+                            <i class="fas fa-hourglass-half me-2"></i> Aging Report
+                        </SecureNavLink>
                         <SecureNavLink class="nav-link" href="/export/invoices/commercial" OptionId="ExpCommercialInvoice" Module="Export">
                             <i class="fas fa-file-invoice-dollar me-2"></i> Commercial Invoice List
                         </SecureNavLink>

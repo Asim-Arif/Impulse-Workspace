@@ -1,12 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using DataAccessLibrary.Models.ViewModels.Dashboard;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Constants;
 using Impulse.Services;
 using Impulse.Services.Dashboard;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using Radzen;
 
 namespace Impulse.Pages.Dashboards.ProductionPlanning
@@ -20,6 +25,7 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
         [Inject] public NavigationManager NavigationManager { get; set; } = default!;
         [Inject] public SecurityService SecurityService { get; set; } = default!;
         [Inject] public IDBHelperService DbHelper { get; set; } = default!;
+        [Inject] public IJSRuntime JSRuntime { get; set; } = default!;
         [Inject] public Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationStateProvider { get; set; } = default!;
 
         // Media preview modal (Picture / Technical Drawing)
@@ -32,14 +38,19 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
         public List<LookupItemString> Customers { get; set; } = new();
         public string SelectedCustCode { get; set; } = "0";
 
-        public List<string> Countries { get; set; } = new() { "<Comp>" };
+        // Kept at "<Comp>" (no Country dropdown per user preference)
         public string SelectedCountry { get; set; } = "<Comp>";
+
+        // In-memory article cache per Customer so SearchArticles never hits SQL per keystroke
+        private List<LookupItemString> _cachedArticles = new();
+        private string? _cachedArticlesCustCode;
 
         public LookupItemString? SelectedArticle { get; set; }
         public string? FilterOrderNo { get; set; }
 
         public ProductionPlanningDashboardData? DashboardData { get; set; }
         public bool IsLoading { get; set; } = false;
+        public long ElapsedLoadMs { get; set; } = 0;
 
         public int InventoryTab { get; set; } = 0;
         public int DetailsTab { get; set; } = 0;
@@ -48,6 +59,7 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
         public DateTime? RunningLotsFromDate { get; set; }
         public DateTime? RunningLotsToDate { get; set; }
         public string RunningLotsTypeFilter { get; set; } = "All"; // "All", "Regular", "Rework"
+        public string RunningLotsSearchText { get; set; } = string.Empty;
 
         public IEnumerable<RunningLotItem> GetFilteredRunningLots()
         {
@@ -66,6 +78,17 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             if (RunningLotsToDate.HasValue)
                 query = query.Where(x => (x.DT ?? x.R2InDT).HasValue && (x.DT ?? x.R2InDT)!.Value.Date <= RunningLotsToDate.Value.Date);
 
+            if (!string.IsNullOrWhiteSpace(RunningLotsSearchText))
+            {
+                string term = RunningLotsSearchText.Trim();
+                query = query.Where(x =>
+                    x.LotNo.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    x.Description.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    x.OrderNo.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    x.InternalRefNo.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    x.CustCode.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+
             return query;
         }
 
@@ -79,23 +102,51 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             RunningLotsFromDate = null;
             RunningLotsToDate = null;
             RunningLotsTypeFilter = "All";
+            RunningLotsSearchText = string.Empty;
         }
 
         public bool HasActiveRunningLotsFilters =>
             RunningLotsFromDate.HasValue ||
             RunningLotsToDate.HasValue ||
-            RunningLotsTypeFilter != "All";
+            RunningLotsTypeFilter != "All" ||
+            !string.IsNullOrWhiteSpace(RunningLotsSearchText);
 
         public bool ShowCrossDemandModal { get; set; } = false;
+        public bool IsCrossDemandLoading { get; set; } = false;
         public string ActiveForgingCode { get; set; } = string.Empty;
         public List<ForgingCrossDemandItem> CrossDemandItems { get; set; } = new();
+
+        protected static string ToCssPercent(double value) =>
+            Math.Clamp(value, 0.0, 100.0).ToString("0.#", CultureInfo.InvariantCulture) + "%";
+
+        private static string EscapeCrystal(string? value) =>
+            (value ?? string.Empty).Replace("'", "''");
+
+        private static string EscapeCsv(string? value)
+        {
+            if (string.IsNullOrEmpty(value)) return string.Empty;
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+
+        private static string SafeFileToken(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "Item";
+            var chars = raw.Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_').ToArray();
+            return chars.Length > 0 ? new string(chars) : "Item";
+        }
 
         protected override async Task OnInitializedAsync()
         {
             try
             {
                 IsLoading = true;
-                Customers = await DashboardService.GetCustomersAsync();
+                var customersTask = DashboardService.GetCustomersAsync();
+                var articlesTask = DashboardService.GetArticlesAsync(SelectedCustCode, SelectedCountry);
+                await Task.WhenAll(customersTask, articlesTask);
+
+                Customers = await customersTask;
+                _cachedArticles = await articlesTask;
+                _cachedArticlesCustCode = SelectedCustCode;
             }
             catch (Exception ex)
             {
@@ -107,27 +158,51 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             }
         }
 
+        private async Task EnsureArticlesCachedAsync()
+        {
+            if (_cachedArticlesCustCode == SelectedCustCode)
+                return;
+
+            _cachedArticles = await DashboardService.GetArticlesAsync(SelectedCustCode, SelectedCountry);
+            _cachedArticlesCustCode = SelectedCustCode;
+        }
+
         public async Task OnCustomerChanged()
         {
             SelectedArticle = null;
             DashboardData = null;
             FilterOrderNo = null;
             SelectedCountry = "<Comp>";
+            ElapsedLoadMs = 0;
             ClearRunningLotsFilters();
-            await Task.CompletedTask;
+
+            try
+            {
+                _cachedArticles = await DashboardService.GetArticlesAsync(SelectedCustCode, SelectedCountry);
+                _cachedArticlesCustCode = SelectedCustCode;
+            }
+            catch (Exception ex)
+            {
+                _cachedArticles = new();
+                _cachedArticlesCustCode = null;
+                NotificationService.Notify(NotificationSeverity.Error, "Error", $"Failed to load articles: {ex.Message}");
+            }
         }
 
         public async Task<IEnumerable<LookupItemString>> SearchArticles(string searchText)
         {
             try
             {
-                var list = await DashboardService.GetArticlesAsync(SelectedCustCode, SelectedCountry);
-                if (string.IsNullOrWhiteSpace(searchText))
-                    return list.Take(50);
+                await EnsureArticlesCachedAsync();
 
-                return list.Where(x => x.Name.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
-                                       x.Id.Contains(searchText, StringComparison.OrdinalIgnoreCase))
-                           .Take(50);
+                if (string.IsNullOrWhiteSpace(searchText))
+                    return _cachedArticles.Take(200);
+
+                string term = searchText.Trim();
+                return _cachedArticles
+                    .Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                                x.Id.Contains(term, StringComparison.OrdinalIgnoreCase))
+                    .Take(200);
             }
             catch
             {
@@ -138,6 +213,7 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
         public async Task OnArticleChanged()
         {
             FilterOrderNo = null;
+            ClearRunningLotsFilters();
             await RefreshDashboardAsync();
         }
 
@@ -146,9 +222,11 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             if (SelectedArticle == null || string.IsNullOrWhiteSpace(SelectedArticle.Id))
             {
                 DashboardData = null;
+                ElapsedLoadMs = 0;
                 return;
             }
 
+            var sw = Stopwatch.StartNew();
             try
             {
                 IsLoading = true;
@@ -160,20 +238,48 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             }
             finally
             {
+                sw.Stop();
+                ElapsedLoadMs = sw.ElapsedMilliseconds;
                 IsLoading = false;
             }
+        }
+
+        public async Task JumpToArticleAsync(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return;
+
+            ShowCrossDemandModal = false;
+            FilterOrderNo = null;
+            ClearRunningLotsFilters();
+
+            if (SelectedCustCode != "0")
+            {
+                SelectedCustCode = "0";
+                SelectedCountry = "<Comp>";
+                try
+                {
+                    await EnsureArticlesCachedAsync();
+                }
+                catch { }
+            }
+
+            var match = _cachedArticles.FirstOrDefault(x => string.Equals(x.Id, itemId, StringComparison.OrdinalIgnoreCase));
+            SelectedArticle = match ?? new LookupItemString { Id = itemId, Name = $"{{{itemId}}} {itemId}" };
+            await RefreshDashboardAsync();
+        }
+
+        public void NavigateToVisualDashboard()
+        {
+            NavigationManager.NavigateTo("/dashboards/production-planning-visual");
         }
 
         public async Task OnOrderRowClicked(string orderNo)
         {
             if (FilterOrderNo == orderNo)
-            {
                 FilterOrderNo = null;
-            }
             else
-            {
                 FilterOrderNo = orderNo;
-            }
+
             await RefreshDashboardAsync();
         }
 
@@ -194,15 +300,22 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
         {
             if (rmid == 0 || SelectedArticle == null) return;
 
+            ActiveForgingCode = materialCode;
+            CrossDemandItems = new();
+            ShowCrossDemandModal = true;
+            IsCrossDemandLoading = true;
+
             try
             {
-                ActiveForgingCode = materialCode;
                 CrossDemandItems = await DashboardService.GetForgingCrossDemandAsync(rmid, SelectedArticle.Id);
-                ShowCrossDemandModal = true;
             }
             catch (Exception ex)
             {
                 NotificationService.Notify(NotificationSeverity.Error, "Error", $"Failed to fetch competing demand: {ex.Message}");
+            }
+            finally
+            {
+                IsCrossDemandLoading = false;
             }
         }
 
@@ -231,10 +344,7 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             if (string.IsNullOrWhiteSpace(lotNo)) return;
 
             bool isAuthorized = await SecurityService.VerifyActionAsync("Close_Lot");
-            if (!isAuthorized)
-            {
-                return;
-            }
+            if (!isAuthorized) return;
 
             bool? confirmed = await DialogService.Confirm($"Are you sure you want to close Lot #{lotNo}?", "Close Production Lot",
                 new ConfirmOptions { OkButtonText = "Yes, Close Lot", CancelButtonText = "Cancel" });
@@ -243,10 +353,16 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             {
                 try
                 {
-                    bool ok = await DashboardService.CloseLotAsync(lotNo, "User", Environment.MachineName);
+                    string currentUser = await GetCurrentUserNameAsync();
+                    bool ok = await DashboardService.CloseLotAsync(lotNo, currentUser, Environment.MachineName);
                     if (ok)
                     {
                         NotificationService.Notify(NotificationSeverity.Success, "Closed", $"Lot #{lotNo} has been closed.");
+                        await RefreshDashboardAsync();
+                    }
+                    else
+                    {
+                        NotificationService.Notify(NotificationSeverity.Info, "Already Closed", $"Lot #{lotNo} was already closed.");
                         await RefreshDashboardAsync();
                     }
                 }
@@ -262,10 +378,7 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             if (entryId == 0) return;
 
             bool isAuthorized = await SecurityService.VerifyActionAsync("CloseMakerPO");
-            if (!isAuthorized)
-            {
-                return;
-            }
+            if (!isAuthorized) return;
 
             bool? confirmed = await DialogService.Confirm("Are you sure you want to close this Maker Purchase Order?", "Close Maker PO",
                 new ConfirmOptions { OkButtonText = "Yes, Close PO", CancelButtonText = "Cancel" });
@@ -288,6 +401,91 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             }
         }
 
+        // ── CSV EXPORT HANDLERS ──────────────────────────────────────────────
+
+        public async Task ExportOrdersCsvAsync()
+        {
+            if (DashboardData == null || !DashboardData.CustomerOrders.Any()) return;
+
+            var sb = new StringBuilder();
+            sb.AppendLine("Customer,OrderNo,InternalRefNo,OrderDate,OrderQty,ShippedQty,UnshippedQty,DeliveryDate,Urgent,Remarks");
+            foreach (var o in DashboardData.CustomerOrders)
+            {
+                sb.AppendLine(string.Join(",",
+                    EscapeCsv(o.CustCode),
+                    EscapeCsv(o.OrderNo),
+                    EscapeCsv(o.InternalRefNo),
+                    EscapeCsv(o.DT?.ToString("yyyy-MM-dd")),
+                    o.Qty.ToString(CultureInfo.InvariantCulture),
+                    o.ShippedQty.ToString(CultureInfo.InvariantCulture),
+                    o.UnshippedQty.ToString(CultureInfo.InvariantCulture),
+                    EscapeCsv(o.DeliveryDT?.ToString("yyyy-MM-dd")),
+                    o.IsUrgent ? "Yes" : "No",
+                    EscapeCsv(o.Remarks)));
+            }
+
+            await DownloadCsvAsync($"PP_Orders_{SafeFileToken(DashboardData.ItemCode)}_{DateTime.Now:yyyyMMdd_HHmm}.csv", sb.ToString());
+        }
+
+        public async Task ExportRunningLotsCsvAsync()
+        {
+            if (DashboardData == null) return;
+            var rows = GetFilteredRunningLots().ToList();
+            if (!rows.Any()) return;
+
+            var sb = new StringBuilder();
+            sb.AppendLine("LotNo,Type,Stage,Qty,OrderNo,InternalRefNo,Customer,Date,Origin");
+            foreach (var lot in rows)
+            {
+                sb.AppendLine(string.Join(",",
+                    EscapeCsv(lot.LotNo),
+                    EscapeCsv(lot.LotTypeDisplay),
+                    EscapeCsv(lot.Description),
+                    lot.Qty.ToString(CultureInfo.InvariantCulture),
+                    EscapeCsv(lot.OrderNo),
+                    EscapeCsv(lot.InternalRefNo),
+                    EscapeCsv(lot.CustCode),
+                    EscapeCsv((lot.DT ?? lot.R2InDT)?.ToString("yyyy-MM-dd")),
+                    EscapeCsv(lot.OriginType)));
+            }
+
+            await DownloadCsvAsync($"PP_RunningLots_{SafeFileToken(DashboardData.ItemCode)}_{DateTime.Now:yyyyMMdd_HHmm}.csv", sb.ToString());
+        }
+
+        public async Task ExportOpenPOsCsvAsync()
+        {
+            if (DashboardData == null || !DashboardData.OpenPOs.Any()) return;
+
+            var sb = new StringBuilder();
+            sb.AppendLine("ReceiptID,MakerName,OrderNo,InternalRefNo,Qty,ReturnDate,Overdue,MasterPONo");
+            foreach (var po in DashboardData.OpenPOs)
+            {
+                sb.AppendLine(string.Join(",",
+                    EscapeCsv(po.ReceiptID),
+                    EscapeCsv(po.MakerName),
+                    EscapeCsv(po.OrderNo),
+                    EscapeCsv(po.InternalRefNo),
+                    po.Qty.ToString(CultureInfo.InvariantCulture),
+                    EscapeCsv(po.ReturnDT?.ToString("yyyy-MM-dd")),
+                    po.IsOverdue ? "Yes" : "No",
+                    EscapeCsv(po.MasterPONo)));
+            }
+
+            await DownloadCsvAsync($"PP_OpenPOs_{SafeFileToken(DashboardData.ItemCode)}_{DateTime.Now:yyyyMMdd_HHmm}.csv", sb.ToString());
+        }
+
+        private async Task DownloadCsvAsync(string fileName, string content)
+        {
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("inventoryOneClickChart.downloadCsv", fileName, content);
+            }
+            catch (JSDisconnectedException)
+            {
+                // Circuit closed; safe to ignore
+            }
+        }
+
         // ── REPORT & ACTION HANDLERS ─────────────────────────────────────────
 
         public async Task PrintSpecs()
@@ -297,8 +495,8 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "ItemSpecification.rpt",
-                    SelectionFormula = $"{{Items.ItemID}}='{SelectedArticle.Id}'"
+                    ReportName = ReportNames.Production.ItemSpecification,
+                    SelectionFormula = $"{{Items.ItemID}}='{EscapeCrystal(SelectedArticle.Id)}'"
                 });
             }
             catch (Exception ex)
@@ -314,8 +512,8 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "ItemSpecification_Detail.rpt",
-                    SelectionFormula = $"{{Items.ItemID}}='{SelectedArticle.Id}'"
+                    ReportName = ReportNames.Production.ItemSpecification_Detail,
+                    SelectionFormula = $"{{Items.ItemID}}='{EscapeCrystal(SelectedArticle.Id)}'"
                 });
             }
             catch (Exception ex)
@@ -346,15 +544,15 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
                 string userName = await GetCurrentUserNameAsync();
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "rptProductionOrderWrangler.rpt",
-                    SelectionFormula = $"{{CustOrders.OrderNo}}='{orderNo}' AND {{CustOrders.Qty}}>{{CustOrders.ShippedQty}}",
+                    ReportName = ReportNames.Export.ProdOrderWrangler,
+                    SelectionFormula = $"{{CustOrders.OrderNo}}='{EscapeCrystal(orderNo)}' AND {{CustOrders.Qty}}>{{CustOrders.ShippedQty}}",
                     Parameters = new Dictionary<string, object>
                     {
                         { "@OrderNo", orderNo }
                     },
                     FormulaValues = new Dictionary<string, object>
                     {
-                        { "UserName", $"'{userName}'" }
+                        { "UserName", $"'{EscapeCrystal(userName)}'" }
                     }
                 });
             }
@@ -371,7 +569,7 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "OrderPlanningReport.rpt",
+                    ReportName = ReportNames.Export.OrderPlanningReport,
                     Parameters = new Dictionary<string, object>
                     {
                         { "@OrderNo", orderNo },
@@ -403,7 +601,7 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "rptProductionOrder_Status.rpt",
+                    ReportName = ReportNames.Export.ProdOrderStatus,
                     Parameters = new Dictionary<string, object> { { "@OrderNo", orderNo } }
                 });
             }
@@ -446,8 +644,8 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "PPDashBoard_RunningLots.rpt",
-                    SelectionFormula = $"{{VRunningLots_Simple.ItemCode}}='{SelectedArticle.Id}'"
+                    ReportName = ReportNames.Production.PPDashBoard_RunningLots,
+                    SelectionFormula = $"{{VRunningLots_Simple.ItemCode}}='{EscapeCrystal(SelectedArticle.Id)}'"
                 });
             }
             catch (Exception ex)
@@ -463,8 +661,8 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "PPDashBoard_FinishStoreLots.rpt",
-                    SelectionFormula = $"{{VItemsWithShelfWiseStock.ItemID}}='{SelectedArticle.Id}'"
+                    ReportName = ReportNames.Production.PPDashBoard_FinishStoreLots,
+                    SelectionFormula = $"{{VItemsWithShelfWiseStock.ItemID}}='{EscapeCrystal(SelectedArticle.Id)}'"
                 });
             }
             catch (Exception ex)
@@ -485,8 +683,8 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "IssList.rpt",
-                    SelectionFormula = $"{{VendIssued.MasterPONo}} = '{masterPONo}'",
+                    ReportName = ReportNames.Production.IssList,
+                    SelectionFormula = $"{{VendIssued.MasterPONo}} = '{EscapeCrystal(masterPONo)}'",
                     FormulaValues = new Dictionary<string, object> { { "Copy", "'OFFICE COPY'" } }
                 });
             }
@@ -503,8 +701,8 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "IssList.rpt",
-                    SelectionFormula = $"{{VendIssued.MasterPONo}} = '{masterPONo}'",
+                    ReportName = ReportNames.Production.IssList,
+                    SelectionFormula = $"{{VendIssued.MasterPONo}} = '{EscapeCrystal(masterPONo)}'",
                     FormulaValues = new Dictionary<string, object> { { "Copy", "'MAKER COPY'" } }
                 });
             }
@@ -521,8 +719,8 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "IssList.rpt",
-                    SelectionFormula = $"{{VendIssued.MasterPONo}} = '{masterPONo}'",
+                    ReportName = ReportNames.Production.IssList,
+                    SelectionFormula = $"{{VendIssued.MasterPONo}} = '{EscapeCrystal(masterPONo)}'",
                     FormulaValues = new Dictionary<string, object> { { "Copy", "'ACCOUNTS COPY'" } }
                 });
             }
@@ -539,8 +737,8 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "IssList.rpt",
-                    SelectionFormula = $"{{VendIssued.MasterPONo}} = '{masterPONo}'",
+                    ReportName = ReportNames.Production.IssList,
+                    SelectionFormula = $"{{VendIssued.MasterPONo}} = '{EscapeCrystal(masterPONo)}'",
                     FormulaValues = new Dictionary<string, object> { { "HideRate", true } }
                 });
             }
@@ -557,8 +755,8 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "MasterPOStatus.rpt",
-                    SelectionFormula = $"{{VendIssued.MasterPONo}} = '{masterPONo}'"
+                    ReportName = ReportNames.Production.MasterPOStatus,
+                    SelectionFormula = $"{{VendIssued.MasterPONo}} = '{EscapeCrystal(masterPONo)}'"
                 });
             }
             catch (Exception ex)
@@ -574,8 +772,8 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "PPDashBoard_RMLinkedLots.rpt",
-                    SelectionFormula = $"{{ItemsRMComp.ItemID}}='{SelectedArticle.Id}' AND {{VMaterialLocationWiseBalances.ShelfQty}}>0"
+                    ReportName = ReportNames.Production.PPDashBoard_RMLinkedLots,
+                    SelectionFormula = $"{{ItemsRMComp.ItemID}}='{EscapeCrystal(SelectedArticle.Id)}' AND {{VMaterialLocationWiseBalances.ShelfQty}}>0"
                 });
             }
             catch (Exception ex)
@@ -591,7 +789,7 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "CustomerComplaints.rpt",
+                    ReportName = ReportNames.QMS.CustomerComplaint,
                     SelectionFormula = $"{{CustomerComplaints.EntryID}}={entryId}"
                 });
             }
@@ -604,20 +802,20 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
         public async Task ShowItemPicture()
         {
             if (SelectedArticle == null || string.IsNullOrWhiteSpace(SelectedArticle.Id)) return;
-            await LoadMediaFromItemsAsync("ItemPic", $"Item Picture — {SelectedArticle.Id}", $"{SelectedArticle.Id}_Picture");
+            await LoadMediaFromItemsAsync("ItemPic", $"Item Picture — {SelectedArticle.Id}", $"{SafeFileToken(SelectedArticle.Id)}_Picture");
         }
 
         public async Task ShowTechnicalDrawing()
         {
             if (SelectedArticle == null || string.IsNullOrWhiteSpace(SelectedArticle.Id)) return;
-            await LoadMediaFromItemsAsync("TechnicalDrawing", $"Technical Drawing — {SelectedArticle.Id}", $"{SelectedArticle.Id}_TechDraw");
+            await LoadMediaFromItemsAsync("TechnicalDrawing", $"Technical Drawing — {SelectedArticle.Id}", $"{SafeFileToken(SelectedArticle.Id)}_TechDraw");
         }
 
         private async Task LoadMediaFromItemsAsync(string columnName, string title, string baseFileName)
         {
             try
             {
-                string safeItemId = SelectedArticle!.Id.Replace("'", "''");
+                string safeItemId = EscapeCrystal(SelectedArticle!.Id);
                 var bytes = await DbHelper.GetSingleValueAsync<byte[]>(columnName, "Items", $"WHERE ItemID = '{safeItemId}'");
                 if (bytes == null || bytes.Length == 0)
                 {
@@ -669,7 +867,7 @@ namespace Impulse.Pages.Dashboards.ProductionPlanning
             {
                 await ReportNavigationService.PrintReportAsync(new ReportRequest
                 {
-                    ReportName = "ItemWiseAvgProcessDuration.rpt",
+                    ReportName = ReportNames.Production.ItemWiseAvgProcessDuration,
                     Parameters = new Dictionary<string, object>
                     {
                         { "@ItemID", SelectedArticle.Id },

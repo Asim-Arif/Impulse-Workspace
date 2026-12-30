@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
@@ -8,236 +9,366 @@ using DataAccessLibrary.Interface.Dashboard;
 using DataAccessLibrary.Models.ViewModels.Dashboard;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace DataAccessLibrary.DAC.Dashboard
 {
     public class CommandCenterDashboardDataAccess : ICommandCenterDashboardDataAccess
     {
         private readonly IConfiguration _config;
+        private readonly ILogger<CommandCenterDashboardDataAccess>? _logger;
 
-        public CommandCenterDashboardDataAccess(IConfiguration config)
+        public CommandCenterDashboardDataAccess(
+            IConfiguration config,
+            ILogger<CommandCenterDashboardDataAccess>? logger = null)
         {
             _config = config;
+            _logger = logger;
         }
 
         private string ConnectionString => _config.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("DefaultConnection string is not configured.");
 
-        public async Task<CommandCenterDashboardData> GetCommandCenterDataAsync()
+        public async Task<CommandCenterDashboardData> GetCommandCenterDataAsync(bool includeMonthlyTrend = true)
         {
             var data = new CommandCenterDashboardData { AsOfDate = DateTime.Now };
+            var warnings = new ConcurrentBag<string>();
+
+            var hrTask = LoadHrPillarAsync(data.HR, warnings);
+            var stockTask = LoadStockPillarAsync(data.Stock, warnings);
+            var financialTask = LoadFinancialPillarAsync(data.Financial, data.Export, warnings);
+            var exportTask = LoadExportPillarAsync(data.Export, includeMonthlyTrend, warnings);
+            var productionTask = LoadProductionPillarAsync(data.Production, warnings);
+
+            await Task.WhenAll(hrTask, stockTask, financialTask, exportTask, productionTask);
+
+            data.LoadWarnings = warnings.OrderBy(w => w).ToList();
+            return data;
+        }
+
+        private void RecordWarning(ConcurrentBag<string> warnings, string section, Exception ex)
+        {
+            _logger?.LogWarning(ex, "Command Center failed loading section {Section}.", section);
+            warnings.Add($"{section}: {ex.Message}");
+        }
+
+        private async Task LoadHrPillarAsync(HRPillarData hr, ConcurrentBag<string> warnings)
+        {
             using IDbConnection db = new SqlConnection(ConnectionString);
 
-            // ── 1. HR & PAYROLL ──────────────────────────────────────────────
             try
             {
-                var hrStats = await db.QueryFirstOrDefaultAsync<(int TotalActive, decimal TotalSalary)>(
-                    "SELECT COUNT(EmpID) AS TotalActive, ISNULL(SUM(StartingSalary), 0) AS TotalSalary FROM Employees WHERE Active = 1");
-                data.HR.TotalActiveEmployees = hrStats.TotalActive;
-                data.HR.TotalMonthlyPayroll = hrStats.TotalSalary;
-
-                int present = await db.ExecuteScalarAsync<int>(
-                    "SELECT COUNT(EmpID) FROM AttendanceSheet WHERE Attendance = 1 AND DT = CAST(GETDATE() AS DATE)");
-                data.HR.TotalPresentEmployees = present;
-
-                decimal longTerm = await db.ExecuteScalarAsync<decimal>(
-                    "SELECT ISNULL(SUM(LongTermBalance), 0) FROM VLongTermBalance");
-                data.HR.LongTermLoansBalance = longTerm;
-
-                decimal shortTerm = await db.ExecuteScalarAsync<decimal>(
-                    "SELECT ISNULL(SUM(Amount), 0) FROM Advances WHERE Type = 0 AND Cleared = 0");
-                data.HR.ShortTermAdvancesBalance = shortTerm;
+                var hrStats = await db.QueryFirstOrDefaultAsync<(int TotalActive, decimal TotalSalary)>(@"
+                    SELECT COUNT(EmpID) AS TotalActive, ISNULL(SUM(StartingSalary), 0) AS TotalSalary
+                    FROM dbo.Employees WITH (NOLOCK)
+                    WHERE Active = 1");
+                hr.TotalActiveEmployees = hrStats.TotalActive;
+                hr.TotalMonthlyPayroll = hrStats.TotalSalary;
             }
-            catch { /* Handled with default zeros */ }
+            catch (Exception ex) { RecordWarning(warnings, "HR Employees", ex); }
 
-            // ── 2. STOCK & INVENTORY VALUATION ───────────────────────────────
             try
             {
-                var finished = await db.QueryFirstOrDefaultAsync<(long Qty, decimal Val)>(
-                    "SELECT ISNULL(SUM(NetQty), 0) AS Qty, ISNULL(SUM(NetQty * PriceForCost), 0) AS Val FROM VItemsWithShelfWiseStock INNER JOIN Items ON VItemsWithShelfWiseStock.ItemID = Items.ItemID");
-                data.Stock.FinishedStockQty = finished.Qty;
-                data.Stock.FinishedStockValue = finished.Val;
+                hr.TotalPresentEmployees = await db.ExecuteScalarAsync<int>(@"
+                    SELECT COUNT(EmpID)
+                    FROM dbo.AttendanceSheet WITH (NOLOCK)
+                    WHERE Attendance = 1 AND DT = CAST(GETDATE() AS DATE)");
+            }
+            catch (Exception ex) { RecordWarning(warnings, "HR Attendance", ex); }
 
+            try
+            {
+                hr.LongTermLoansBalance = await db.ExecuteScalarAsync<decimal>(
+                    "SELECT ISNULL(SUM(LongTermBalance), 0) FROM dbo.VLongTermBalance WITH (NOLOCK)");
+            }
+            catch (Exception ex) { RecordWarning(warnings, "HR Long-Term Loans", ex); }
+
+            try
+            {
+                hr.ShortTermAdvancesBalance = await db.ExecuteScalarAsync<decimal>(
+                    "SELECT ISNULL(SUM(Amount), 0) FROM dbo.Advances WITH (NOLOCK) WHERE Type = 0 AND Cleared = 0");
+            }
+            catch (Exception ex) { RecordWarning(warnings, "HR Short-Term Advances", ex); }
+        }
+
+        private async Task LoadStockPillarAsync(StockPillarData stock, ConcurrentBag<string> warnings)
+        {
+            using IDbConnection db = new SqlConnection(ConnectionString);
+
+            try
+            {
+                var finished = await db.QueryFirstOrDefaultAsync<(long Qty, decimal Val)>(@"
+                    SELECT ISNULL(SUM(CAST(s.NetQty AS BIGINT)), 0) AS Qty,
+                           ISNULL(SUM(CAST(s.NetQty AS DECIMAL(18, 4)) * CAST(COALESCE(NULLIF(i.PriceForCost, 0), ISNULL(i.ReadyFinishPrice, 0)) AS DECIMAL(18, 4))), 0) AS Val
+                    FROM dbo.VItemsWithShelfWiseStock s WITH (NOLOCK)
+                    INNER JOIN dbo.Items i WITH (NOLOCK) ON s.ItemID = i.ItemID");
+                stock.FinishedStockQty = finished.Qty;
+                stock.FinishedStockValue = finished.Val;
+            }
+            catch (Exception ex) { RecordWarning(warnings, "Finished Stock", ex); }
+
+            try
+            {
                 var sf = await db.QueryFirstOrDefaultAsync<(long Qty, decimal Val)>(@"
-                    SELECT ISNULL(SUM(RcvdQty - IssQty), 0) AS Qty, ISNULL(SUM((RcvdQty - IssQty) * PriceForCost), 0) AS Val
-                    FROM VendRcvdDetail
-                    INNER JOIN VStockOrderOpening ON VendRcvdDetail.Opening_RefID = VStockOrderOpening.EntryID
-                    INNER JOIN Items ON VendRcvdDetail.ItemCode = Items.ItemID
-                    WHERE (RcvdQty - IssQty) > 0");
-                data.Stock.SFStockQty = sf.Qty;
-                data.Stock.SFStockValue = sf.Val;
-
-                var forging = await db.QueryFirstOrDefaultAsync<(long Qty, decimal Val)>(
-                    "SELECT ISNULL(SUM(QtyInStock), 0) AS Qty, ISNULL(SUM(QtyInStock * Rate), 0) AS Val FROM VRM WHERE GroupID IN (SELECT Group_ID FROM RMGroupIDsForForging)");
-                data.Stock.ForgingStockQty = forging.Qty;
-                data.Stock.ForgingStockValue = forging.Val;
-
-                var other = await db.QueryFirstOrDefaultAsync<(long Qty, decimal Val)>(
-                    "SELECT ISNULL(SUM(QtyInStock), 0) AS Qty, ISNULL(SUM(QtyInStock * Rate), 0) AS Val FROM VRM WHERE GroupID NOT IN (SELECT Group_ID FROM RMGroupIDsForForging)");
-                data.Stock.OtherStockQty = other.Qty;
-                data.Stock.OtherStockValue = other.Val;
-
-                var rework = await db.QueryFirstOrDefaultAsync<(int Lots, long Qty)>(
-                    "SELECT COUNT(*) AS Lots, ISNULL(SUM(Qty - IssQty), 0) AS Qty FROM VVendRcvdDetailReWorkDetail WHERE Qty > IssQty");
-                data.Stock.TotalReWorkLots = rework.Lots;
-                data.Stock.TotalReWorkQty = rework.Qty;
+                    SELECT ISNULL(SUM(CAST(vrd.RcvdQty - vrd.IssQty AS BIGINT)), 0) AS Qty,
+                           ISNULL(SUM(CAST(vrd.RcvdQty - vrd.IssQty AS DECIMAL(18, 4)) * CAST(COALESCE(NULLIF(i.PriceForCost, 0), ISNULL(i.FillingPrice, 0)) AS DECIMAL(18, 4))), 0) AS Val
+                    FROM dbo.VendRcvdDetail vrd WITH (NOLOCK)
+                    INNER JOIN dbo.VStockOrderOpening soo WITH (NOLOCK) ON vrd.Opening_RefID = soo.EntryID
+                    INNER JOIN dbo.Items i WITH (NOLOCK) ON vrd.ItemCode = i.ItemID
+                    WHERE (vrd.RcvdQty - vrd.IssQty) > 0");
+                stock.SFStockQty = sf.Qty;
+                stock.SFStockValue = sf.Val;
             }
-            catch { /* Handled with default zeros */ }
+            catch (Exception ex) { RecordWarning(warnings, "Semi-Finished Stock", ex); }
 
-            // ── 3. FINANCIALS & TREASURY ─────────────────────────────────────
+            // Single consolidated VRM scan for Forgings vs Other Materials
             try
             {
-                data.Financial.CashInHand = await db.ExecuteScalarAsync<decimal>(
-                    "SELECT ISNULL(SUM(Balance), 0) FROM Accounts WHERE SubAccOf = '15-001'");
-
-                data.Financial.BankBalance = await db.ExecuteScalarAsync<decimal>(
-                    "SELECT ISNULL(SUM(Balance), 0) FROM Accounts WHERE SubAccOf = '15-002'");
-
-                data.Financial.AccountsPayable = await db.ExecuteScalarAsync<decimal>(
-                    "SELECT ISNULL(SUM(Balance), 0) FROM Accounts WHERE LEFT(AccNo, 6) = '24-004'");
-
-                data.Financial.AccountsReceivable = await db.ExecuteScalarAsync<decimal>(
-                    "SELECT ISNULL(SUM(Balance), 0) FROM Accounts WHERE SubAccOf = '15-003'");
-
-                data.Financial.FixedAssetsCost = await db.ExecuteScalarAsync<decimal>(
-                    "SELECT ISNULL(SUM(AcquisitionCost), 0) FROM FixedAssets");
+                var rmStats = await db.QueryFirstOrDefaultAsync<(long ForgingQty, decimal ForgingVal, long OtherQty, decimal OtherVal)>(@"
+                    SELECT
+                        ISNULL(SUM(CASE WHEN fg.Group_ID IS NOT NULL THEN CAST(v.QtyInStock AS BIGINT) ELSE 0 END), 0) AS ForgingQty,
+                        ISNULL(SUM(CASE WHEN fg.Group_ID IS NOT NULL THEN CAST(v.QtyInStock AS DECIMAL(18, 4)) * CAST(ISNULL(v.Rate, 0) AS DECIMAL(18, 4)) ELSE 0 END), 0) AS ForgingVal,
+                        ISNULL(SUM(CASE WHEN fg.Group_ID IS NULL THEN CAST(v.QtyInStock AS BIGINT) ELSE 0 END), 0) AS OtherQty,
+                        ISNULL(SUM(CASE WHEN fg.Group_ID IS NULL THEN CAST(v.QtyInStock AS DECIMAL(18, 4)) * CAST(ISNULL(v.Rate, 0) AS DECIMAL(18, 4)) ELSE 0 END), 0) AS OtherVal
+                    FROM dbo.VRM v WITH (NOLOCK)
+                    LEFT JOIN (SELECT DISTINCT Group_ID FROM dbo.RMGroupIDsForForging WITH (NOLOCK)) fg
+                        ON v.GroupID = fg.Group_ID");
+                stock.ForgingStockQty = rmStats.ForgingQty;
+                stock.ForgingStockValue = rmStats.ForgingVal;
+                stock.OtherStockQty = rmStats.OtherQty;
+                stock.OtherStockValue = rmStats.OtherVal;
             }
-            catch { /* Handled with default zeros */ }
+            catch (Exception ex) { RecordWarning(warnings, "RM / Forgings Stock", ex); }
 
-            // ── 4. EXPORT & DEMAND ───────────────────────────────────────────
+            try
+            {
+                var rework = await db.QueryFirstOrDefaultAsync<(int Lots, long Qty)>(@"
+                    SELECT COUNT(*) AS Lots,
+                           ISNULL(SUM(CAST(Qty - IssQty AS BIGINT)), 0) AS Qty
+                    FROM dbo.VVendRcvdDetailReWorkDetail WITH (NOLOCK)
+                    WHERE Qty > IssQty");
+                stock.TotalReWorkLots = rework.Lots;
+                stock.TotalReWorkQty = rework.Qty;
+            }
+            catch (Exception ex) { RecordWarning(warnings, "Rework Lots", ex); }
+        }
+
+        private async Task LoadFinancialPillarAsync(FinancialPillarData fin, ExportPillarData export, ConcurrentBag<string> warnings)
+        {
+            using IDbConnection db = new SqlConnection(ConnectionString);
+
+            // Single consolidated Accounts scan (replaces 5 separate scans)
+            try
+            {
+                var acct = await db.QueryFirstOrDefaultAsync<(decimal Cash, decimal Bank, decimal AR, decimal AP, decimal ExportSales)>(@"
+                    WITH CashParents AS (
+                        SELECT AccNo
+                        FROM dbo.Accounts WITH (NOLOCK)
+                        WHERE Parent = 1
+                          AND [Type] = '15'
+                          AND LTRIM(RTRIM(AccTitle)) LIKE 'Cash In Hand%'
+                        UNION
+                        SELECT '15-001'
+                    )
+                    SELECT
+                        ISNULL(SUM(CASE WHEN cp.AccNo IS NOT NULL THEN a.Balance ELSE 0 END), 0) AS Cash,
+                        ISNULL(SUM(CASE WHEN a.SubAccOf = '15-002' THEN a.Balance ELSE 0 END), 0) AS Bank,
+                        ISNULL(SUM(CASE WHEN a.SubAccOf = '15-003' THEN a.Balance ELSE 0 END), 0) AS AR,
+                        ISNULL(SUM(CASE WHEN LEFT(a.AccNo, 6) = '24-004' THEN a.Balance ELSE 0 END), 0) AS AP,
+                        ABS(ISNULL(SUM(CASE WHEN a.SubAccOf = '31-001' THEN a.Balance ELSE 0 END), 0)) AS ExportSales
+                    FROM dbo.Accounts a WITH (NOLOCK)
+                    LEFT JOIN CashParents cp ON cp.AccNo = a.SubAccOf
+                    WHERE a.SubAccOf IN ('15-002', '15-003', '31-001')
+                       OR cp.AccNo IS NOT NULL
+                       OR LEFT(a.AccNo, 6) = '24-004'");
+                fin.CashInHand = acct.Cash;
+                fin.BankBalance = acct.Bank;
+                fin.AccountsReceivable = acct.AR;
+                fin.AccountsPayable = acct.AP;
+                export.LifetimeTotalSales = acct.ExportSales;
+            }
+            catch (Exception ex) { RecordWarning(warnings, "Treasury / Accounts", ex); }
+
+            try
+            {
+                fin.FixedAssetsCost = await db.ExecuteScalarAsync<decimal>(
+                    "SELECT ISNULL(SUM(AcquisitionCost), 0) FROM dbo.FixedAssets WITH (NOLOCK)");
+            }
+            catch (Exception ex) { RecordWarning(warnings, "Fixed Assets", ex); }
+        }
+
+        private async Task LoadExportPillarAsync(ExportPillarData export, bool includeMonthlyTrend, ConcurrentBag<string> warnings)
+        {
+            using IDbConnection db = new SqlConnection(ConnectionString);
+
             try
             {
                 var exportInHand = await db.QueryFirstOrDefaultAsync<(long Qty, decimal Val)>(@"
-                    SELECT ISNULL(SUM(Qty - ShippedQty), 0) AS Qty,
-                           ISNULL(SUM((Qty - ShippedQty) * (Price * ExchRate)), 0) AS Val
-                    FROM VFOrderItemsWithShippedQty
-                    WHERE OrderNo IN (SELECT OrderNo FROM VUnShippedOrderList)
-                      AND Qty > ShippedQty AND CustCode <> 'Stock'");
-                data.Export.InHandQty = exportInHand.Qty;
-                data.Export.InHandValue = exportInHand.Val;
-
-                data.Export.LifetimeTotalSales = await db.ExecuteScalarAsync<decimal>(
-                    "SELECT ISNULL(ABS(SUM(Balance)), 0) FROM Accounts WHERE SubAccOf = '31-001'");
-
-                // Calculate Current Fiscal Year Date Range (July 1 - June 30)
-                DateTime today = DateTime.Today;
-                DateTime fyFrom, fyTo;
-                if (today.Month >= 7)
-                {
-                    fyFrom = new DateTime(today.Year, 7, 1);
-                    fyTo = new DateTime(today.Year + 1, 6, 30);
-                }
-                else
-                {
-                    fyFrom = new DateTime(today.Year - 1, 7, 1);
-                    fyTo = new DateTime(today.Year, 6, 30);
-                }
-
-                data.Export.TotalSalesCurrentFY = await db.ExecuteScalarAsync<decimal>(@"
-                    SELECT ISNULL(SUM(Credit - Debit), 0)
-                    FROM Vouchers
-                    WHERE LEFT(AccNo, 6) = '31-001' AND VDate BETWEEN @From AND @To",
-                    new { From = fyFrom, To = fyTo });
-
-                var monthlyTrend = await db.QueryAsync<MonthlyExportSalesTrendItem>(@"
-                    SELECT TOP 12 
-                        FORMAT(CustomInvoice.DT, 'MMM yy') AS MonthLabel,
-                        YEAR(CustomInvoice.DT) AS [Year],
-                        MONTH(CustomInvoice.DT) AS [Month],
-                        COUNT(DISTINCT CustomInvoice.CustomInvoice) AS InvoiceCount,
-                        ISNULL(SUM(VCustomInvoiceTotalQty.TotalQty), 0) AS TotalShippedQty,
-                        ISNULL(SUM(VCustomInvoiceAmt.TotalAmt), 0) AS TotalAmountForeign,
-                        ISNULL(SUM(VCustomInvoiceAmt.TotalCustomAmt), 0) AS TotalAmountPKR
-                    FROM CustomInvoice
-                    INNER JOIN VCustomInvoiceTotalQty ON CustomInvoice.CustomInvoice = VCustomInvoiceTotalQty.CustomInvoice
-                    INNER JOIN VCustomInvoiceAmt ON CustomInvoice.CustomInvoice = VCustomInvoiceAmt.CustomInvoice
-                    GROUP BY FORMAT(CustomInvoice.DT, 'MMM yy'), YEAR(CustomInvoice.DT), MONTH(CustomInvoice.DT)
-                    ORDER BY YEAR(CustomInvoice.DT) ASC, MONTH(CustomInvoice.DT) ASC");
-
-                data.Export.MonthlyTrend = monthlyTrend.ToList();
+                    SELECT ISNULL(SUM(CAST(Qty - ShippedQty AS BIGINT)), 0) AS Qty,
+                           ISNULL(SUM(CAST(Qty - ShippedQty AS DECIMAL(18, 4)) * CAST(Price * ExchRate AS DECIMAL(18, 4))), 0) AS Val
+                    FROM dbo.VFOrderItemsWithShippedQty WITH (NOLOCK)
+                    WHERE OrderNo IN (SELECT OrderNo FROM dbo.VUnShippedOrderList WITH (NOLOCK))
+                      AND Qty > ShippedQty
+                      AND CustCode <> 'Stock'");
+                export.InHandQty = exportInHand.Qty;
+                export.InHandValue = exportInHand.Val;
             }
-            catch { /* Handled with default zeros */ }
+            catch (Exception ex) { RecordWarning(warnings, "Unshipped Export Demand", ex); }
 
-            // ── 5. PRODUCTION THROUGHPUT & BOTTLENECK STATIONS ───────────────
             try
             {
-                var forgOrders = await db.QueryFirstOrDefaultAsync<(int Count, long Qty)>(
-                    "SELECT COUNT(*) AS Count, ISNULL(SUM(QtyToRcv), 0) AS Qty FROM VVendOrdersToRcv WHERE GroupID IN (SELECT Group_ID FROM RMGroupIDsForForging)");
-                data.Production.ForgingOrdersCount = forgOrders.Count;
-                data.Production.ForgingOrdersQty = forgOrders.Qty;
+                DateTime today = DateTime.Today;
+                DateTime fyFrom = today.Month >= 7 ? new DateTime(today.Year, 7, 1) : new DateTime(today.Year - 1, 7, 1);
+                DateTime fyTo = today.Month >= 7 ? new DateTime(today.Year + 1, 6, 30) : new DateTime(today.Year, 6, 30);
 
+                export.TotalSalesCurrentFY = await db.ExecuteScalarAsync<decimal>(@"
+                    SELECT ISNULL(SUM(Credit - Debit), 0)
+                    FROM dbo.Vouchers WITH (NOLOCK)
+                    WHERE LEFT(AccNo, 6) = '31-001' AND VDate BETWEEN @From AND @To",
+                    new { From = fyFrom, To = fyTo });
+            }
+            catch (Exception ex) { RecordWarning(warnings, "FY Export Sales", ex); }
+
+            if (includeMonthlyTrend)
+            {
+                try
+                {
+                    // Most recent 12 months ordered chronologically for charting
+                    var monthlyTrend = await db.QueryAsync<MonthlyExportSalesTrendItem>(@"
+                        SELECT *
+                        FROM (
+                            SELECT TOP 12
+                                FORMAT(ci.DT, 'MMM yy') AS MonthLabel,
+                                YEAR(ci.DT) AS [Year],
+                                MONTH(ci.DT) AS [Month],
+                                COUNT(DISTINCT ci.CustomInvoice) AS InvoiceCount,
+                                ISNULL(SUM(q.TotalQty), 0) AS TotalShippedQty,
+                                ISNULL(SUM(a.TotalAmt), 0) AS TotalAmountForeign,
+                                ISNULL(SUM(a.TotalCustomAmt), 0) AS TotalAmountPKR
+                            FROM dbo.CustomInvoice ci WITH (NOLOCK)
+                            INNER JOIN dbo.VCustomInvoiceTotalQty q WITH (NOLOCK) ON ci.CustomInvoice = q.CustomInvoice
+                            INNER JOIN dbo.VCustomInvoiceAmt a WITH (NOLOCK) ON ci.CustomInvoice = a.CustomInvoice
+                            GROUP BY FORMAT(ci.DT, 'MMM yy'), YEAR(ci.DT), MONTH(ci.DT)
+                            ORDER BY YEAR(ci.DT) DESC, MONTH(ci.DT) DESC
+                        ) recent
+                        ORDER BY recent.[Year] ASC, recent.[Month] ASC");
+
+                    export.MonthlyTrend = monthlyTrend.ToList();
+                }
+                catch (Exception ex) { RecordWarning(warnings, "Export Monthly Trend", ex); }
+            }
+        }
+
+        private async Task LoadProductionPillarAsync(ProductionPillarData prod, ConcurrentBag<string> warnings)
+        {
+            using IDbConnection db = new SqlConnection(ConnectionString);
+
+            try
+            {
+                var forgOrders = await db.QueryFirstOrDefaultAsync<(int Count, long Qty)>(@"
+                    SELECT COUNT(*) AS Count, ISNULL(SUM(CAST(QtyToRcv AS BIGINT)), 0) AS Qty
+                    FROM dbo.VVendOrdersToRcv WITH (NOLOCK)
+                    WHERE GroupID IN (SELECT Group_ID FROM dbo.RMGroupIDsForForging WITH (NOLOCK))");
+                prod.ForgingOrdersCount = forgOrders.Count;
+                prod.ForgingOrdersQty = forgOrders.Qty;
+            }
+            catch (Exception ex) { RecordWarning(warnings, "Forging Open Orders", ex); }
+
+            try
+            {
                 var makerOrders = await db.QueryFirstOrDefaultAsync<(int Count, long Qty)>(@"
                     SELECT COUNT(DISTINCT MasterPONo) AS Count,
-                           ISNULL(SUM(VendIssdDetail_ReturnDTs.IssQty - VendIssdDetail_ReturnDTs.RcvQty + ISNULL(WastageQty, 0)), 0) AS Qty
-                    FROM VendIssued
-                    INNER JOIN VendIssdDetail ON VendIssued.EntryID = VendIssdDetail.RefID
-                    INNER JOIN VendIssdDetail_ReturnDTs ON VendIssdDetail.EntryID = VendIssdDetail_ReturnDTs.VIS_RefID
-                    INNER JOIN Makers ON VendIssued.VendID = Makers.VendID
-                    WHERE Closed = 0 AND LotNo = '0'
-                      AND VendIssdDetail_ReturnDTs.IssQty + CASE WHEN ISNULL(IssRcvBalance, 0) < 0 THEN ABS(ISNULL(IssRcvBalance, 0)) ELSE 0 END + ISNULL(Wastage_Return, 0) > VendIssdDetail_ReturnDTs.RcvQty");
-                data.Production.MakerOrdersCount = makerOrders.Count;
-                data.Production.MakerOrdersQty = makerOrders.Qty;
+                           ISNULL(SUM(CAST(Qty AS BIGINT)), 0) AS Qty
+                    FROM dbo.VItemOpenPOs WITH (NOLOCK)
+                    WHERE Qty > 0");
+                prod.MakerOrdersCount = makerOrders.Count;
+                prod.MakerOrdersQty = makerOrders.Qty;
+            }
+            catch (Exception ex) { RecordWarning(warnings, "Open Maker POs", ex); }
 
-                var runningLots = await db.QueryFirstOrDefaultAsync<(int Count, long Qty)>(
-                    "SELECT COUNT(*) AS Count, ISNULL(SUM(Qty), 0) AS Qty FROM VRunningLots_Simple");
-                data.Production.RunningLotsCount = runningLots.Count;
-                data.Production.RunningLotsQty = runningLots.Qty;
+            // Single consolidated VRunningLots_Simple scan (replaces 5 separate scans)
+            List<BottleneckStageItem> stageRows = new();
+            try
+            {
+                stageRows = (await db.QueryAsync<BottleneckStageItem>(@"
+                    SELECT
+                        r.ProcessID,
+                        ISNULL(MAX(NULLIF(LTRIM(RTRIM(r.Description)), '')), 'Process #' + CAST(r.ProcessID AS VARCHAR(20))) AS ProcessName,
+                        COUNT(*) AS LotCount,
+                        ISNULL(SUM(CAST(r.Qty AS BIGINT)), 0) AS TotalQty
+                    FROM dbo.VRunningLots_Simple r WITH (NOLOCK)
+                    GROUP BY r.ProcessID")).ToList();
 
-                // Bottleneck Process IDs from GeneralData
-                var procConfigs = (await db.QueryAsync<(string DataName, string DataValue)>(@"
-                    SELECT DataName, DataValue
-                    FROM GeneralData
-                    WHERE DataName IN ('HeatTreatmentProcessID', 'PolishingProcessID', 'Q.CInspection100%', 'PackingProcessID')"))
-                    .ToDictionary(x => x.DataName, x => long.TryParse(x.DataValue, out long v) ? v : 0);
+                prod.RunningLotsCount = stageRows.Sum(x => x.LotCount);
+                prod.RunningLotsQty = stageRows.Sum(x => x.TotalQty);
+                prod.TopBottleneckStages = stageRows
+                    .Where(x => x.TotalQty > 0)
+                    .OrderByDescending(x => x.TotalQty)
+                    .Take(6)
+                    .ToList();
+            }
+            catch (Exception ex) { RecordWarning(warnings, "Running Lots", ex); }
 
-                data.Production.HeatTreatmentProcessID = procConfigs.GetValueOrDefault("HeatTreatmentProcessID", 5);
-                data.Production.PolishingProcessID = procConfigs.GetValueOrDefault("PolishingProcessID", 151);
-                data.Production.QCProcessID = procConfigs.GetValueOrDefault("Q.CInspection100%", 258);
-                data.Production.PackingProcessID = procConfigs.GetValueOrDefault("PackingProcessID", 138);
+            try
+            {
+                var procConfigs = (await db.QueryAsync<(string DataName, long? ProcessID, string ProcessName)>(@"
+                    SELECT
+                        gd.DataName,
+                        TRY_CAST(LTRIM(RTRIM(gd.DataValue)) AS BIGINT) AS ProcessID,
+                        ISNULL(NULLIF(LTRIM(RTRIM(p.Description)), ''), gd.DataName) AS ProcessName
+                    FROM dbo.GeneralData gd WITH (NOLOCK)
+                    LEFT JOIN dbo.Processes p WITH (NOLOCK)
+                        ON p.ProcessID = TRY_CAST(LTRIM(RTRIM(gd.DataValue)) AS INT)
+                    WHERE gd.DataName IN ('HeatTreatmentProcessID', 'PolishingProcessID', 'Q.CInspection100%', 'PackingProcessID')"))
+                    .ToDictionary(x => x.DataName, x => (Id: x.ProcessID ?? 0, Name: x.ProcessName));
 
-                // Lots at Temper
-                if (data.Production.HeatTreatmentProcessID > 0)
+                var byProcId = stageRows
+                    .GroupBy(x => x.ProcessID)
+                    .ToDictionary(g => g.Key, g => g.First());
+
+                if (procConfigs.TryGetValue("HeatTreatmentProcessID", out var ht) && ht.Id > 0)
                 {
-                    var temper = await db.QueryFirstOrDefaultAsync<(int Count, long Qty)>(
-                        "SELECT COUNT(*), ISNULL(SUM(Qty), 0) FROM VRunningLots_Simple WHERE ProcessID = @PID",
-                        new { PID = data.Production.HeatTreatmentProcessID });
-                    data.Production.LotsAtTemperCount = temper.Count;
-                    data.Production.LotsAtTemperQty = temper.Qty;
+                    prod.HeatTreatmentProcessID = ht.Id;
+                    prod.HeatTreatmentProcessName = ht.Name;
+                }
+                if (procConfigs.TryGetValue("PolishingProcessID", out var pol) && pol.Id > 0)
+                {
+                    prod.PolishingProcessID = pol.Id;
+                    prod.PolishingProcessName = pol.Name;
+                }
+                if (procConfigs.TryGetValue("Q.CInspection100%", out var qc) && qc.Id > 0)
+                {
+                    prod.QCProcessID = qc.Id;
+                    prod.QCProcessName = qc.Name;
+                }
+                if (procConfigs.TryGetValue("PackingProcessID", out var pk) && pk.Id > 0)
+                {
+                    prod.PackingProcessID = pk.Id;
+                    prod.PackingProcessName = pk.Name;
                 }
 
-                // Lots at Polishing
-                if (data.Production.PolishingProcessID > 0)
+                if (byProcId.TryGetValue(prod.HeatTreatmentProcessID, out var sHt))
                 {
-                    var polish = await db.QueryFirstOrDefaultAsync<(int Count, long Qty)>(
-                        "SELECT COUNT(*), ISNULL(SUM(Qty), 0) FROM VRunningLots_Simple WHERE ProcessID = @PID",
-                        new { PID = data.Production.PolishingProcessID });
-                    data.Production.LotsAtPolishingCount = polish.Count;
-                    data.Production.LotsAtPolishingQty = polish.Qty;
+                    prod.LotsAtTemperCount = sHt.LotCount;
+                    prod.LotsAtTemperQty = sHt.TotalQty;
                 }
-
-                // Lots at QC
-                if (data.Production.QCProcessID > 0)
+                if (byProcId.TryGetValue(prod.PolishingProcessID, out var sPol))
                 {
-                    var qc = await db.QueryFirstOrDefaultAsync<(int Count, long Qty)>(
-                        "SELECT COUNT(*), ISNULL(SUM(Qty), 0) FROM VRunningLots_Simple WHERE ProcessID = @PID",
-                        new { PID = data.Production.QCProcessID });
-                    data.Production.LotsAtQCCount = qc.Count;
-                    data.Production.LotsAtQCQty = qc.Qty;
+                    prod.LotsAtPolishingCount = sPol.LotCount;
+                    prod.LotsAtPolishingQty = sPol.TotalQty;
                 }
-
-                // Lots at Packed
-                if (data.Production.PackingProcessID > 0)
+                if (byProcId.TryGetValue(prod.QCProcessID, out var sQc))
                 {
-                    var packed = await db.QueryFirstOrDefaultAsync<(int Count, long Qty)>(
-                        "SELECT COUNT(*), ISNULL(SUM(Qty), 0) FROM VRunningLots_Simple WHERE ProcessID = @PID",
-                        new { PID = data.Production.PackingProcessID });
-                    data.Production.LotsAtPackedCount = packed.Count;
-                    data.Production.LotsAtPackedQty = packed.Qty;
+                    prod.LotsAtQCCount = sQc.LotCount;
+                    prod.LotsAtQCQty = sQc.TotalQty;
+                }
+                if (byProcId.TryGetValue(prod.PackingProcessID, out var sPk))
+                {
+                    prod.LotsAtPackedCount = sPk.LotCount;
+                    prod.LotsAtPackedQty = sPk.TotalQty;
                 }
             }
-            catch { /* Handled with default zeros */ }
-
-            return data;
+            catch (Exception ex) { RecordWarning(warnings, "Configured Stations", ex); }
         }
 
         public async Task<List<StockGroupSummaryItem>> GetStockGroupSummaryAsync(int stockType)
@@ -249,11 +380,11 @@ namespace DataAccessLibrary.DAC.Dashboard
             {
                 sql = @"
                     SELECT Items.GroupID, ItemGroups.Description AS GroupName,
-                           ISNULL(SUM(NetQty), 0) AS TotalStock,
-                           ISNULL(SUM(NetQty * PriceForCost), 0) AS TotalValue
-                    FROM VItemsWithShelfWiseStock
-                    INNER JOIN Items ON VItemsWithShelfWiseStock.ItemID = Items.ItemID
-                    INNER JOIN ItemGroups ON Items.GroupID = ItemGroups.ID
+                           ISNULL(SUM(CAST(NetQty AS BIGINT)), 0) AS TotalStock,
+                           ISNULL(SUM(CAST(NetQty AS DECIMAL(18, 4)) * CAST(COALESCE(NULLIF(Items.PriceForCost, 0), ISNULL(Items.ReadyFinishPrice, 0)) AS DECIMAL(18, 4))), 0) AS TotalValue
+                    FROM dbo.VItemsWithShelfWiseStock WITH (NOLOCK)
+                    INNER JOIN dbo.Items WITH (NOLOCK) ON VItemsWithShelfWiseStock.ItemID = Items.ItemID
+                    INNER JOIN dbo.ItemGroups WITH (NOLOCK) ON Items.GroupID = ItemGroups.ID
                     GROUP BY Items.GroupID, ItemGroups.Description
                     ORDER BY TotalValue DESC";
             }
@@ -261,12 +392,12 @@ namespace DataAccessLibrary.DAC.Dashboard
             {
                 sql = @"
                     SELECT Items.GroupID, ItemGroups.Description AS GroupName,
-                           ISNULL(SUM(Qty - IssdQty), 0) AS TotalStock,
-                           ISNULL(SUM((Qty - IssdQty) * PriceForCost), 0) AS TotalValue
-                    FROM VStockOrderOpening
-                    INNER JOIN (SELECT Opening_RefID FROM VendRcvdDetail GROUP BY Opening_RefID) T1 ON T1.Opening_RefID = VStockOrderOpening.EntryID
-                    INNER JOIN Items ON VStockOrderOpening.ItemID = Items.ItemID
-                    INNER JOIN ItemGroups ON Items.GroupID = ItemGroups.ID
+                           ISNULL(SUM(CAST(Qty - IssdQty AS BIGINT)), 0) AS TotalStock,
+                           ISNULL(SUM(CAST(Qty - IssdQty AS DECIMAL(18, 4)) * CAST(COALESCE(NULLIF(Items.PriceForCost, 0), ISNULL(Items.FillingPrice, 0)) AS DECIMAL(18, 4))), 0) AS TotalValue
+                    FROM dbo.VStockOrderOpening WITH (NOLOCK)
+                    INNER JOIN (SELECT Opening_RefID FROM dbo.VendRcvdDetail WITH (NOLOCK) GROUP BY Opening_RefID) T1 ON T1.Opening_RefID = VStockOrderOpening.EntryID
+                    INNER JOIN dbo.Items WITH (NOLOCK) ON VStockOrderOpening.ItemID = Items.ItemID
+                    INNER JOIN dbo.ItemGroups WITH (NOLOCK) ON Items.GroupID = ItemGroups.ID
                     WHERE Qty > IssdQty
                     GROUP BY Items.GroupID, ItemGroups.Description
                     ORDER BY TotalValue DESC";
@@ -275,10 +406,10 @@ namespace DataAccessLibrary.DAC.Dashboard
             {
                 sql = @"
                     SELECT VRM.GroupID, VRM.GroupName AS GroupName,
-                           ISNULL(SUM(QtyInStock), 0) AS TotalStock,
-                           ISNULL(SUM(QtyInStock * Rate), 0) AS TotalValue
-                    FROM VRM
-                    WHERE GroupID IN (SELECT Group_ID FROM RMGroupIDsForForging) AND QtyInStock > 0
+                           ISNULL(SUM(CAST(QtyInStock AS BIGINT)), 0) AS TotalStock,
+                           ISNULL(SUM(CAST(QtyInStock AS DECIMAL(18, 4)) * CAST(ISNULL(Rate, 0) AS DECIMAL(18, 4))), 0) AS TotalValue
+                    FROM dbo.VRM WITH (NOLOCK)
+                    WHERE GroupID IN (SELECT Group_ID FROM dbo.RMGroupIDsForForging WITH (NOLOCK)) AND QtyInStock > 0
                     GROUP BY VRM.GroupID, VRM.GroupName
                     ORDER BY TotalValue DESC";
             }
@@ -286,10 +417,10 @@ namespace DataAccessLibrary.DAC.Dashboard
             {
                 sql = @"
                     SELECT VRM.GroupID, VRM.GroupName AS GroupName,
-                           ISNULL(SUM(QtyInStock), 0) AS TotalStock,
-                           ISNULL(SUM(QtyInStock * Rate), 0) AS TotalValue
-                    FROM VRM
-                    WHERE GroupID NOT IN (SELECT Group_ID FROM RMGroupIDsForForging) AND QtyInStock > 0
+                           ISNULL(SUM(CAST(QtyInStock AS BIGINT)), 0) AS TotalStock,
+                           ISNULL(SUM(CAST(QtyInStock AS DECIMAL(18, 4)) * CAST(ISNULL(Rate, 0) AS DECIMAL(18, 4))), 0) AS TotalValue
+                    FROM dbo.VRM WITH (NOLOCK)
+                    WHERE GroupID NOT IN (SELECT Group_ID FROM dbo.RMGroupIDsForForging WITH (NOLOCK)) AND QtyInStock > 0
                     GROUP BY VRM.GroupID, VRM.GroupName
                     ORDER BY TotalValue DESC";
             }
@@ -307,10 +438,10 @@ namespace DataAccessLibrary.DAC.Dashboard
             {
                 sql = @"
                     SELECT Items.ItemID, Items.ItemName,
-                           ISNULL(SUM(NetQty), 0) AS TotalStock,
-                           ISNULL(SUM(NetQty * PriceForCost), 0) AS TotalValue
-                    FROM VItemsWithShelfWiseStock
-                    INNER JOIN Items ON VItemsWithShelfWiseStock.ItemID = Items.ItemID
+                           ISNULL(SUM(CAST(NetQty AS BIGINT)), 0) AS TotalStock,
+                           ISNULL(SUM(CAST(NetQty AS DECIMAL(18, 4)) * CAST(COALESCE(NULLIF(Items.PriceForCost, 0), ISNULL(Items.ReadyFinishPrice, 0)) AS DECIMAL(18, 4))), 0) AS TotalValue
+                    FROM dbo.VItemsWithShelfWiseStock WITH (NOLOCK)
+                    INNER JOIN dbo.Items WITH (NOLOCK) ON VItemsWithShelfWiseStock.ItemID = Items.ItemID
                     WHERE Items.GroupID = @GroupID
                     GROUP BY Items.ItemID, Items.ItemName
                     ORDER BY TotalValue DESC";
@@ -319,11 +450,11 @@ namespace DataAccessLibrary.DAC.Dashboard
             {
                 sql = @"
                     SELECT Items.ItemID, Items.ItemName,
-                           ISNULL(SUM(Qty - IssdQty), 0) AS TotalStock,
-                           ISNULL(SUM((Qty - IssdQty) * PriceForCost), 0) AS TotalValue
-                    FROM VStockOrderOpening
-                    INNER JOIN (SELECT Opening_RefID FROM VendRcvdDetail GROUP BY Opening_RefID) T1 ON T1.Opening_RefID = VStockOrderOpening.EntryID
-                    INNER JOIN Items ON VStockOrderOpening.ItemID = Items.ItemID
+                           ISNULL(SUM(CAST(Qty - IssdQty AS BIGINT)), 0) AS TotalStock,
+                           ISNULL(SUM(CAST(Qty - IssdQty AS DECIMAL(18, 4)) * CAST(COALESCE(NULLIF(Items.PriceForCost, 0), ISNULL(Items.FillingPrice, 0)) AS DECIMAL(18, 4))), 0) AS TotalValue
+                    FROM dbo.VStockOrderOpening WITH (NOLOCK)
+                    INNER JOIN (SELECT Opening_RefID FROM dbo.VendRcvdDetail WITH (NOLOCK) GROUP BY Opening_RefID) T1 ON T1.Opening_RefID = VStockOrderOpening.EntryID
+                    INNER JOIN dbo.Items WITH (NOLOCK) ON VStockOrderOpening.ItemID = Items.ItemID
                     WHERE Items.GroupID = @GroupID AND Qty > IssdQty
                     GROUP BY Items.ItemID, Items.ItemName
                     ORDER BY TotalValue DESC";
@@ -332,9 +463,9 @@ namespace DataAccessLibrary.DAC.Dashboard
             {
                 sql = @"
                     SELECT VRM.RMID1 AS ItemID, VRM.RMName AS ItemName,
-                           ISNULL(SUM(QtyInStock), 0) AS TotalStock,
-                           ISNULL(SUM(QtyInStock * Rate), 0) AS TotalValue
-                    FROM VRM
+                           ISNULL(SUM(CAST(QtyInStock AS BIGINT)), 0) AS TotalStock,
+                           ISNULL(SUM(CAST(QtyInStock AS DECIMAL(18, 4)) * CAST(ISNULL(Rate, 0) AS DECIMAL(18, 4))), 0) AS TotalValue
+                    FROM dbo.VRM WITH (NOLOCK)
                     WHERE VRM.GroupID = @GroupID AND QtyInStock > 0
                     GROUP BY VRM.RMID1, VRM.RMName
                     ORDER BY TotalValue DESC";

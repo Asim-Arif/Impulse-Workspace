@@ -1,4 +1,5 @@
-@page "/export/custominvoices/new-custominvoice/{CustomInvoiceNo?}"
+@page "/export/custominvoices/new-custominvoice"
+@page "/export/custominvoices/new-custominvoice/{*CustomInvoiceNo}"
 @using Impulse.Components.Export.NewCustomInvoiceTabs
 @using DataAccessLibrary.Models.ViewModels.Export
 @using Blazored.Typeahead
@@ -48,11 +49,11 @@
             </div>
 
             <!-- Master Header Panel -->
-            <div class="card mb-4 border" style="background: #f8f9fb; border-radius: 8px;">
+            <div class="card mb-4 border" style="background: #f8f9fb; border-radius: 8px; position: relative; z-index: 30; overflow: visible;">
                 <div class="card-header py-2 fw-bold text-secondary" style="background: #eef0f7; border-radius: 8px 8px 0 0; font-size: 0.85rem; letter-spacing: 0.03em;">
                     <i class="fas fa-file-invoice me-1 text-primary"></i> Custom Invoice Header
                 </div>
-                <div class="card-body py-3">
+                <div class="card-body py-3" style="overflow: visible;">
                     <div class="row g-3">
                         <div class="col-md-2">
                             <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">Company <span class="text-danger">*</span></label>
@@ -65,8 +66,10 @@
                         </div>
                         <div class="col-md-3">
                             <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">Customer <span class="text-danger">*</span></label>
+                            <div class="@(IsEditMode ? "disabled-typeahead-wrapper" : "")">
                                 <BlazoredTypeahead SearchMethod="SearchCustomers"
                                                    EnableDropDown="true"
+                                                   MaximumSuggestions="1000"
                                                    TValue="CustomerLookupModel"
                                                    TItem="CustomerLookupModel"
                                                    Value="SelectedCustomer"
@@ -81,6 +84,7 @@
                                         @cust.Name
                                     </ResultTemplate>
                                 </BlazoredTypeahead>
+                            </div>
                         </div>
                         <div class="col-md-2">
                             <label class="form-label fw-bold text-secondary mb-1" style="font-size: 0.82rem;">Country <span class="text-danger">*</span></label>
@@ -164,7 +168,7 @@
             </ul>
 
             <!-- Tab Content -->
-            <div class="tab-content" style="min-height: 400px;">
+            <div class="tab-content" style="min-height: 400px; position: relative; z-index: 10; overflow: visible;">
                 <div style="display: @(ActiveTab == 0 ? "block" : "none")">
                     <InvoiceItemsTab Invoice="Invoice" OnTotalsChanged="OnTotalsChanged" />
                 </div>
@@ -274,19 +278,43 @@
     }
     .blazored-typeahead {
         height: 31px !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
         font-size: 0.875rem !important;
-        padding-top: 0 !important;
-        padding-bottom: 0 !important;
     }
-    .blazored-typeahead__input, .blazored-typeahead__controls {
-        height: 29px !important;
-        padding-top: 0 !important;
-        padding-bottom: 0 !important;
+    .blazored-typeahead__controls {
+        height: 100% !important;
+        min-height: 0 !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
+        align-items: stretch !important;
+    }
+    .blazored-typeahead__input {
+        height: 100% !important;
+        padding: 0 0.5rem !important;
+        box-sizing: border-box !important;
+    }
+    .blazored-typeahead__input-mask-wrapper {
+        height: 100% !important;
+        display: flex !important;
+        align-items: center !important;
+    }
+    .blazored-typeahead__input-mask {
+        height: 100% !important;
+        line-height: 29px !important;
+        padding: 0 0.5rem !important;
+        box-sizing: border-box !important;
     }
     .blazored-typeahead__input-icon {
+        height: 100% !important;
         padding: 0 0.5rem !important;
         display: flex !important;
         align-items: center !important;
+        box-sizing: border-box !important;
+    }
+    .disabled-typeahead-wrapper .blazored-typeahead {
+        overflow: hidden !important;
+        border-radius: 5px !important;
     }
 
     .form-control-sm, .form-select-sm {

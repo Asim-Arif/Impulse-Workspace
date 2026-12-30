@@ -1320,6 +1320,7 @@ namespace Impulse.Services.Setup
                 new() { OptionID = "NewCustomInvoice", OptionName = "New Custom Invoice", ModuleName = "Export" },
                 new() { OptionID = "ExpCustomPaymentStatus", OptionName = "Custom Payment Status", ModuleName = "Export" },
                 new() { OptionID = "ExpReceiveCustomPayment", OptionName = "Receive Custom Payment", ModuleName = "Export" },
+                new() { OptionID = "AgingReport", OptionName = "Aging Report", ModuleName = "Export" },
                 new() { OptionID = "ExpCommercialInvoice", OptionName = "Commercial Invoice List", ModuleName = "Export" },
                 new() { OptionID = "ExpBankInvoice", OptionName = "Bank Invoice List", ModuleName = "Export" },
                 new() { OptionID = "ExpPackingList", OptionName = "Packing Outer & Inner Labels", ModuleName = "Export" },
