@@ -15192,3 +15192,2338 @@ OUTER APPLY (
       AND vrd4.Issue_RefID = vrd.Issue_RefID
 ) TTotalRcvd;
 GO
+
+
+-- ============================================================================
+-- APPENDED: Fix_SFStock_Views_And_SPs_2026-12-31.sql
+-- ============================================================================
+-- ============================================================================
+-- Fix_SFStock_Views_And_SPs_2026-12-31.sql
+-- Date: 2026-12-31
+-- Purpose: Fix Semi-Finish Stock quantity mismatches caused by obsolete
+--          INNER JOIN VendRcvdDetail ON Opening_RefID = VStockOrderOpening.EntryID.
+--          Production lots transferred to SF Stock (LotTransferDetails.Type = 2)
+--          do NOT create VendRcvdDetail shadow rows (commented out since 2021),
+--          so those rows were silently dropped from SF stock views/reports/SPs.
+--          VStockOrderOpening already tracks IssdQty accurately from
+--          StockOrderOpening_Issuance.
+-- Also fixes:
+--   - OrderPlanningReport_SP: updates remaining 5 active TabSF branches
+--   - StockReport_ProcessWise_SP: adds Qty>IssdQty guard & fixes Item1 (@Item2 -> @Item1)
+-- Safe: Database-independent (no USE statement) and 100% idempotent (CREATE OR ALTER).
+-- ============================================================================
+
+-- 1. dbo.VItemSFStock
+-- Remove obsolete no-op LEFT OUTER JOIN to VendRcvdDetail.Opening_RefID
+CREATE OR ALTER VIEW [dbo].[VItemSFStock]
+AS
+SELECT dbo.VStockOrderOpening.ItemID,
+       SUM(dbo.VStockOrderOpening.Qty - dbo.VStockOrderOpening.IssdQty) AS Qty,
+       dbo.VStockOrderOpening.StoreName,
+       dbo.VStockOrderOpening.ShelfNo,
+       dbo.VStockOrderOpening.RackNo,
+       dbo.VStockOrderOpening.Shelf_RefID,
+       dbo.VStockOrderOpening.Store_RefID
+FROM dbo.VStockOrderOpening
+WHERE (dbo.VStockOrderOpening.Qty > dbo.VStockOrderOpening.IssdQty)
+GROUP BY dbo.VStockOrderOpening.ItemID,
+         dbo.VStockOrderOpening.StoreName,
+         dbo.VStockOrderOpening.ShelfNo,
+         dbo.VStockOrderOpening.RackNo,
+         dbo.VStockOrderOpening.Shelf_RefID,
+         dbo.VStockOrderOpening.Store_RefID;
+GO
+
+-- 2. dbo.VItemSFStock_Lot_Batch_Wise (BinWiseSemiFinishStockStatus.rpt / Print Location Wise Stock)
+-- Remove obsolete INNER JOIN to VendRcvdDetail.Opening_RefID (was dropping Type=2 lot-transferred SF stock)
+CREATE OR ALTER VIEW [dbo].[VItemSFStock_Lot_Batch_Wise]
+AS
+SELECT dbo.VStockOrderOpening.ItemID,
+       SUM(dbo.VStockOrderOpening.Qty - dbo.VStockOrderOpening.IssdQty) AS Qty,
+       dbo.VStockOrderOpening.StoreName,
+       dbo.VStockOrderOpening.ShelfNo,
+       dbo.VStockOrderOpening.RackNo,
+       dbo.VStockOrderOpening.Shelf_RefID,
+       dbo.VStockOrderOpening.Store_RefID,
+       dbo.VStockOrderOpening.LotNo_Manual,
+       dbo.VStockOrderOpening.BatchNo_Manual
+FROM dbo.VStockOrderOpening
+WHERE (dbo.VStockOrderOpening.Qty > dbo.VStockOrderOpening.IssdQty)
+GROUP BY dbo.VStockOrderOpening.ItemID,
+         dbo.VStockOrderOpening.StoreName,
+         dbo.VStockOrderOpening.ShelfNo,
+         dbo.VStockOrderOpening.RackNo,
+         dbo.VStockOrderOpening.Shelf_RefID,
+         dbo.VStockOrderOpening.Store_RefID,
+         dbo.VStockOrderOpening.LotNo_Manual,
+         dbo.VStockOrderOpening.BatchNo_Manual;
+GO
+
+-- 3. dbo.VItemSFStock_WIthProcessName (Items_SFStock_Detail.rpt / Print Semi Finish Stock)
+-- Remove obsolete INNER JOIN to VendRcvdDetail.Opening_RefID (was dropping Type=2 lot-transferred SF stock)
+CREATE OR ALTER VIEW [dbo].[VItemSFStock_WIthProcessName]
+AS
+SELECT dbo.VStockOrderOpening.ItemID,
+       SUM(dbo.VStockOrderOpening.Qty - dbo.VStockOrderOpening.IssdQty) AS Qty,
+       dbo.VStockOrderOpening.StoreName,
+       dbo.VStockOrderOpening.ShelfNo,
+       dbo.VStockOrderOpening.RackNo,
+       dbo.VStockOrderOpening.Shelf_RefID,
+       dbo.VStockOrderOpening.Store_RefID,
+       dbo.VStockOrderOpening.Description
+FROM dbo.VStockOrderOpening
+WHERE (dbo.VStockOrderOpening.Qty > dbo.VStockOrderOpening.IssdQty)
+GROUP BY dbo.VStockOrderOpening.ItemID,
+         dbo.VStockOrderOpening.StoreName,
+         dbo.VStockOrderOpening.ShelfNo,
+         dbo.VStockOrderOpening.RackNo,
+         dbo.VStockOrderOpening.Shelf_RefID,
+         dbo.VStockOrderOpening.Store_RefID,
+         dbo.VStockOrderOpening.Description;
+GO
+
+-- 4. dbo.VProductionOrderReport
+-- Remove obsolete INNER JOIN to VendRcvdDetail.Opening_RefID in TSF derived table
+CREATE OR ALTER VIEW [dbo].[VProductionOrderReport]
+AS
+SELECT        dbo.VrptOrders.OrderNo, dbo.VrptOrders.DT, dbo.VrptOrders.TradeTerms, dbo.VrptOrders.CustCode, dbo.VrptOrders.Country, dbo.VrptOrders.PartialShipment, 
+                         dbo.VrptOrders.PaymentTerms, dbo.VrptOrders.TransShipment, dbo.VrptOrders.Packaging, dbo.VrptOrders.DeliveryDT, dbo.VrptOrders.BatchNo, 
+                         dbo.VrptOrders.CompanyRefID, dbo.VrptOrders.StampDT, dbo.VrptOrders.Quality, dbo.VrptOrders.InternalRefNo, dbo.VrptOrders.OrderRcvdVia, dbo.VrptOrders.ID, 
+                         dbo.VrptOrders.ItemCode, dbo.VrptOrders.Price, dbo.VrptOrders.Qty, dbo.VrptOrders.InvQty, dbo.VrptOrders.ItemName, dbo.VrptOrders.Description, 
+                         dbo.VrptOrders.ItemID, dbo.VrptOrders.CompItemID, dbo.VrptOrders.Curr, dbo.VrptOrders.Unit, dbo.VrptOrders.Name, dbo.VrptOrders.Address, 
+                         dbo.VrptOrders.CustomPrice, dbo.VrptOrders.CustomDescription, dbo.VrptOrders.ItemSize, dbo.VrptOrders.SizeUnit, dbo.VrptOrders.SteelType, dbo.VrptOrders.Gage, 
+                         dbo.VrptOrders.ItemColor, dbo.VrptOrders.BarcodeNo, dbo.VrptOrders.PackingMode, dbo.VrptOrders.MasterCartonL, dbo.VrptOrders.MasterCartonW, 
+                         dbo.VrptOrders.MasterCartonH, dbo.VrptOrders.SmallCartonL, dbo.VrptOrders.SmallCartonW, dbo.VrptOrders.SmallCartonH, dbo.VrptOrders.PolyBag, 
+                         dbo.VrptOrders.SpecialInstructions, dbo.VrptOrders.StampInstructions, dbo.VrptOrders.PackingInstructions, dbo.VrptOrders.UnitItems, dbo.VrptOrders.CustomerColor, 
+                         dbo.VrptOrders.ShippedQty, dbo.VrptOrders.ItemNameUrdu, dbo.VrptOrders.InHand, dbo.VrptOrders.SortNo, dbo.VrptOrders.MaxLotSize, dbo.VrptOrders.FinQuality, 
+                         dbo.VrptOrders.Type, TabAdj.AdjQty, dbo.PTCNoForProductionOrder_F(dbo.VrptOrders.OrderNo, dbo.VrptOrders.CompItemID) AS PTC, 
+                         dbo.ProcessesForProductionOrder_F(dbo.VrptOrders.OrderNo, dbo.VrptOrders.CompItemID) AS Processes, dbo.POQtyForProductionOrder_F(dbo.VrptOrders.OrderNo, 
+                         dbo.VrptOrders.CompItemID) AS POQty, dbo.PONoForProductionOrder_F(dbo.VrptOrders.OrderNo, dbo.VrptOrders.CompItemID) AS PONos, 
+                         dbo.VrptOrders.DeliveryDTItem, dbo.VrptOrders.StampsItem, dbo.VrptOrders.QualityItem, dbo.VrptOrders.OCR, dbo.VrptOrders.Remarks, TSF.SFQty, 
+                         dbo.VrptOrders.GroupDescription, dbo.VrptOrders.DeliveryStatus
+FROM            dbo.VrptOrders LEFT OUTER JOIN
+                             (SELECT        OrderNo, ItemID, SUM(Qty) AS AdjQty
+                                FROM            dbo.StockOrderAdjustments
+                                GROUP BY OrderNo, ItemID) AS TabAdj ON dbo.VrptOrders.OrderNo = TabAdj.OrderNo AND dbo.VrptOrders.CompItemID = TabAdj.ItemID LEFT OUTER JOIN
+                             (SELECT        dbo.VStockOrderOpening.ItemID, SUM(dbo.VStockOrderOpening.Qty - dbo.VStockOrderOpening.IssdQty) AS SFQty
+                                FROM dbo.VStockOrderOpening
+                                WHERE (dbo.VStockOrderOpening.Qty > dbo.VStockOrderOpening.IssdQty)
+                                GROUP BY dbo.VStockOrderOpening.ItemID) AS TSF ON dbo.VrptOrders.CompItemID = TSF.ItemID
+GO
+
+-- 5. dbo.OrderPlanningReport_SP
+-- Update remaining 5 active TabSF branches to query VStockOrderOpening directly (matching line 85)
+CREATE OR ALTER PROCEDURE [dbo].[OrderPlanningReport_SP] (@OrderNo AS VARCHAR(255)=NULL,@FromItems AS BIT=0,@DTFrom AS DATETIME=NULL,@DTTo AS DATETIME=NULL,@CustCode AS VARCHAR(50)=NULL,@Country AS VARCHAR(50)=NULL,@NoDelivery AS BIT=0,@Both AS BIT=0,@ItemCode AS VARCHAR(4000)='0',@Urgent AS BIT=0,@GroupID AS INT=0,@templist_refid AS int=0,@OrdersList AS VARCHAR(4000)='') AS
+
+BEGIN
+SET ANSI_WARNINGS OFF
+
+DECLARE @myTBL TABLE(ItemID VARCHAR(255),ItemName VARCHAR(1000),Qty INT,OrderNo VARCHAR(255),CompItemCode VARCHAR(1000),InHand INT,SFQty INT,ForgingStock INT,QtyToRcv INT,TotalOrdersQty INT,MinLevel INT,InProcessLotsQty INT,InProcessLotsQtyB4 INT,OpenPOQty INT,RMID INT,Description VARCHAR(255),RMID1 VARCHAR(255),ItemFrequency INT,ItemCode VARCHAR(255),OrderDT DATETIME,OrderDeliveryDT DATETIME,OrderFinishing VARCHAR(255),SpecialInstructions VARCHAR(1000),TotalCurrentOrderQty INT,InternalRefNo VARCHAR(255),ItemQuality VARCHAR(255),CustItemCode VARCHAR(255),CustCode VARCHAR(255),DeliveryDTItem DATETIME,DeliveryStatus INT,ItemSize VARCHAR(255),SizeUnit VARCHAR(255),ItemGroup VARCHAR(255),Remarks VARCHAR(255),CustomerHits INT,CustomerQty INT,AllHits INT,AllQty INT,InProcessLotsQtyStock INT,InProcessLotsQtyB4Stock INT,OpenPOQtyStock INT,Plan_Qty INT,Plan_PONO VARCHAR(50),Plan_Vendor VARCHAR(255),Plan_Process VARCHAR(255),Plan_TargetDT DATETIME,Plan_Rate REAL,AdjQty INT,DispatchedQty INT,TotalPlannedQty INT,QtyToPurchase INT)
+
+IF @ItemCode<>'0'
+		
+	BEGIN
+	CREATE TABLE #myTBL (ItemCode VARCHAR(50))
+	DECLARE @myQuery AS VARCHAR(1000)
+	SET @myQuery='INSERT INTO #myTBL(ItemCode) SELECT ItemID FROM Items WHERE ItemID IN(' + @ItemCode  +')'
+	EXEC(@myQuery)
+	INSERT INTO @myTBL 
+
+	SELECT VItems.ItemID,VItems.ItemName,Qty,VFOrderItems.OrderNo,VFOrderItems.CompItemCode,VItems.InHand,TabSF.SFQty,ForgingStock,QtyToRcv,TotalOrdersQty,MinLevel,InProcessLotsQty,InProcessLotsQtyB4,OpenPOQty,TabForgingStock.RMID,TabForgingStock.Description,RMID1,0,'' AS ItemCode,NULL AS OrderDT,NULL AS OrderDeliveryDT,'' AS FinQuality,'' AS Packaging,0,'' AS InternalRefNo,'' AS OrderFinishing,VFOrderItems.ItemCode,CustCode,DeliveryDT,DeliveryStatus,ItemSize,SizeUnit,ItemGroup,Remarks,0,0,0,0,0,0,0,0,'','','',NULL,0,0,0,0 AS TotalPlannedQty,ISNULL(Qty,0)-ISNULL(InProcessLotsQty,0)-ISNULL(InProcessLotsQtyB4,0) AS QtyToPurchase FROM VItems
+		LEFT OUTER JOIN (SELECT VFOrderItems.CustCode,VFOrderItems.ItemCode,VFOrderItems.OrderNo,Qty,CompItemCode,ShippedQty,DeliveryDT,DeliveryStatus,Remarks FROM VFOrderItems INNER JOIN VUnshippedOrderList ON VFOrderItems.OrderNo=VUnshippedOrderList.OrderNo WHERE (Qty>ShippedQty)) VFOrderItems ON VItems.ItemID=VFOrderItems.CompItemCode
+		LEFT OUTER JOIN (SELECT VStockOrderOpening.ItemID AS ItemCode,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE Qty>IssdQty GROUP BY VStockOrderOpening.ItemID) TabSF ON VFOrderItems.CompItemCode=TabSF.ItemCode
+		LEFT OUTER JOIN (SELECT ItemID,RMID,RMID1,Description,QtyInStock AS ForgingStock FROM VItemsRMComp WHERE EntryID IN(
+			SELECT MAX(EntryID) FROM VItemsRMComp INNER JOIN (SELECT ItemID,MIN(QtyInStock) AS QtyInStock FROM VItemsRMComp INNER JOIN RMGroupIDsForForging ON GroupID=Group_ID GROUP BY ItemID) T1 
+			ON VItemsRMComp.ItemID=T1.ItemID AND VItemsRMComp.QtyInStock=T1.QtyInStock  GROUP BY VItemsRMComp.ItemID) ) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+
+		LEFT OUTER JOIN (SELECT ItemID,RM.RMID,SUM(QtyToRcv) AS QtyToRcv FROM VVendOrdersToRcv INNER JOIN RM ON RM.RMID1=VVendOrdersToRcv.RMID1 INNER JOIN ItemsRMComp ON RM.RMID=ItemsRMComp.RMID GROUP BY RM.RMID,ItemID) TabPO
+			ON VFOrderItems.CompItemCode=TabPO.ItemID AND TabForgingStock.RMID=TabPO.RMID
+		LEFT OUTER JOIN
+			(SELECT ItemCode,SUM(QtyB4) AS InProcessLotsQtyB4,SUM(Qty) AS InProcessLotsQty FROM 
+			(SELECT VVendIssdDetail.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS Qty FROM VVendIssdDetail LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendIssdDetail.ItemCode WHERE LotNo<>'0' AND NOT EXISTS (SELECT 1 FROM dbo.Lots_Closed lc WHERE lc.LotNo = VVendIssdDetail.LotNo) AND IssQty-RcvdQty>0 AND EntryID NOT IN(SELECT Issue_RefID FROM VendRcvdDetail)  GROUP BY VVendIssdDetail.ItemCode					UNION ALL
+			SELECT VVendRcvdDetail_Simple.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS Qty FROM VVendRcvdDetail_Simple LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendRcvdDetail_Simple.ItemCode WHERE LotNo<>'0' AND NOT EXISTS (SELECT 1 FROM dbo.Lots_Closed lc WHERE lc.LotNo = VVendRcvdDetail_Simple.LotNo) AND RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0)>0 AND EntryID NOT IN(SELECT Rcvd_RefID FROM VendIssdDetail) AND ISNULL(Opening_RefID,0)=0 GROUP BY VVendRcvdDetail_Simple.ItemCode) Tab1 GROUP BY ItemCode) TabLots ON VFOrderItems.CompItemCode=TabLots.ItemCode
+		LEFT OUTER JOIN (SELECT ItemCode,SUM(CASE WHEN IssQty-RcvdQty>0 THEN IssQty-RcvdQty ELSE 0 END) AS OpenPOQty FROM VendIssdDetail WHERE ISNULL(LotNo,'')='' OR LotNo='0' GROUP BY ItemCode) TabOpenPO ON VFOrderItems.CompItemCode=TabOpenPO.ItemCode
+		LEFT OUTER  JOIN (SELECT CompItemCode,SUM(Qty-ShippedQty) AS TotalOrdersQty FROM VFOrderItems WHERE OrderNo NOT IN('Stock-Order','Stock-OrderIss') AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList) GROUP BY CompItemCode HAVING SUM(Qty-ShippedQty)>0) TabAllOrders ON VFOrderItems.CompItemCode=TabAllOrders.CompItemCode
+		
+
+	INNER JOIN #myTBL myTBL ON VFOrderItems.CompItemCode=myTBL.ItemCode
+	
+	ORDER BY VItems.ItemID
+
+	END
+ELSE IF @FromItems=0
+
+	BEGIN
+	DECLARE @ExcludeReWorkLots BIT = 0;
+	IF EXISTS (
+		SELECT 1 FROM dbo.GeneralData
+		WHERE DataName = 'OrderPlanningReport_ExcludeReWorkLots'
+		  AND LOWER(LTRIM(RTRIM(ISNULL(DataValue, '')))) IN ('true', '1', 'yes')
+	)
+		SET @ExcludeReWorkLots = 1;
+
+	CREATE TABLE #Orders(OrderNo VARCHAR(50))
+	IF (ISNULL(@OrdersList,'')<>'')
+		BEGIN
+			DECLARE @SQLQry VARCHAR(4000)
+			SET @SQLQry='INSERT INTO #Orders(OrderNo) SELECT OrderNo FROM FCustomerOrders WHERE OrderNo IN(' + @OrdersList +')'
+			EXEC(@SQLQry)
+		END
+	ELSE
+		INSERT INTO #Orders(OrderNo) VALUES(@OrderNo)
+
+	DECLARE @OrderDT AS DATETIME,@MyCustCode AS VARCHAR(50)
+	SELECT @OrderDT=DT FROM FCustomerOrders WHERE OrderNo=@OrderNo
+	
+	/*IF MONTH(@OrderDT)<7 
+		BEGIN
+			SET @DTFrom='7/1/' + CAST(YEAR(@OrderDT)-1 AS VARCHAR)
+			SET @DTTo='6/30/' + CAST(YEAR(@OrderDT) AS VARCHAR)
+		END
+	ELSE
+		BEGIN
+			SET @DTFrom='7/1/' + CAST(YEAR(@OrderDT) AS VARCHAR)
+			SET @DTTo='6/30/' + CAST(YEAR(@OrderDT)+1 AS VARCHAR)
+		END*/
+	/*SET @DTFrom='1/1/' + CAST(YEAR(@OrderDT) AS VARCHAR)
+	SET @DTTo='12/31/' + CAST(YEAR(@OrderDT) AS VARCHAR)*/
+	SET @DTFrom=DATEADD(m,-12,@OrderDT)
+	SET @DTTo=@OrderDT
+	DECLARE @HistoryDTFrom AS DATETIME,@HistoryDTTo AS DATETIME
+	SET @HistoryDTFrom=CAST('1/1/'+CAST(YEAR(@OrderDT)-1 AS VARCHAR(4)) AS DATETIME)
+	SET @HistoryDTTo=CAST('12/31/'+CAST(YEAR(@OrderDT)-1 AS VARCHAR(4)) AS DATETIME)
+	
+	INSERT INTO @myTBL 
+	SELECT VFOrderItems.ItemID,VFOrderItems.ItemName,VFOrderItems.Qty,VFOrderItems.OrderNo,VFOrderItems.CompItemCode, VFOrderItems.InHand,TabSF.SFQty,ForgingStock,QtyToRcv,TotalOrdersQty,MinLevel,InProcessLotsQty,InProcessLotsQtyB4,OpenPOQty,TabForgingStock.RMID,TabForgingStock.Description,RMID1,ItemFrequency,VFOrderItems.ItemCode,DT AS OrderDT,OrderDeliveryDT,Quality,Packaging,TotalCurrentOrderQty,InternalRefNo,ItemQuality,VFOrderItems.ItemCode,CustCode,VFOrderItems.DeliveryDT,DeliveryStatus,VFOrderItems.ItemSize,VFOrderItems.SizeUnit,ItemGroup,Remarks,CustomerHits,CustomerQty,AllHits,AllQty,InProcessLotsQtyStock,InProcessLotsQtyB4Stock,OpenPOQtyStock,TPlan.Qty,TPlan.PONo,TPlan.VenderName,TPlan.Description,TPlan.DeliveryDT,TPlan.Rate,TAdj.AdjQty,DispatchedQty,TotalPlannedQty,ISNULL(VFOrderItems.Qty,0)-ISNULL(TabLots.InProcessLotsQty,0)-ISNULL(TabLots.InProcessLotsQtyB4,0)-ISNULL(TDis.DispatchedQty,0)-ISNULL(TabLots.ReWorkInProcessQty,0) AS QtyToPurchase FROM VrptOrders_ForProduction AS VFOrderItems
+		LEFT OUTER JOIN VItems_WithFinishedStock_Simple Items ON VFOrderItems.CompItemCode=Items.ItemID
+		--LEFT OUTER JOIN (SELECT VStockOrderOpening.ItemID AS ItemCode,SUM(Qty-IssdQty) AS SFQty FROM VendRcvdDetail INNER JOIN VStockOrderOpening ON VendRcvdDetail.Opening_RefID=VStockOrderOpening.EntryID WHERE NextProcessID IS NOT NULL AND Opening_RefID IS NOT NULL AND Shelf_RefID<>0  AND Qty>IssdQty GROUP BY VStockOrderOpening.ItemID) TabSF ON VFOrderItems.CompItemCode=TabSF.ItemCode
+		LEFT OUTER JOIN (SELECT VStockOrderOpening.ItemID AS ItemCode,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE Qty>IssdQty GROUP BY VStockOrderOpening.ItemID) TabSF ON VFOrderItems.CompItemCode=TabSF.ItemCode
+		--LEFT OUTER JOIN (SELECT ItemID,MIN(QtyInStock) AS ForgingStock FROM VRM INNER JOIN ItemsRMComp ON ItemsRMComp.RMID=VRM.RMID GROUP BY ItemID) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RMID,RMID1,Description,QtyInStock AS ForgingStock FROM VItemsRMComp WHERE EntryID IN(
+		SELECT MAX(EntryID) FROM VItemsRMComp INNER JOIN (SELECT ItemID,MIN(QtyInStock) AS QtyInStock FROM VItemsRMComp WHERE GroupID IN(SELECT Group_ID FROM RMGroupIDsForForging) GROUP BY ItemID) T1 
+		ON VItemsRMComp.ItemID=T1.ItemID AND VItemsRMComp.QtyInStock=T1.QtyInStock  GROUP BY VItemsRMComp.ItemID) ) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RM.RMID,SUM(QtyToRcv) AS QtyToRcv FROM VVendOrdersToRcv INNER JOIN RM ON RM.RMID1=VVendOrdersToRcv.RMID1 INNER JOIN ItemsRMComp ON RM.RMID=ItemsRMComp.RMID GROUP BY RM.RMID,ItemID) TabPO
+		ON VFOrderItems.CompItemCode=TabPO.ItemID AND TabForgingStock.RMID=TabPO.RMID
+		LEFT OUTER JOIN
+		(SELECT OrderNo,ItemCode
+				
+				--,SUM(CASE WHEN OrderNo=@OrderNo THEN QtyB4 ELSE 0 END) AS InProcessLotsQtyB4
+				,SUM(QtyB4) AS InProcessLotsQtyB4
+				,SUM(CASE WHEN CustCode NOT IN('Stock','PHF') THEN 0 ELSE QtyB4 END) AS InProcessLotsQtyB4Stock
+				
+				--,SUM(CASE WHEN OrderNo=@OrderNo THEN Qty ELSE 0 END) AS InProcessLotsQty
+				,SUM(Qty) AS InProcessLotsQty
+				,SUM(CASE WHEN CustCode NOT IN('Stock','PHF') THEN 0 ELSE Qty END) AS InProcessLotsQtyStock
+
+				,SUM(ReWorkQtyInProc) AS ReWorkInProcessQty
+
+				
+FROM 
+		(SELECT CustCode,VVendIssdDetail.ItemCode,VVendIssdDetail.OrderNo,SUM(CASE WHEN (@ExcludeReWorkLots = 0 OR ISNULL(VVendIssdDetail.ReWorkLot, 0) = 0) AND SNo<=ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS QtyB4,SUM(CASE WHEN (@ExcludeReWorkLots = 0 OR ISNULL(VVendIssdDetail.ReWorkLot, 0) = 0) AND SNo>ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS Qty,SUM(CASE WHEN @ExcludeReWorkLots = 1 AND ISNULL(VVendIssdDetail.ReWorkLot, 0) <> 0 THEN IssQty-RcvdQty ELSE 0 END) AS ReWorkQtyInProc FROM VVendIssdDetail LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendIssdDetail.ItemCode WHERE LotNo<>'0' AND NOT EXISTS (SELECT 1 FROM dbo.Lots_Closed lc WHERE lc.LotNo = VVendIssdDetail.LotNo) AND IssQty-RcvdQty>0 AND EntryID NOT IN(SELECT Issue_RefID FROM VendRcvdDetail)  GROUP BY VVendIssdDetail.ItemCode,CustCode,VVendIssdDetail.OrderNo
+					UNION ALL
+		SELECT CustCode,VVendRcvdDetail_Simple.ItemCode,VVendRcvdDetail_Simple.OrderNo,SUM(CASE WHEN (@ExcludeReWorkLots = 0 OR ISNULL(VVendRcvdDetail_Simple.ReWorkLot, 0) = 0) AND SNo<=ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS QtyB4,SUM(CASE WHEN (@ExcludeReWorkLots = 0 OR ISNULL(VVendRcvdDetail_Simple.ReWorkLot, 0) = 0) AND SNo>ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS Qty,SUM(CASE WHEN @ExcludeReWorkLots = 1 AND ISNULL(VVendRcvdDetail_Simple.ReWorkLot, 0) <> 0 THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS ReWorkQtyInProc FROM VVendRcvdDetail_Simple LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendRcvdDetail_Simple.ItemCode WHERE LotNo<>'0' AND NOT EXISTS (SELECT 1 FROM dbo.Lots_Closed lc WHERE lc.LotNo = VVendRcvdDetail_Simple.LotNo) AND RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0)>0 AND EntryID NOT IN(SELECT Rcvd_RefID FROM VendIssdDetail) AND ISNULL(Opening_RefID,0)=0 GROUP BY VVendRcvdDetail_Simple.ItemCode,CustCode,VVendRcvdDetail_Simple.OrderNo) Tab1 GROUP BY OrderNo,ItemCode) TabLots ON VFOrderItems.OrderNo=TabLots.OrderNo AND VFOrderItems.CompItemCode=TabLots.ItemCode
+
+		--LEFT OUTER JOIN (SELECT ItemCode,SUM(CASE WHEN IssQty-RcvdQty>0 AND CustCode NOT IN('Stock','PHF') THEN IssQty-RcvdQty ELSE 0 END) AS OpenPOQty,SUM(CASE WHEN IssQty-RcvdQty>0 AND CustCode IN('Stock','PHF') THEN IssQty-RcvdQty ELSE 0 END) AS OpenPOQtyStock FROM VendIssdDetail INNER JOIN FCustomerOrders ON FCustomerOrders.OrderNo=VendIssdDetail.OrderNo WHERE ISNULL(LotNo,'')='' OR LotNo='0' GROUP BY ItemCode) TabOpenPO ON VFOrderItems.CompItemCode=TabOpenPO.ItemCode
+		LEFT OUTER JOIN (SELECT OrderNo,ItemCode,SUM(CASE WHEN OrderNo NOT IN('Stock-Order','Stock-OrderIss') THEN Qty ELSE 0 END) AS OpenPOQty
+										,SUM(CASE WHEN OrderNo IN('Stock-Order','Stock-OrderIss') THEN Qty ELSE 0 END) AS OpenPOQtyStock
+						FROM VItemOpenPOs GROUP BY OrderNo,ItemCode) TabOpenPO ON VFOrderItems.CompItemCode=TabOpenPO.ItemCode AND VFOrderITems.OrderNo=TabOpenPO.OrderNo
+
+		LEFT OUTER JOIN (SELECT CompItemCode,SUM(Qty-ShippedQty) AS TotalOrdersQty FROM VFOrderItems WHERE OrderNo NOT IN('Stock-Order','Stock-OrderIss') AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList) GROUP BY CompItemCode HAVING SUM(Qty-ShippedQty)>0) TabAllOrders ON VFOrderItems.CompItemCode=TabAllOrders.CompItemCode
+		LEFT OUTER JOIN (SELECT CompItemCode,COUNT(CompItemCode) ItemFrequency FROM FOrderItems INNER JOIN FCustomerOrders ON FCustomerOrders.OrderNo=FOrderItems.OrderNo WHERE FCustomerOrders.OrderNo NOT IN('Stock-Order','Stock-OrderIss') AND DT BETWEEN @DTFrom AND @DTTo GROUP BY FOrderItems.CompItemCode) TFrequency ON VFOrderItems.CompItemCode=TFrequency.CompItemCode
+		LEFT OUTER JOIN(SELECT CompItemCode,COUNT(CompitemCode) CustomerHits,SUM(Qty) AS CustomerQty FROM FOrderItems INNER JOIN FCustomerOrders ON FCustomerORders.OrderNo=FOrderItems.OrderNo WHERE CustCode=@MyCustCode GROUP BY CompItemCode) TCustomerHits ON VFOrderItems.CompItemCode=TCustomerHits.CompItemCode
+		LEFT OUTER JOIN(SELECT CompItemCode,COUNT(CompitemCode) AllHits,SUM(Qty) AS AllQty FROM FOrderItems INNER JOIN FCustomerOrders ON FCustomerORders.OrderNo=FOrderItems.OrderNo 
+			--WHERE DT BETWEEN @HistoryDTFrom AND @HistoryDTTo AND
+			WHERE
+			CustCode NOT IN('Stock','PHF','SAL') GROUP BY CompItemCode) TAllHits ON VFOrderItems.CompItemCode=TAllHits.CompItemCode
+		LEFT OUTER JOIN (SELECT OrderNo AS TOrderNo,SUM(Qty) AS TotalCurrentOrderQty FROM FOrderItems GROUP BY OrderNo) TCurrentOrder ON VFOrderItems.OrderNo=TCurrentOrder.TOrderNo
+		--LEFT OUTER JOIN(SELECT ItemID,SUM(NetQty) AS NetQty FROM VItemsWithShelfWiseStock GROUP BY ItemID) TFinishedStock ON Items.ItemID=TFinishedStock.ItemID
+		LEFT JOIN (SELECT OrderNo,ItemID,VendID1,Qty,Description,Rate,DeliveryDT,'' AS PONo,VenderName  FROM VOrderPlanningDetails) TPlan ON VFOrderItems.OrderNo=TPlan.OrderNo AND VFOrderItems.CompItemCode=TPlan.ItemID
+		LEFT JOIN (SELECT OrderNo,ItemID,SUM(Qty) AS AdjQty FROM StockOrderAdjustments GROUP BY OrderNo,ItemID) TAdj ON VFOrderItems.OrderNo=TAdj.OrderNo AND VFOrderItems.CompItemCode=TAdj.ItemID
+		LEFT JOIN (SELECT OrderNo,ItemCode,SUM(DispatchListDetail_VRD.Qty) AS DispatchedQty FROM DispatchListDetail_VRD INNER JOIN VendRcvdDetail ON DispatchListDetail_VRD.VRD_RefID=VendRcvdDetail.EntryID GROUP BY OrderNo,ItemCode) TDis ON VFOrderItems.OrderNo=TDis.OrderNo AND VFOrderItems.CompItemCode=TDis.ItemCode
+		LEFT JOIN (SELECT OrderNo,ItemID,SUM(Qty) AS TotalPlannedQty FROM OrderPlanningDetails GROUP BY OrderNo,ItemID) TPlanSummary ON VFOrderItems.OrderNo=TPlanSummary.OrderNo AND VFOrderItems.CompItemCode=TPlanSummary.ItemID
+		INNER JOIN #Orders ON VFOrderItems.OrderNo=#Orders.OrderNo  COLLATE SQL_Latin1_General_CP1_CI_AS
+	--WHERE VFOrderItems.OrderNo=@OrderNo
+	AND (VFOrderItems.Qty>ISNULL(ShippedQty,0))
+	END
+
+ELSE IF @Urgent=1
+
+	INSERT INTO @myTBL 
+	SELECT Items.ItemID,Items.ItemName,Qty,OrderNo,VFOrderItems.CompItemCode,InHand,TabSF.SFQty,ForgingStock,QtyToRcv,TotalOrdersQty,MinLevel,InProcessLotsQty,InProcessLotsQtyB4,OpenPOQty,TabForgingStock.RMID,TabForgingStock.Description,RMID1,0,VFOrderItems.ItemCode,DT AS OrderDT,OrderDeliveryDT,Quality,Packaging,TotalCurrentOrderQty,InternalRefNo,ItemQuality,VFOrderItems.ItemCode,CustCode,DeliveryDT,DeliveryStatus,ItemSize,SizeUnit,ItemGroup,Remarks,0,0,0,0,0,0,0,0,'','','',NULL,0,0,0,0 AS TotalPlannedQty,ISNULL(Qty,0)-ISNULL(InProcessLotsQty,0)-ISNULL(InProcessLotsQtyB4,0) AS QtyToPurchase     FROM VFOrderItems
+		INNER JOIN VItems_WithFinishedStock_Simple Items ON VFOrderItems.CompItemCode=Items.ItemID
+		LEFT OUTER JOIN (SELECT VStockOrderOpening.ItemID AS ItemCode,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE Qty>IssdQty GROUP BY VStockOrderOpening.ItemID) TabSF ON VFOrderItems.CompItemCode=TabSF.ItemCode
+		--LEFT OUTER JOIN (SELECT ItemID,MIN(QtyInStock) AS ForgingStock FROM VRM INNER JOIN ItemsRMComp ON ItemsRMComp.RMID=VRM.RMID GROUP BY ItemID) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RMID,RMID1,Description,QtyInStock AS ForgingStock FROM VItemsRMComp WHERE EntryID IN(
+		SELECT MAX(EntryID) FROM VItemsRMComp INNER JOIN (SELECT ItemID,MIN(QtyInStock) AS QtyInStock FROM VItemsRMComp WHERE GroupID IN(SELECT Group_ID FROM RMGroupIDsForForging) GROUP BY ItemID) T1 
+		ON VItemsRMComp.ItemID=T1.ItemID AND VItemsRMComp.QtyInStock=T1.QtyInStock  GROUP BY VItemsRMComp.ItemID) ) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RM.RMID,SUM(QtyToRcv) AS QtyToRcv FROM VVendOrdersToRcv INNER JOIN RM ON RM.RMID1=VVendOrdersToRcv.RMID1 INNER JOIN ItemsRMComp ON RM.RMID=ItemsRMComp.RMID GROUP BY RM.RMID,ItemID) TabPO
+		ON VFOrderItems.CompItemCode=TabPO.ItemID AND TabForgingStock.RMID=TabPO.RMID
+		LEFT OUTER JOIN
+		(SELECT ItemCode,SUM(QtyB4) AS InProcessLotsQtyB4,SUM(Qty) AS InProcessLotsQty FROM 
+		(SELECT VVendIssdDetail.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS Qty FROM VVendIssdDetail LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendIssdDetail.ItemCode WHERE LotNo<>'0' AND NOT EXISTS (SELECT 1 FROM dbo.Lots_Closed lc WHERE lc.LotNo = VVendIssdDetail.LotNo) AND IssQty-RcvdQty>0 AND EntryID NOT IN(SELECT Issue_RefID FROM VendRcvdDetail)  GROUP BY VVendIssdDetail.ItemCode
+					UNION ALL
+		SELECT VVendRcvdDetail_Simple.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS Qty FROM VVendRcvdDetail_Simple LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendRcvdDetail_Simple.ItemCode WHERE LotNo<>'0' AND NOT EXISTS (SELECT 1 FROM dbo.Lots_Closed lc WHERE lc.LotNo = VVendRcvdDetail_Simple.LotNo) AND RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0)>0 AND EntryID NOT IN(SELECT Rcvd_RefID FROM VendIssdDetail) AND ISNULL(Opening_RefID,0)=0 GROUP BY VVendRcvdDetail_Simple.ItemCode) Tab1 GROUP BY ItemCode) TabLots ON VFOrderItems.CompItemCode=TabLots.ItemCode
+		LEFT OUTER JOIN (SELECT ItemCode,SUM(CASE WHEN IssQty-RcvdQty>0 THEN IssQty-RcvdQty ELSE 0 END) AS OpenPOQty FROM VendIssdDetail WHERE ISNULL(LotNo,'')='' OR LotNo='0' GROUP BY ItemCode) TabOpenPO ON VFOrderItems.CompItemCode=TabOpenPO.ItemCode
+		INNER JOIN (SELECT CompItemCode,SUM(Qty-ShippedQty) AS TotalOrdersQty FROM VFOrderItems WHERE OrderNo NOT IN('Stock-Order','Stock-OrderIss') AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList) GROUP BY CompItemCode HAVING SUM(Qty-ShippedQty)>0) TabAllOrders ON VFOrderItems.CompItemCode=TabAllOrders.CompItemCode
+		LEFT OUTER JOIN (SELECT OrderNo AS TOrderNo,SUM(Qty) AS TotalCurrentOrderQty FROM FOrderItems GROUP BY OrderNo) TCurrentOrder ON VFOrderItems.OrderNo=TCurrentOrder.TOrderNo
+		--LEFT OUTER JOIN(SELECT ItemID,SUM(NetQty) AS NetQty FROM VItemsWithShelfWiseStock GROUP BY ItemID) TFinishedStock ON Items.ItemID=TFinishedStock.ItemID
+	WHERE (DeliveryStatus=2 OR Remarks<>'')
+	AND (CustCode=@CustCode OR @CustCode IS NULL) AND (Country=@Country OR @Country IS NULL) 
+	AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList)  AND (Qty>ShippedQty)
+	AND (Items.GroupID=@GroupID OR @GroupID=0)
+	ORDER BY Items.ItemID
+
+ELSE IF @Both=1 
+	INSERT INTO @myTBL 	
+	SELECT Items.ItemID,Items.ItemName,Qty,OrderNo,VFOrderItems.CompItemCode,InHand,TabSF.SFQty,ForgingStock,QtyToRcv,TotalOrdersQty,MinLevel,InProcessLotsQty,InProcessLotsQtyB4,OpenPOQty,TabForgingStock.RMID,TabForgingStock.Description,RMID1,0,VFOrderItems.ItemCode,DT AS OrderDT,OrderDeliveryDT,Quality,Packaging,TotalCurrentOrderQty,InternalRefNo,ItemQuality,VFOrderItems.ItemCode,CustCode,DeliveryDT,DeliveryStatus,ItemSize,SizeUnit,ItemGroup,Remarks,0,0,0,0,0,0,0,0,'','','',NULL,0,0,0,0 AS TotalPlannedQty,ISNULL(Qty,0)-ISNULL(InProcessLotsQty,0)-ISNULL(InProcessLotsQtyB4,0) AS QtyToPurchase    FROM VFOrderItems
+		INNER JOIN VItems_WithFinishedStock_Simple Items ON VFOrderItems.CompItemCode=Items.ItemID
+		LEFT OUTER JOIN (SELECT VStockOrderOpening.ItemID AS ItemCode,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE Qty>IssdQty GROUP BY VStockOrderOpening.ItemID) TabSF ON VFOrderItems.CompItemCode=TabSF.ItemCode
+		--LEFT OUTER JOIN (SELECT ItemID,MIN(QtyInStock) AS ForgingStock FROM VRM INNER JOIN ItemsRMComp ON ItemsRMComp.RMID=VRM.RMID GROUP BY ItemID) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RMID,RMID1,Description,QtyInStock AS ForgingStock FROM VItemsRMComp WHERE EntryID IN(
+		SELECT MAX(EntryID) FROM VItemsRMComp INNER JOIN (SELECT ItemID,MIN(QtyInStock) AS QtyInStock FROM VItemsRMComp WHERE GroupID IN(SELECT Group_ID FROM RMGroupIDsForForging) GROUP BY ItemID) T1 
+		ON VItemsRMComp.ItemID=T1.ItemID AND VItemsRMComp.QtyInStock=T1.QtyInStock  GROUP BY VItemsRMComp.ItemID) ) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RM.RMID,SUM(QtyToRcv) AS QtyToRcv FROM VVendOrdersToRcv INNER JOIN RM ON RM.RMID1=VVendOrdersToRcv.RMID1 INNER JOIN ItemsRMComp ON RM.RMID=ItemsRMComp.RMID GROUP BY RM.RMID,ItemID) TabPO
+		ON VFOrderItems.CompItemCode=TabPO.ItemID AND TabForgingStock.RMID=TabPO.RMID
+		LEFT OUTER JOIN
+		(SELECT ItemCode,SUM(QtyB4) AS InProcessLotsQtyB4,SUM(Qty) AS InProcessLotsQty FROM 
+		(SELECT VVendIssdDetail.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS Qty FROM VVendIssdDetail LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendIssdDetail.ItemCode WHERE LotNo<>'0' AND NOT EXISTS (SELECT 1 FROM dbo.Lots_Closed lc WHERE lc.LotNo = VVendIssdDetail.LotNo) AND IssQty-RcvdQty>0 AND EntryID NOT IN(SELECT Issue_RefID FROM VendRcvdDetail)  GROUP BY VVendIssdDetail.ItemCode
+					UNION ALL
+		SELECT VVendRcvdDetail_Simple.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS Qty FROM VVendRcvdDetail_Simple LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendRcvdDetail_Simple.ItemCode WHERE LotNo<>'0' AND NOT EXISTS (SELECT 1 FROM dbo.Lots_Closed lc WHERE lc.LotNo = VVendRcvdDetail_Simple.LotNo) AND RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0)>0 AND EntryID NOT IN(SELECT Rcvd_RefID FROM VendIssdDetail) AND ISNULL(Opening_RefID,0)=0 GROUP BY VVendRcvdDetail_Simple.ItemCode) Tab1 GROUP BY ItemCode) TabLots ON VFOrderItems.CompItemCode=TabLots.ItemCode
+		LEFT OUTER JOIN (SELECT ItemCode,SUM(CASE WHEN IssQty-RcvdQty>0 THEN IssQty-RcvdQty ELSE 0 END) AS OpenPOQty FROM VendIssdDetail WHERE ISNULL(LotNo,'')='' OR LotNo='0' GROUP BY ItemCode) TabOpenPO ON VFOrderItems.CompItemCode=TabOpenPO.ItemCode
+		INNER JOIN (SELECT CompItemCode,SUM(Qty-ShippedQty) AS TotalOrdersQty FROM VFOrderItems WHERE OrderNo NOT IN('Stock-Order','Stock-OrderIss') AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList) GROUP BY CompItemCode HAVING SUM(Qty-ShippedQty)>0) TabAllOrders ON VFOrderItems.CompItemCode=TabAllOrders.CompItemCode
+		LEFT OUTER JOIN (SELECT OrderNo AS TOrderNo,SUM(Qty) AS TotalCurrentOrderQty FROM FOrderItems GROUP BY OrderNo) TCurrentOrder ON VFOrderItems.OrderNo=TCurrentOrder.TOrderNo
+		--LEFT OUTER JOIN(SELECT ItemID,SUM(NetQty) AS NetQty FROM VItemsWithShelfWiseStock GROUP BY ItemID) TFinishedStock ON Items.ItemID=TFinishedStock.ItemID
+
+	WHERE (VFOrderItems.DeliveryDT BETWEEN @DTFrom AND @DTTo OR DeliveryStatus=0)
+	AND (CustCode=@CustCode OR @CustCode IS NULL) AND (Country=@Country OR @Country IS NULL)
+	AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList)   AND (Qty>ShippedQty)
+	AND (Items.GroupID=@GroupID OR @GroupID=0)
+	ORDER BY Items.ItemID
+
+ELSE IF @NoDelivery=1
+	INSERT INTO @myTBL 
+	SELECT Items.ItemID,Items.ItemName,Qty,OrderNo,VFOrderItems.CompItemCode, InHand,TabSF.SFQty,ForgingStock,QtyToRcv,TotalOrdersQty,MinLevel,InProcessLotsQty,InProcessLotsQtyB4,OpenPOQty,TabForgingStock.RMID,TabForgingStock.Description,RMID1,0,VFOrderItems.ItemCode,DT AS OrderDT,OrderDeliveryDT,Quality,Packaging,TotalCurrentOrderQty,InternalRefNo,ItemQuality,VFOrderItems.ItemCode,CustCode,DeliveryDT,DeliveryStatus,ItemSize,SizeUnit,ItemGroup,Remarks,0,0,0,0,0,0,0,0,'','','',NULL,0,0,0,0 AS TotalPlannedQty,ISNULL(Qty,0)-ISNULL(InProcessLotsQty,0)-ISNULL(InProcessLotsQtyB4,0) AS QtyToPurchase     FROM VFOrderItems
+		INNER JOIN VItems_WithFinishedStock_Simple Items ON VFOrderItems.CompItemCode=Items.ItemID
+		LEFT OUTER JOIN (SELECT VStockOrderOpening.ItemID AS ItemCode,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE Qty>IssdQty GROUP BY VStockOrderOpening.ItemID) TabSF ON VFOrderItems.CompItemCode=TabSF.ItemCode
+		--LEFT OUTER JOIN (SELECT ItemID,MIN(QtyInStock) AS ForgingStock FROM VRM INNER JOIN ItemsRMComp ON ItemsRMComp.RMID=VRM.RMID GROUP BY ItemID) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RMID,RMID1,Description,QtyInStock AS ForgingStock FROM VItemsRMComp WHERE EntryID IN(
+		SELECT MAX(EntryID) FROM VItemsRMComp INNER JOIN (SELECT ItemID,MIN(QtyInStock) AS QtyInStock FROM VItemsRMComp WHERE GroupID IN(SELECT Group_ID FROM RMGroupIDsForForging) GROUP BY ItemID) T1 
+		ON VItemsRMComp.ItemID=T1.ItemID AND VItemsRMComp.QtyInStock=T1.QtyInStock  GROUP BY VItemsRMComp.ItemID) ) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RM.RMID,SUM(QtyToRcv) AS QtyToRcv FROM VVendOrdersToRcv INNER JOIN RM ON RM.RMID1=VVendOrdersToRcv.RMID1 INNER JOIN ItemsRMComp ON RM.RMID=ItemsRMComp.RMID GROUP BY RM.RMID,ItemID) TabPO
+		ON VFOrderItems.CompItemCode=TabPO.ItemID AND TabForgingStock.RMID=TabPO.RMID
+		LEFT OUTER JOIN
+		(SELECT ItemCode,SUM(QtyB4) AS InProcessLotsQtyB4,SUM(Qty) AS InProcessLotsQty FROM 
+		(SELECT VVendIssdDetail.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS Qty FROM VVendIssdDetail LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendIssdDetail.ItemCode WHERE LotNo<>'0' AND NOT EXISTS (SELECT 1 FROM dbo.Lots_Closed lc WHERE lc.LotNo = VVendIssdDetail.LotNo) AND IssQty-RcvdQty>0 AND EntryID NOT IN(SELECT Issue_RefID FROM VendRcvdDetail)  GROUP BY VVendIssdDetail.ItemCode
+					UNION ALL
+		SELECT VVendRcvdDetail_Simple.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS Qty FROM VVendRcvdDetail_Simple LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendRcvdDetail_Simple.ItemCode WHERE LotNo<>'0' AND NOT EXISTS (SELECT 1 FROM dbo.Lots_Closed lc WHERE lc.LotNo = VVendRcvdDetail_Simple.LotNo) AND RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0)>0 AND EntryID NOT IN(SELECT Rcvd_RefID FROM VendIssdDetail) AND ISNULL(Opening_RefID,0)=0 GROUP BY VVendRcvdDetail_Simple.ItemCode) Tab1 GROUP BY ItemCode) TabLots ON VFOrderItems.CompItemCode=TabLots.ItemCode
+		LEFT OUTER JOIN (SELECT ItemCode,SUM(CASE WHEN IssQty-RcvdQty>0 THEN IssQty-RcvdQty ELSE 0 END) AS OpenPOQty FROM VendIssdDetail WHERE ISNULL(LotNo,'')='' OR LotNo='0' GROUP BY ItemCode) TabOpenPO ON VFOrderItems.CompItemCode=TabOpenPO.ItemCode
+		INNER JOIN (SELECT CompItemCode,SUM(Qty-ShippedQty) AS TotalOrdersQty FROM VFOrderItems WHERE OrderNo NOT IN('Stock-Order','Stock-OrderIss') AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList) GROUP BY CompItemCode HAVING SUM(Qty-ShippedQty)>0) TabAllOrders ON VFOrderItems.CompItemCode=TabAllOrders.CompItemCode
+		LEFT OUTER JOIN (SELECT OrderNo AS TOrderNo,SUM(Qty) AS TotalCurrentOrderQty FROM FOrderItems GROUP BY OrderNo) TCurrentOrder ON VFOrderItems.OrderNo=TCurrentOrder.TOrderNo
+		--LEFT OUTER JOIN(SELECT ItemID,SUM(NetQty) AS NetQty FROM VItemsWithShelfWiseStock GROUP BY ItemID) TFinishedStock ON Items.ItemID=TFinishedStock.ItemID
+	WHERE DeliveryStatus=0
+	AND (CustCode=@CustCode OR @CustCode IS NULL) AND (Country=@Country OR @Country IS NULL) 
+	AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList)  AND (Qty>ShippedQty)
+	AND (Items.GroupID=@GroupID OR @GroupID=0)
+	ORDER BY Items.ItemID
+ELSE
+	INSERT INTO @myTBL 
+	SELECT Items.ItemID,Items.ItemName,Qty,OrderNo,VFOrderItems.CompItemCode,InHand,TabSF.SFQty,ForgingStock,QtyToRcv,TotalOrdersQty,MinLevel,InProcessLotsQty,InProcessLotsQtyB4,OpenPOQty,TabForgingStock.RMID,TabForgingStock.Description,RMID1,0,VFOrderItems.ItemCode,DT AS OrderDT,OrderDeliveryDT,Quality,Packaging,TotalCurrentOrderQty,InternalRefNo,ItemQuality,VFOrderItems.ItemCode,CustCode,DeliveryDT,DeliveryStatus,ItemSize,SizeUnit,ItemGroup,Remarks,0,0,0,0,0,0,0,0,'','','',NULL,0,0,0,0 AS TotalPlannedQty,ISNULL(Qty,0)-ISNULL(InProcessLotsQty,0)-ISNULL(InProcessLotsQtyB4,0) AS QtyToPurchase     FROM VFOrderItems
+		INNER JOIN VItems_WithFinishedStock_Simple Items ON VFOrderItems.CompItemCode=Items.ItemID
+		LEFT OUTER JOIN (SELECT VStockOrderOpening.ItemID AS ItemCode,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE Qty>IssdQty GROUP BY VStockOrderOpening.ItemID) TabSF ON VFOrderItems.CompItemCode=TabSF.ItemCode
+		--LEFT OUTER JOIN (SELECT ItemID,MIN(QtyInStock) AS ForgingStock FROM VRM INNER JOIN ItemsRMComp ON ItemsRMComp.RMID=VRM.RMID GROUP BY ItemID) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RMID,RMID1,Description,QtyInStock AS ForgingStock FROM VItemsRMComp WHERE EntryID IN(
+		SELECT MAX(EntryID) FROM VItemsRMComp INNER JOIN (SELECT ItemID,MIN(QtyInStock) AS QtyInStock FROM VItemsRMComp WHERE GroupID IN(SELECT Group_ID FROM RMGroupIDsForForging) GROUP BY ItemID) T1 
+		ON VItemsRMComp.ItemID=T1.ItemID AND VItemsRMComp.QtyInStock=T1.QtyInStock  GROUP BY VItemsRMComp.ItemID) ) TabForgingStock ON VFOrderItems.CompItemCode=TabForgingStock.ItemID
+		LEFT OUTER JOIN (SELECT ItemID,RM.RMID,SUM(QtyToRcv) AS QtyToRcv FROM VVendOrdersToRcv INNER JOIN RM ON RM.RMID1=VVendOrdersToRcv.RMID1 INNER JOIN ItemsRMComp ON RM.RMID=ItemsRMComp.RMID GROUP BY RM.RMID,ItemID) TabPO
+		ON VFOrderItems.CompItemCode=TabPO.ItemID AND TabForgingStock.RMID=TabPO.RMID
+		LEFT OUTER JOIN
+(SELECT ItemCode,SUM(QtyB4) AS InProcessLotsQtyB4,SUM(Qty) AS InProcessLotsQty FROM 
+		(SELECT VVendIssdDetail.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN IssQty-RcvdQty ELSE 0 END) AS Qty FROM VVendIssdDetail LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendIssdDetail.ItemCode WHERE LotNo<>'0' AND NOT EXISTS (SELECT 1 FROM dbo.Lots_Closed lc WHERE lc.LotNo = VVendIssdDetail.LotNo) AND IssQty-RcvdQty>0 AND EntryID NOT IN(SELECT Issue_RefID FROM VendRcvdDetail)  GROUP BY VVendIssdDetail.ItemCode
+					UNION ALL
+		SELECT VVendRcvdDetail_Simple.ItemCode,SUM(CASE WHEN SNo<=ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS QtyB4,SUM(CASE WHEN SNo>ISNULL(PolishingItemSNo,0) THEN RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0) ELSE 0 END) AS Qty FROM VVendRcvdDetail_Simple LEFT OUTER JOIN VItemPolishingProcessSNo ON VItemPolishingProcessSNo.ItemCode=VVendRcvdDetail_Simple.ItemCode WHERE LotNo<>'0' AND NOT EXISTS (SELECT 1 FROM dbo.Lots_Closed lc WHERE lc.LotNo = VVendRcvdDetail_Simple.LotNo) AND RcvdQty-IssQty-ISNULL(Wastage,0)-ISNULL(ReWorkQty,0)>0 AND EntryID NOT IN(SELECT Rcvd_RefID FROM VendIssdDetail) AND ISNULL(Opening_RefID,0)=0 GROUP BY VVendRcvdDetail_Simple.ItemCode) Tab1 GROUP BY ItemCode) TabLots ON VFOrderItems.CompItemCode=TabLots.ItemCode
+		LEFT OUTER JOIN (SELECT ItemCode,SUM(CASE WHEN IssQty-RcvdQty>0 THEN IssQty-RcvdQty ELSE 0 END) AS OpenPOQty FROM VendIssdDetail WHERE ISNULL(LotNo,'')='' OR LotNo='0' GROUP BY ItemCode) TabOpenPO ON VFOrderItems.CompItemCode=TabOpenPO.ItemCode
+		INNER JOIN (SELECT CompItemCode,SUM(Qty-ShippedQty) AS TotalOrdersQty FROM VFOrderItems WHERE OrderNo NOT IN('Stock-Order','Stock-OrderIss') AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList) GROUP BY CompItemCode HAVING SUM(Qty-ShippedQty)>0) TabAllOrders ON VFOrderItems.CompItemCode=TabAllOrders.CompItemCode
+		LEFT OUTER JOIN (SELECT OrderNo AS TOrderNo,SUM(Qty) AS TotalCurrentOrderQty FROM FOrderItems GROUP BY OrderNo) TCurrentOrder ON VFOrderItems.OrderNo=TCurrentOrder.TOrderNo
+		--LEFT OUTER JOIN(SELECT ItemID,SUM(NetQty) AS NetQty FROM VItemsWithShelfWiseStock GROUP BY ItemID) TFinishedStock ON Items.ItemID=TFinishedStock.ItemID
+	WHERE (VFOrderItems.DeliveryDT BETWEEN @DTFrom AND @DTTo)
+	AND (CustCode=@CustCode OR @CustCode IS NULL) AND (Country=@Country OR @Country IS NULL)
+	AND OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList) AND (Qty>ShippedQty)
+	AND (Items.GroupID=@GroupID OR @GroupID=0)
+	ORDER BY Items.ItemID
+
+--SELECT myTBL.*,T1.RMID,T1.Description,RMID1 FROM @myTBL myTBL LEFT OUTER JOIN (SELECT * FROM VItemsRMComp WHERE GroupID IN(SELECT Group_ID FROM RMGroupIDsForForging)) T1 ON myTBL.CompItemCode=T1.ItemID
+SELECT myTBL.* FROM @myTBL myTBL
+
+SET ANSI_WARNINGS ON
+END
+GO
+
+-- 6. dbo.PlanningReport_SP
+-- Remove obsolete INNER JOIN to VendRcvdDetail.Opening_RefID
+CREATE OR ALTER PROCEDURE [dbo].[PlanningReport_SP](@DTFrom DATETIME,@DTTo DATETIME,@CustCode VARCHAR(4000)='',@ItemGroups VARCHAR(4000)='')
+AS
+BEGIN
+
+SET @DTFrom=CAST(CONVERT(VARCHAR(50),@DTFrom,6) AS DATETIME)
+SET @DTTo=CAST(CONVERT(VARCHAR(50),@DTTo,6) AS DATETIME)
+
+CREATE TABLE #Customers(CustCode VARCHAR(50))
+CREATE TABLE #ItemGroups(GroupID INT,GroupName VARCHAR(255))
+DECLARE @myQuery AS VARCHAR(1000)
+IF @CustCode=''
+	SET @myQuery='INSERT INTO #Customers(CustCode) SELECT CustCode FROM ForeignCustomers'
+ELSE
+	SET @myQuery='INSERT INTO #Customers(CustCode) SELECT CustCode FROM ForeignCustomers WHERE CustCode IN(' + @CustCode +')'	
+	
+EXEC(@myQuery)
+
+IF @ItemGroups=''
+	SET @myQuery='INSERT INTO #ItemGroups(GroupID,GroupName) SELECT ID,Description FROM ItemGroups'
+ELSE
+	SET @myQuery='INSERT INTO #ItemGroups(GroupID,GroupName) SELECT ID,Description FROM ItemGroups WHERE ID IN(' + @ItemGroups + ')'
+
+EXEC(@myQuery)
+
+CREATE TABLE #myTBL(ItemCode VARCHAR(255),Hits INT,OrderQty INT,BalanceQty INT,RunningQty INT,POQty INT,ForgingQty INT,StockQty INT,SFStockQty INT,MinQty INT,ROLvlQty INT,MaxQty INT,Remarks VARCHAR(50),ToOrderQty INT,AvgQty INT)
+
+
+
+INSERT INTO #myTBL(ItemCode,Hits,OrderQty)
+	SELECT Items.ItemID,Hits,Qty FROM Items
+	INNER JOIN #ItemGroups ON Items.GroupID=#ItemGroups.GroupID
+	
+	LEFT OUTER JOIN(SELECT CompItemCode,COUNT(CompItemCode) AS Hits,SUM(Qty) AS Qty FROM FOrderItems
+						INNER JOIN FCustomerOrders ON FCustomerOrders.OrderNo=FOrderItems.OrderNo 
+						WHERE FCustomerOrders.DT BETWEEN @DTFrom AND @DTTo AND FCustomerOrders.CustCode<>'Stock' AND FCustomerOrders.OrderNo IN(SELECT OrderNo FROM VUnshippedOrderList) GROUP BY CompItemCode) T1 ON Items.ItemID=T1.CompItemCode
+		
+		
+		
+
+
+UPDATE #myTBL SET BalanceQty=TBal.BalanceQty FROM #myTBL INNER JOIN
+	(SELECT CompItemCode,SUM(Qty-ShippedQty) AS BalanceQty FROM VFOrderItemswithShippedQty WHERE Qty-ShippedQty>0 AND CustCode<>'Stock'
+			GROUP BY CompItemCode) TBal ON #myTBL.ItemCode=TBal.CompItemCode
+
+UPDATE #myTBL SET RunningQty=TRunning.Qty FROM #myTBL INNER JOIN
+	(SELECT ItemCode,SUM(Qty) AS Qty FROM VRunningLots_Simple GROUP BY ItemCode) TRunning ON #myTBL.ItemCode=TRunning.ItemCode
+
+UPDATE #myTBL SET POQty=TOpen.Qty FROM #myTBL INNER JOIN
+	(SELECT ItemCode,SUM(Qty) AS Qty FROM VItemOpenPOs GROUP BY ItemCode) TOpen ON #myTBL.ItemCode=TOpen.ItemCode
+
+UPDATE #myTBL SET SFStockQty=TStock.Qty FROM #myTBL INNER JOIN
+	(SELECT VStockOrderOpening.ItemID,SUM(Qty-IssdQty) AS Qty FROM VStockOrderOpening
+		WHERE Qty>IssdQty GROUP BY VStockOrderOpening.ItemID) TStock ON #myTBL.ItemCode=TStock.ItemID
+
+UPDATE #myTBL SET StockQty=TStock.Qty FROM #myTBL INNER JOIN
+	(SELECT ItemID,SUM(NetQty) AS Qty FROM VItemsWithShelfWiseStock WHERE NetQty>0 GROUP BY ItemID) TStock ON #myTBL.ItemCode=TStock.ItemID
+
+UPDATE #myTBL SET AvgQty=OrderQty/Hits
+
+UPDATE #myTBL SET MinQty=CASE WHEN Hits>3 THEN AvgQty*2 ELSE AvgQty END
+UPDATE #myTBL SET ROLvlQty=MinQty*1.2
+UPDATE #myTBL SET MaxQty=CASE WHEN Hits=1 THEN MinQty*1.2 ELSE MinQty*2 END
+
+--UPDATE #myTBL SET ToOrderQty=ISNULL(BalanceQty,0)-ISNULL(RunningQty,0)-ISNULL(POQty,0)-ISNULL(ForgingQty,0)-ISNULL(StockQty,0)+ISNULL(MinQty,0)
+UPDATE #myTBL SET ToOrderQty=ISNULL(MinQty,0)+ISNULL(BalanceQty,0)-ISNULL(RunningQty,0)-ISNULL(POQty,0)-ISNULL(ForgingQty,0)-ISNULL(StockQty,0)
+
+SELECT #myTBL.*,Items.ItemName,Items.GroupID,#ItemGroups.GroupName FROM #myTBL 
+	INNER JOIN Items ON #myTBL.ItemCode=Items.ItemID
+	INNER JOIN #ItemGroups ON Items.GroupID=#ItemGroups.GroupID
+	WHERE Hits>0
+
+END
+GO
+
+-- 7. dbo.PreparePlanningReport_SP
+-- Remove obsolete INNER JOIN to VendRcvdDetail.Opening_RefID
+CREATE OR ALTER PROCEDURE [dbo].[PreparePlanningReport_SP] (@OrderNo VARCHAR(255)='0',@R1 AS BIT=1,@ItemCodes AS VARCHAR(8000)='0') AS
+
+SET ANSI_WARNINGS OFF
+
+DECLARE @FactoryMakerID AS INT
+SET @FactoryMakerID=CAST(dbo.GetGeneralDataValue_F('FactoryMaker') AS INT)
+
+DECLARE @myItems TABLE(ItemID VARCHAR(50))
+IF @ItemCodes<>'0'
+		
+	BEGIN
+		CREATE TABLE #myTBL (ItemCode VARCHAR(50))
+		DECLARE @myQuery AS VARCHAR(1000)
+		SET @myQuery='INSERT INTO #myTBL(ItemCode) SELECT DISTINCT CompItemCode FROM VFOrderItems ' + @ItemCodes --SELECT ItemID FROM Items WHERE ItemID IN(' + @ItemCodes  +')'
+		EXEC(@myQuery)
+		INSERT INTO @myItems(ItemID) SELECT DISTINCT ItemCode FROM #myTBL
+	END
+	
+ELSE
+	INSERT INTO @myItems(ItemID) SELECT DISTINCT CompItemCode FROM FOrderItems WHERE OrderNo=@OrderNo
+
+-----Customer Orders
+DELETE FROM CustomerOrders_ForR1 WHERE ForOrderNo=@OrderNo
+INSERT INTO CustomerOrders_ForR1(OrderNo,ItemID,Qty,Remarks,DeliveryStatus,ForOrderNo,DT) 
+	SELECT VUnshippedOrderList.OrderNo,CompItemCode,Qty-ShippedQty,Remarks,DeliveryStatus,@OrderNo,DT FROM VFOrderItemsWithShippedQty INNER JOIN VUnshippedOrderList ON VFOrderItemsWithShippedQty.OrderNo=VUnshippedOrderList.OrderNo
+	WHERE Qty>ShippedQty AND CompItemCode IN(SELECT ItemID FROM @myItems)
+
+IF @R1=1
+	BEGIN
+	-----Running Lots
+	DELETE FROM RunningLots_ForR1 WHERE ForOrderNo=@OrderNo
+
+	INSERT INTO RunningLots_ForR1(ItemID,LotNo,Description,OrderNo,Qty,ProcessID,ForOrderNo,Bold,Italic)
+		SELECT DISTINCT ItemCode,LotNo,Description,OrderNo,Qty,ProcessID,@OrderNo,CASE WHEN VendID=@FactoryMakerID THEN 1 ELSE 0 END,ReWorkLot FROM VRunningLots_Simple INNER JOIN @myItems myItems ON VRunningLots_Simple.ItemCode=myItems.ItemID WHERE SNo<=PolishingItemSNo 
+
+
+	-----Forging Status
+	DELETE FROM ForgingStatus_ForR1 WHERE ForOrderNo=@OrderNo
+
+	INSERT INTO ForgingStatus_ForR1(RMID1,RMName,QtyInStock,QtyToRcv,RMID,ItemID,ForOrderNo)
+		SELECT RMID1,RMName,QtyInStock,QtyToRcv,RMID,VItemForgingStatus.ItemID,@OrderNo FROM VItemForgingStatus INNER JOIN @myItems myItems ON VItemForgingStatus.ItemID=myItems.ItemID
+
+	-----Open POs
+	DELETE FROM OpenPOs_ForR1 WHERE ForOrderNo=@OrderNo
+
+	INSERT INTO OpenPOs_ForR1(VendID1,OrderNo,Qty,ItemID,ForOrderNo)
+		SELECT VendID1,OrderNo,Qty,ItemCode,@OrderNo FROM VItemOpenPOs INNER JOIN @myItems myItems ON VItemOpenPOs.ItemCode=myItems.ItemID
+
+	END
+
+
+IF @R1=0
+	BEGIN
+		-----Packed Stock
+		DELETE FROM Packed_ForR2 WHERE ForOrderNo=@OrderNo
+
+		INSERT INTO Packed_ForR2(Qty,ItemID,Remarks,ForOrderNo,StoreName)
+		SELECT NetQty,VItemsWithShelfWiseStock.ItemID,Remarks,@OrderNo,StoreName FROM VItemsWithShelfWiseStock INNER JOIN @myItems myItems ON VItemsWithShelfWiseStock.ItemID=myItems.ItemID
+			WHERE NetQty>0
+
+		-----Running Lots
+		DELETE FROM RunningLots_ForR1 WHERE ForOrderNo=@OrderNo
+
+		INSERT INTO RunningLots_ForR1(ItemID,LotNo,Description,OrderNo,Qty,ProcessID,ForOrderNo,Bold,Italic)
+			SELECT DISTINCT ItemCode,LotNo,Description,OrderNo,Qty,ProcessID,@OrderNo,CASE WHEN VendID=@FactoryMakerID THEN 1 ELSE 0 END,ReWorkLot FROM VRunningLots_Simple INNER JOIN @myItems myItems ON VRunningLots_Simple.ItemCode=myItems.ItemID WHERE SNo>PolishingItemSNo 
+	END
+
+----SF Stock
+		DELETE FROM SFStock_ForR2 WHERE ForOrderNo=@OrderNo
+
+		INSERT INTO SFStock_ForR2(Qty,ItemID,Remarks,ForOrderNo,StoreName)
+		SELECT Qty-IssdQty,VStockOrderOpening.ItemID,Remarks,@OrderNo,StoreName FROM VStockOrderOpening INNER JOIN @myItems myItems ON VStockOrderOpening.ItemID=myItems.ItemID WHERE Qty>IssdQty
+GO
+
+-- 8. dbo.StockReport_ProcessWise_SP
+-- Remove obsolete INNER JOIN to VendRcvdDetail.Opening_RefID, add AND Qty>IssdQty, and fix Item1 typo (@Item2 -> @Item1)
+CREATE OR ALTER PROCEDURE [dbo].[StockReport_ProcessWise_SP] (@R1 AS TINYINT=1,@Item1 AS VARCHAR(50),@Item2 AS VARCHAR(50),@Item3 AS VARCHAR(50),@Item4 AS VARCHAR(50),@Item5 AS VARCHAR(50)
+							,@Item6 AS VARCHAR(50),@Item7 AS VARCHAR(50),@Item8 AS VARCHAR(50),@Item9 AS VARCHAR(50),@Item10 AS VARCHAR(50)
+							,@Item11 AS VARCHAR(50),@Item12 AS VARCHAR(50),@Item13 AS VARCHAR(50),@Item14 AS VARCHAR(50),@Item15 AS VARCHAR(50)
+							,@Item16 AS VARCHAR(50),@Item17 AS VARCHAR(50),@Item18 AS VARCHAR(50),@Item19 AS VARCHAR(50),@Item20 AS VARCHAR(50)) AS
+
+BEGIN
+
+DECLARE @myTBL TABLE (ItemCode VARCHAR(50),PolishingProcessSNo INT)
+INSERT INTO @myTBL(ItemCode) VALUES(@Item1)
+
+DECLARE @ReturnTBL TABLE(ProcessID INT,ProcessName VARCHAR(255),Item1 INT,Item2 INT,Item3 INT,Item4 INT,Item5 INT,Item6 INT,Item7 INT,Item8 INT,Item9 INT,Item10 INT,Item11 INT,Item12 INT,Item13 INT,Item14 INT,Item15 INT,Item16 INT,Item17 INT,Item18 INT,Item19 INT,Item20 INT,Process VARCHAR(50),SortOrder INT,ProcessCode VARCHAR(50),ProcessSortNo INT,Repair_Item1 INT,Repair_Item2 INT,Repair_Item3 INT,Repair_Item4 INT,Repair_Item5 INT,Repair_Item6 INT,Repair_Item7 INT,Repair_Item8 INT,Repair_Item9 INT,Repair_Item10 INT,Repair_Item11 INT,Repair_Item12 INT,Repair_Item13 INT,Repair_Item14 INT,Repair_Item15 INT,Repair_Item16 INT,Repair_Item17 INT,Repair_Item18 INT,Repair_Item19 INT,Repair_Item20 INT)
+UPDATE @myTBL SET PolishingProcessSNo=PolishingItemSNo FROM @myTBL myTBL INNER JOIN VItemPolishingProcessSNo ON myTBL.ItemCode=VItemPolishingProcessSNo.ItemCode
+
+DECLARE @ProcessTBL TABLE(ProcessID INT,Process VARCHAR(255)) 
+CREATE TABLE #myRunning(ItemCode VARCHAR(50),ProcessID INT,Qty INT,SNo INT,PolishingItemSNo INT)
+
+INSERT INTO #myRunning(ItemCode,ProcessID,SNo,PolishingItemSNo,Qty)
+	SELECT ItemCode,ProcessID,SNo,PolishingItemSNo,SUM(Qty) FROM VRunningLots_Simple
+	WHERE ItemCode IN(@Item1,@Item2,@Item3,@Item4,@Item5,@Item6,@Item7,@Item8,@Item9,@Item10,@Item11,@Item12,@Item13,@Item14,@Item15,@Item16,@Item17,@Item18,@Item19,@Item20)
+	GROUP BY ItemCode,ProcessID,SNo,PolishingItemSNo
+
+--R1=0;R1
+--R1=1;R2
+--R1=2;Combined...
+IF (@R1=0 OR @R1=2)
+	BEGIN
+	--INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM ItemProcesses INNER JOIN VItemPolishingProcessSNo ON ItemProcesses.ItemID=VItemPolishingProcessSNo.ItemCode WHERE ItemID=@Item1 AND ItemProcesses.SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item1 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item2 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item3 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item4 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item5 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item6 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item7 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item8 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item9 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item10 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item11 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item12 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item13 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item14 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item15 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item16 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item17 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item18 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item19 AND SNo<=PolishingItemSNo
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R1' FROM #myRunning WHERE ItemCode=@Item20 AND SNo<=PolishingItemSNo
+	END
+
+
+IF (@R1=1 OR @R1=2)
+	BEGIN
+	
+	--INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM ItemProcesses INNER JOIN VItemPolishingProcessSNo ON ItemProcesses.ItemID=VItemPolishingProcessSNo.ItemCode WHERE ItemID=@Item1 AND (ItemProcesses.SNo>PolishingItemSNo OR ItemProcesses.SNo IS NULL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item1 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item2 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item3 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item4 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item5 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item6 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item7 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item8 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item9 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item10 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item11 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item12 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item13 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item14 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item15 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item16 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item17 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item18 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item19 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	INSERT INTO @ProcessTBL(ProcessID,Process) SELECT ProcessID,'R2' FROM #myRunning WHERE ItemCode=@Item20 AND (SNo>PolishingItemSNo OR SNO IS NULL) AND ProcessID NOT IN(SELECT ProcessID FROM @ProcessTBL)
+	END
+
+INSERT INTO @ReturnTBL(ProcessID,Process) SELECT DISTINCT ProcessID,Process FROM @ProcessTBL
+UPDATE @ReturnTBL SET ProcessCode=Processes.Code FROM @ReturnTBL myTBL INNER JOIN Processes ON myTBL.ProcessID=Processes.ProcessID
+
+--UPDATE @ReturnTBL SET Item1=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(CASE WHEN IssQty-RcvdQty<0 THEN 0 ELSE IssQty-RcvdQty END) AS IssQty FROM VendIssdDetail INNER JOIN VendIssued ON VendIssued.EntryID=VendIssdDetail.RefID WHERE ItemID=@Item1 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item1=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item1 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item2=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item2 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item3=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item3 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item4=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item4 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item5=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item5 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+
+UPDATE @ReturnTBL SET Item6=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item6 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item7=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item7 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item8=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item8 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item9=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item9 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item10=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item10 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+
+UPDATE @ReturnTBL SET Item11=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item11 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item12=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item12 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item13=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item13 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item14=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item14 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item15=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item15 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+
+UPDATE @ReturnTBL SET Item16=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item16 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item17=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item17 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item18=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item18 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item19=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item19 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+UPDATE @ReturnTBL SET Item20=T1.IssQty FROM @ReturnTBL myRtn INNER JOIN (SELECT ItemCode,ProcessID,SUM(Qty) AS IssQty FROM #myRunning WHERE ItemCode=@Item20 GROUP BY ItemCode,ProcessID) T1 ON myRtn.ProcessID=T1.ProcessID
+
+UPDATE @ReturnTBL SET ProcessName=Processes.Description FROM @ReturnTBL myRtn INNER JOIN Processes ON myRtn.ProcessID=Processes.ProcessID
+
+IF @R1=2
+	BEGIN
+		INSERT INTO @ReturnTBL(ProcessID,ProcessName,Process) SELECT 0,'','Open Pos'
+		UPDATE @ReturnTBL SET Item1=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item1 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item1 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item2=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item2 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item2 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item3=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item3 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item3 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item4=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item4 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item4 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item5=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item5 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item5 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item6=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item6 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item6 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item7=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item7 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item7 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item8=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item8 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item8 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item9=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item9 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item9 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item10=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item10 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item10 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item11=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item11 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item11 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item12=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item12 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item12 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item13=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item13 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item13 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item14=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item14 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item14 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item15=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item15 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item15 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item16=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item16 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item16 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item17=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item17 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item17 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item18=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item18 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item18 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item19=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item19 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item19 WHERE Process='Open Pos'
+		UPDATE @ReturnTBL SET Item20=OpenPOsQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemCode,SUM(Qty) AS OpenPOsQty FROM VItemOpenPOs WHERE ItemCode=@Item20 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item20 WHERE Process='Open Pos'
+		-----------SF Stock-----------
+		INSERT INTO @ReturnTBL(ProcessID,ProcessName,Process) SELECT 0,'','Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item1=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item1 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item1 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item2=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item2 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item2 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item3=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item3 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item3 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item4=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item4 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item4 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item5=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item5 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item5 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item6=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item6 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item6 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item7=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item7 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item7 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item8=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item8 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item8 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item9=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item9 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item9 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item10=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item10 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item10 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item11=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item11 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item11 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item12=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item12 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item12 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item13=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item13 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item13 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item14=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item14 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item14 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item15=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item15 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item15 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item16=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item16 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item16 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item17=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item17 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item17 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item18=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item18 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item18 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item19=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item19 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item19 WHERE Process='Semi-Finish Stock'
+		UPDATE @ReturnTBL SET Item20=SFQty FROM @ReturnTBL myTBL INNER JOIN(SELECT ItemID,SUM(Qty-IssdQty) AS SFQty FROM VStockOrderOpening WHERE ItemID=@Item20 AND Qty>IssdQty GROUP BY ItemID) TSF ON TSF.ItemID=@Item20 WHERE Process='Semi-Finish Stock'
+		
+		-----------Foring Stock-----------
+		
+		INSERT INTO @ReturnTBL(ProcessID,ProcessName,Process) SELECT 0,'','Forging Status'
+		UPDATE @ReturnTBL SET Item1=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item1 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item2=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item2 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item3=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item3 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item4=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item4 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item5=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item5 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item6=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item6 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item7=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item7 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item8=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item8 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item9=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item9 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item10=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item10 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item11=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item11 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item12=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item12 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item13=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item13 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item14=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item14 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item15=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item15 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item16=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item16 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item17=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item17 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item18=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item18 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item19=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item19 WHERE Process='Forging Status'
+		UPDATE @ReturnTBL SET Item20=QtyInStock FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item20 WHERE Process='Forging Status'
+		
+		-----------Foring Open POs-----------
+		
+		INSERT INTO @ReturnTBL(ProcessID,ProcessName,Process) SELECT 0,'','Forging Open Pos'
+		UPDATE @ReturnTBL SET Item1=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item1 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item2=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item2 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item3=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item3 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item4=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item4 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item5=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item5 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item6=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item6 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item7=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item7 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item8=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item8 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item9=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item9 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item10=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item10 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item11=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item11 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item12=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item12 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item13=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item13 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item14=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item14 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item15=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item15 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item16=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item16 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item17=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item17 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item18=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item18 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item19=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item19 WHERE Process='Forging Open Pos'
+		UPDATE @ReturnTBL SET Item20=QtyToRcv FROM @ReturnTBL myTBL INNER JOIN VItemForgingStatus ON VItemForgingStatus.ItemID=@Item20 WHERE Process='Forging Open Pos'
+		
+		-----------Pack Store-----------
+		
+		INSERT INTO @ReturnTBL(ProcessID,ProcessName,Process) SELECT 0,'','Pack Store'
+		UPDATE @ReturnTBL SET Item1=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item1 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item1 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item2=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item2 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item2 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item3=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item3 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item3 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item4=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item4 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item4 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item5=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item5 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item5 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item6=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item6 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item6 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item7=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item7 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item7 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item8=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item8 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item8 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item9=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item9 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item9 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item10=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item10 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item10 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item11=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item11 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item11 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item12=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item12 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item12 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item13=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item13 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item13 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item14=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item14 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item14 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item15=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item15 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item15 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item16=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item16 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item16 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item17=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item17 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item17 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item18=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item18 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item18 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item19=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item19 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item19 WHERE Process='Pack Store'
+		UPDATE @ReturnTBL SET Item20=PackQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemID,SUM(NetQty) AS PackQty FROM VItemsWithShelfWiseStock WHERE ItemID=@Item20 AND ItemID<>'' GROUP BY ItemID) T1 ON T1.ItemID=@Item20 WHERE Process='Pack Store'
+		
+		-----------Dispatch-----------
+		
+		INSERT INTO @ReturnTBL(ProcessID,ProcessName,Process) SELECT 0,'','Dispatch'
+		UPDATE @ReturnTBL SET Item1=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item1 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item1 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item2=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item2 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item2 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item3=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item3 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item3 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item4=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item4 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item4 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item5=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item5 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item5 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item6=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item6 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item6 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item7=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item7 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item7 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item8=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item8 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item8 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item9=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item9 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item9 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item10=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item10 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item10 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item11=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item11 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item11 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item12=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item12 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item12 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item13=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item13 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item13 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item14=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item14 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item14 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item15=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item15 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item15 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item16=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item16 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item16 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item17=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item17 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item17 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item18=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item18 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item18 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item19=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item19 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item19 WHERE Process='Dispatch'
+		UPDATE @ReturnTBL SET Item20=Qty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(DispatchListDetail_Inners.Qty) AS Qty FROM DispatchListDetail_Inners INNER JOIN DispatchListDetails_Adv ON DispatchListDetails_Adv.EntryID=DispatchListDetail_Inners.RefID INNER JOIN DispatchList ON DispatchList.EntryID=DispatchListDetails_Adv.RefID WHERE Finalyzed=0 AND ItemCode=@Item20 GROUP BY ItemCode) T1 ON T1.ItemCode=@Item20 WHERE Process='Dispatch'
+	END
+
+UPDATE @ReturnTBL SET SortOrder=1 WHERE Process='Forging Open Pos'
+UPDATE @ReturnTBL SET SortOrder=2 WHERE Process='Forging Status'
+UPDATE @ReturnTBL SET SortOrder=3 WHERE Process='Open Pos'
+UPDATE @ReturnTBL SET SortOrder=4 WHERE Process='Pack Store'
+UPDATE @ReturnTBL SET SortOrder=5 WHERE Process='Semi-Finish Stock'
+UPDATE @ReturnTBL SET SortOrder=6 WHERE Process='Dispatch'
+UPDATE @ReturnTBL SET SortOrder=7 WHERE Process='R1'
+UPDATE @ReturnTBL SET SortOrder=8 WHERE Process='R2'
+
+UPDATE @ReturnTBL SET ProcessSortNo=CASE ProcessID 
+												WHEN 3 THEN 1		--Annealing
+												WHEN 4 THEN 2		--Machinning
+												WHEN 5 THEN 3		--Machining Inspection
+												WHEN 6 THEN 4		--Filing
+												WHEN 12 THEN 5		--Plant
+												WHEN 8 THEN 6		--Filing Inspection
+												WHEN 10 THEN 7		--Heat Treatment
+												WHEN 11 THEN 8		--Temper Inspection
+												WHEN 27 THEN 9		--Polishing
+												WHEN 66 THEN 10		--Q.A Inspection 5%
+												WHEN 34 THEN 11		--Ultra
+												WHEN 68 THEN 12		--Tuck (QC Insp.)
+												WHEN 21 THEN 13		--Setting
+												WHEN 22 THEN 14		--Setting-2
+												WHEN 99 THEN 15		--Att Lagwai
+												WHEN 71 THEN 16		--Thread Checking
+												WHEN 185 THEN 17	--Chand Banwai
+												WHEN 63 THEN 18		--Functional Checking
+												WHEN 83 THEN 19		--Walay Jharai
+												WHEN 25 THEN 20		--Sand Blasting
+												WHEN 32 THEN 21		--Final Polishing
+												WHEN 118 THEN 22	--Mathi Mahool
+												WHEN 120 THEN 23	--Matha Lagwai
+												WHEN 124 THEN 24	--Gulli Lagwai
+												WHEN 186 THEN 25	--Blade Dull Brush
+												WHEN 81 THEN 26		--Pathay
+												WHEN 35 THEN 27		--Ultra 2
+												WHEN 69 THEN 28		--Tuck Final  ( QC Insp.)
+												WHEN 122 THEN 29	--Dull Brush 
+												WHEN 123 THEN 30	--Namda Buff
+												WHEN 121 THEN 31	--Ring Brush 	
+												WHEN 36 THEN 32		--Ultra 3
+												WHEN 110 THEN 33	--Tuck 2  ( QC Insp.)
+												WHEN 73 THEN 34		--Final Checking (Technician)
+												WHEN 87 THEN 35		--Cleaning Checking
+												WHEN 74 THEN 36		--Final Inspection
+												WHEN 165 THEN 37	--Q.C Inspection 100%
+												WHEN 85 THEN 38		--Etching
+												WHEN 86 THEN 39		--Cleaning ( Of Etching)
+												WHEN 88 THEN 40		--Packing/Packed
+												WHEN 67 THEN 41		--Q.A Inspection 10%
+												ELSE 99
+												END
+
+---Issuable Repairs
+UPDATE @ReturnTBL SET Repair_Item1=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item1 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item1
+UPDATE @ReturnTBL SET Repair_Item2=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item2 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item2
+UPDATE @ReturnTBL SET Repair_Item3=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item3 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item3
+UPDATE @ReturnTBL SET Repair_Item4=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item4 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item4
+UPDATE @ReturnTBL SET Repair_Item5=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item5 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item5
+UPDATE @ReturnTBL SET Repair_Item6=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item6 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item6
+UPDATE @ReturnTBL SET Repair_Item7=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item7 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item7
+UPDATE @ReturnTBL SET Repair_Item8=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item8 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item8
+UPDATE @ReturnTBL SET Repair_Item9=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item9 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item9
+UPDATE @ReturnTBL SET Repair_Item10=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item10 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item10
+UPDATE @ReturnTBL SET Repair_Item11=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item11 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item11
+UPDATE @ReturnTBL SET Repair_Item12=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item12 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item12
+UPDATE @ReturnTBL SET Repair_Item13=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item13 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item13
+UPDATE @ReturnTBL SET Repair_Item14=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item14 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item14
+UPDATE @ReturnTBL SET Repair_Item15=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item15 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item15
+UPDATE @ReturnTBL SET Repair_Item16=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item16 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item16
+UPDATE @ReturnTBL SET Repair_Item17=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item17 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item17
+UPDATE @ReturnTBL SET Repair_Item18=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item18 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item18
+UPDATE @ReturnTBL SET Repair_Item19=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item19 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item19
+UPDATE @ReturnTBL SET Repair_Item20=T1.TotalRepairQty FROM @ReturnTBL myTBL INNER JOIN (SELECT ItemCode,SUM(Qty-IssQty) AS TotalRepairQty FROM VVendRcvdDetailReWorkDetail WHERE ItemCode=@Item20 AND Qty>IssQty GROUP BY ItemCode) T1 ON T1.ItemCode=@Item20
+	
+SELECT * FROM @ReturnTBL ORDER BY ProcessSortNo
+
+END
+GO
+
+
+-- ============================================================================
+-- APPENDED: Add_AppAuditLog_ScreenName_2026-12-31.sql
+-- ============================================================================
+-- ============================================================================
+-- Add_AppAuditLog_ScreenName_2026-12-31.sql
+-- Date: 2026-12-31
+-- Purpose: Add nullable ScreenName column to dbo.AppAuditLog so every audit
+--          entry captures the human-readable Blazor page / screen caption.
+-- Safe: Database-independent (no USE statement) and 100% idempotent.
+-- ============================================================================
+IF OBJECT_ID(N'dbo.AppAuditLog', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.AppAuditLog', N'ScreenName') IS NULL
+BEGIN
+    ALTER TABLE dbo.AppAuditLog
+        ADD ScreenName NVARCHAR(150) NULL;
+END
+GO
+
+
+-- ============================================================================
+-- APPENDED: Update_Milestone_MappedProcessesOnly_2027-01-02.sql
+-- ============================================================================
+-- ====================================================================================================
+-- Standalone Migration: Milestone Receiving List View & Inventory One-Click A1-A3 Update (Mapped Source Processes Only)
+-- Date: 2027-01-02
+-- Database-independent & 100% Idempotent (no USE statement)
+-- Leaves dbo.VVendReceivingList 100% untouched.
+--
+-- Changes vs 2026-12-30 version:
+--   * Restricts A1 (Billed_NotClosed), A2 (Open_NonBilled), A3 (Close_NonBilled), and Billed_Closed
+--     strictly to source processes mapped in dbo.ProcessMaturityMapping.
+--   * Adds direct receipt check of mapped MaturityProcessID (LotProcs / #LotProcs / #DLotProcs).
+--   * Removes rn = 1 / ROW_NUMBER() hiding so every qualifying maker receiving row appears.
+--   * Keeps IsLastInBucket = CAST(1 AS BIT) so zero Blazor app or Crystal Report changes are needed.
+--   * Summary A1-A3 counts unique lots via COUNT(DISTINCT LotNo); TotalQty/TotalValue sum all qualifying rows.
+--   * Detail modal A1-A3 appends [Now: <Lot_Current_Process>] when the lot has moved past the source process.
+--
+-- Objects included:
+--   1. Covering Index: IX_ItemProcesses_ItemID_ProcessID_SNO on dbo.ItemProcesses
+--   2. Covering Index: IX_LotTransferDetails_VRDFrom_SOO     on dbo.LotTransferDetails
+--   3. View:           dbo.VVendReceivingList_Milestone
+--   4. Stored Proc:    dbo.SP_InventoryOneClickReport_Summary
+--   5. Stored Proc:    dbo.SP_InventoryOneClickReport_Detail
+-- ====================================================================================================
+
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
+-- ====================================================================================================
+-- Dedicated Milestone Receiving List View (Leaves dbo.VVendReceivingList 100% Untouched)
+-- Database-independent & Idempotent
+-- Supports: ProcessMaturityMapping + band/next maturity checkpoint (ItemProcesses.SNO)
+--           + Finish Store / Semi-Finish Store (SOO_RefID) / Dispatch / Lots_Closed
+--           + Last entry per (MilestoneBucket, LotNo)
+-- ====================================================================================================
+IF OBJECT_ID('dbo.ItemProcesses', 'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1
+       FROM sys.indexes
+       WHERE object_id = OBJECT_ID('dbo.ItemProcesses')
+         AND name = 'IX_ItemProcesses_ItemID_ProcessID_SNO'
+   )
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_ItemProcesses_ItemID_ProcessID_SNO
+        ON dbo.ItemProcesses (ItemID, ProcessID) INCLUDE (SNO);
+END
+GO
+
+IF OBJECT_ID('dbo.LotTransferDetails', 'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1
+       FROM sys.indexes
+       WHERE object_id = OBJECT_ID('dbo.LotTransferDetails')
+         AND name = 'IX_LotTransferDetails_VRDFrom_SOO'
+   )
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_LotTransferDetails_VRDFrom_SOO
+        ON dbo.LotTransferDetails (VRD_From_RefID) INCLUDE (SOO_RefID);
+END
+GO
+
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE OR ALTER VIEW [dbo].[VVendReceivingList_Milestone]
+AS
+WITH ClosingCfg AS (
+    SELECT ISNULL((
+        SELECT TOP 1 TRY_CAST(LTRIM(RTRIM(gd.DataValue)) AS INT)
+        FROM dbo.GeneralData gd
+        WHERE gd.DataName = 'ReceivingList_ClosingProcessID'
+          AND TRY_CAST(LTRIM(RTRIM(gd.DataValue)) AS INT) > 0
+    ), 19) AS ClosingProcID
+),
+MatPoints AS (
+    SELECT DISTINCT MaturityProcessID AS ProcessID
+    FROM dbo.ProcessMaturityMapping
+    WHERE MaturityProcessID IS NOT NULL
+    UNION
+    SELECT ClosingProcID AS ProcessID
+    FROM ClosingCfg
+),
+ItemProcAgg AS (
+    SELECT ItemID, ProcessID, MAX(SNO) AS SNO
+    FROM dbo.ItemProcesses
+    GROUP BY ItemID, ProcessID
+),
+ItemProcWin AS (
+    SELECT
+        ip.ItemID,
+        ip.ProcessID,
+        MIN(CASE WHEN mp.ProcessID IS NOT NULL THEN ip.SNO END)
+            OVER (
+                PARTITION BY ip.ItemID
+                ORDER BY ip.SNO ASC, CASE WHEN mp.ProcessID IS NOT NULL THEN 0 ELSE 1 END ASC
+                ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING
+            ) AS NextMatSNO,
+        MAX(CASE WHEN ip.ProcessID = cfg.ClosingProcID THEN ip.SNO END)
+            OVER (PARTITION BY ip.ItemID) AS CloseSNO
+    FROM ItemProcAgg ip
+    CROSS JOIN ClosingCfg cfg
+    LEFT JOIN MatPoints mp ON mp.ProcessID = ip.ProcessID
+),
+ItemProcTarget AS (
+    SELECT
+        ip.ItemID,
+        ip.ProcessID,
+        COALESCE(mappedMat.SNO, CASE WHEN pmm.ProcessID IS NULL THEN ip.NextMatSNO END, ip.CloseSNO) AS TargetMatSNO
+    FROM ItemProcWin ip
+    LEFT JOIN dbo.ProcessMaturityMapping pmm ON pmm.ProcessID = ip.ProcessID
+    LEFT JOIN ItemProcAgg mappedMat ON mappedMat.ItemID = ip.ItemID AND mappedMat.ProcessID = pmm.MaturityProcessID
+),
+LotFlags AS (
+    SELECT
+        vrd.LotNo,
+        MAX(ip.SNO) AS MaxLotSNO,
+        CAST(MAX(CASE WHEN vr.ProcessID = cfg.ClosingProcID THEN 1 ELSE 0 END) AS BIT) AS HasClosingProc,
+        CAST(MAX(CASE WHEN dld.VRD_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasDispatch,
+        CAST(MAX(CASE WHEN trf.VRD_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasFinishStore,
+        CAST(MAX(CASE WHEN ltd.VRD_From_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasSFStore,
+        CAST(MAX(CASE WHEN lc.LotNo IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS IsLotClosed,
+        MAX(vrd.EntryID) AS LastVRD_EntryID
+    FROM dbo.vendRcvdDetail vrd
+    INNER JOIN dbo.VendReceived vr ON vrd.RefID = vr.EntryID
+    CROSS JOIN ClosingCfg cfg
+    LEFT JOIN dbo.ItemProcesses ip ON ip.ItemID = vrd.ItemCode AND ip.ProcessID = vr.ProcessID
+    LEFT JOIN (SELECT DISTINCT VRD_RefID FROM dbo.DispatchListDetail_VRD WHERE VRD_RefID IS NOT NULL) dld ON dld.VRD_RefID = vrd.EntryID
+    LEFT JOIN (SELECT DISTINCT VRD_RefID FROM dbo.TransferredToReadyFinishLotsDetail WHERE VRD_RefID IS NOT NULL) trf ON trf.VRD_RefID = vrd.EntryID
+    LEFT JOIN (SELECT DISTINCT VRD_From_RefID FROM dbo.LotTransferDetails WHERE SOO_RefID IS NOT NULL AND SOO_RefID > 0) ltd ON ltd.VRD_From_RefID = vrd.EntryID
+    LEFT JOIN (SELECT DISTINCT LotNo FROM dbo.Lots_Closed WHERE LotNo IS NOT NULL) lc ON lc.LotNo = vrd.LotNo
+    WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+    GROUP BY vrd.LotNo
+),
+LotProcs AS (
+    SELECT DISTINCT vrd2.LotNo, vr2.ProcessID
+    FROM dbo.vendRcvdDetail vrd2
+    INNER JOIN dbo.VendReceived vr2 ON vrd2.RefID = vr2.EntryID
+    INNER JOIN MatPoints mp ON mp.ProcessID = vr2.ProcessID
+    WHERE vrd2.LotNo IS NOT NULL AND vrd2.LotNo <> '0'
+),
+Classified AS (
+    SELECT
+        vrd.EntryID AS VRD_EntryID,
+        vrd.LotNo,
+        vr.DT,
+        lf.HasDispatch,
+        lf.HasFinishStore,
+        lf.IsLotClosed,
+        lf.LastVRD_EntryID,
+        CAST(mat.IsMat AS BIT) AS IsMatured,
+        CASE
+            WHEN mpb.VRD_RefID IS NOT NULL AND mat.IsMat = 0 THEN 'Billed_NotClosed'
+            WHEN mpb.VRD_RefID IS NULL     AND mat.IsMat = 0 THEN 'Open_NonBilled'
+            WHEN mpb.VRD_RefID IS NULL     AND mat.IsMat = 1 THEN 'Close_NonBilled'
+            ELSE 'Billed_Closed'
+        END AS MilestoneBucket
+    FROM dbo.vendRcvdDetail vrd
+    INNER JOIN dbo.VendReceived vr ON vrd.RefID = vr.EntryID
+    INNER JOIN dbo.ProcessMaturityMapping pmm ON pmm.ProcessID = vr.ProcessID
+    INNER JOIN dbo.Makers m ON vr.VendID = m.VendID
+    INNER JOIN dbo.Processes p ON vr.ProcessID = p.ProcessID
+    INNER JOIN dbo.Items i ON vrd.ItemCode = i.ItemID
+    INNER JOIN LotFlags lf ON lf.LotNo = vrd.LotNo
+    CROSS JOIN ClosingCfg cfg
+    LEFT JOIN LotProcs lp ON lp.LotNo = vrd.LotNo AND lp.ProcessID = pmm.MaturityProcessID
+    LEFT JOIN ItemProcTarget ipt ON ipt.ItemID = vrd.ItemCode AND ipt.ProcessID = vr.ProcessID
+    LEFT JOIN ItemProcAgg closeMat ON closeMat.ItemID = vrd.ItemCode AND closeMat.ProcessID = cfg.ClosingProcID
+    LEFT JOIN (SELECT DISTINCT VRD_RefID FROM dbo.MakerPostedBillsDetail_Receivings WHERE VRD_RefID IS NOT NULL) mpb ON mpb.VRD_RefID = vrd.EntryID
+    CROSS APPLY (
+        SELECT CASE
+            WHEN lf.HasDispatch = 1 OR lf.HasFinishStore = 1 OR lf.HasSFStore = 1 OR lf.IsLotClosed = 1 OR lf.HasClosingProc = 1 THEN 1
+            WHEN lp.ProcessID IS NOT NULL THEN 1
+            WHEN COALESCE(ipt.TargetMatSNO, closeMat.SNO) IS NOT NULL AND lf.MaxLotSNO >= COALESCE(ipt.TargetMatSNO, closeMat.SNO) THEN 1
+            ELSE 0
+        END AS IsMat
+    ) mat
+    WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+),
+Ranked AS (
+    SELECT
+        VRD_EntryID,
+        HasDispatch,
+        HasFinishStore,
+        IsLotClosed,
+        LastVRD_EntryID,
+        IsMatured,
+        MilestoneBucket,
+        CAST(1 AS BIT) AS IsLastInBucket
+    FROM Classified
+)
+SELECT
+    vr.EntryID,
+    vr.VendID,
+    vr.DT,
+    vr.UserID,
+    vr.ProcessID,
+    vrd.RecieptID,
+    vrd.ItemCode,
+    vrd.RcvdQty,
+    vrd.Wastage,
+    vrd.LostQty,
+    m.VenderName,
+    m.VendID1,
+    CAST(CONVERT(varchar(10), vr.DT, 1) AS datetime) AS OnlyDT,
+    vrd.ReqAuth,
+    vr.Issuance_RefID,
+    p.Description,
+    ip.Scanning,
+    vrd.LotNo,
+    vrd.NextProcessID,
+    vrd.IssQty,
+    vrd.EntryID AS VRD_EntryID,
+    vrd.Opening_RefID,
+    i.CatID,
+    vrd.OrderNo,
+    vi.MasterPONo,
+    vrd.ReWorkLot,
+    FOrderItems.CompItemCode,
+    vrd.ReWorkQty,
+    fco.CustCode,
+    i.ItemName,
+    i.ItemSize,
+    i.SizeUnit,
+    i.Type,
+    i.GroupID,
+    ig.Description AS ItemGroup,
+    vr.EmpID,
+    T1.VRD_From_RefID,
+    vi.DT AS IssDT,
+    vid.IssQty AS Issuance_IssQty,
+    vid.RcvdQty AS Issuance_RcvdQty,
+    TEmp.Empoloyees,
+    TDL.VRD_RefID,
+    vid.ReturnDT,
+    TMPB.MPB_D_EntryID,
+    TMPB.BillNo,
+    fco.InternalRefNo,
+    FOrderItems.OrderQty,
+    vi.Closed,
+    vic.ItemID AS ComplaintItemID,
+    ll.Batch_No,
+    ll.Mill_Certificate_No,
+    i.TipSize,
+    vr.EntryDT,
+    emp.Phone1,
+    vhs.Hub_Name,
+    vhs.Supervisors,
+    ISNULL(TDL.DispatchQty, 0) AS DispatchQty,
+    ISNULL(TTRF.StoreTransferQty, 0) AS StoreTransferQty,
+    r.IsLotClosed,
+    vi.BillingDays,
+    vid.Rate,
+    TLotDispatch.DispatchListNo,
+    TTRFLD.TTRFD_EntryID,
+    CASE WHEN r.IsLotClosed = 0 THEN pLast.Description ELSE NULL END AS Lot_Current_Process,
+    TTotalRcvd.Total_Rcvd_Qty,
+    TTRFLD.Shelf_RefID,
+    TTRFLD.StoreName,
+    TTRFLD.RackNo,
+    TTRFLD.ShelfNo,
+    r.IsMatured AS IsClosingProcessReceived,
+    r.IsMatured AS IsMaturityProcessReceived,
+    r.IsMatured,
+    r.MilestoneBucket,
+    r.IsLastInBucket
+FROM Ranked r
+INNER JOIN dbo.vendRcvdDetail vrd ON vrd.EntryID = r.VRD_EntryID
+INNER JOIN dbo.VendReceived vr ON vr.EntryID = vrd.RefID
+INNER JOIN dbo.Makers m ON m.VendID = vr.VendID
+INNER JOIN dbo.Processes p ON p.ProcessID = vr.ProcessID
+INNER JOIN dbo.Items i ON i.ItemID = vrd.ItemCode
+LEFT OUTER JOIN dbo.Employees emp ON emp.empid = vr.EmpID
+LEFT OUTER JOIN dbo.Lots_List ll ON ll.LotNo = vrd.LotNo
+LEFT OUTER JOIN dbo.FCustomerOrders fco ON fco.OrderNo = vrd.OrderNo
+LEFT OUTER JOIN dbo.VItems_Complaints vic ON vic.ItemID = i.ItemID
+LEFT OUTER JOIN dbo.VendIssdDetail vid ON vid.EntryID = vrd.Issue_RefID
+LEFT OUTER JOIN dbo.VendIssued vi ON vi.EntryID = vid.RefID
+LEFT OUTER JOIN dbo.ItemGroups ig ON ig.ID = i.GroupID
+LEFT OUTER JOIN dbo.ItemProcesses ip
+    ON ip.ItemID = vrd.ItemCode
+   AND ip.ProcessID = vr.ProcessID
+LEFT OUTER JOIN dbo.ItemProcessGroups ipg ON ipg.ItemID = vrd.ItemCode
+LEFT OUTER JOIN dbo.ProcessGroupsProcesses pgp
+    ON pgp.Group_RefID = ipg.PG_RefID
+   AND pgp.Process_RefID = vr.ProcessID
+LEFT OUTER JOIN dbo.VHubSupervisors vhs
+    ON vhs.GroupID = pgp.Group_RefID
+   AND vhs.Hub_Name = pgp.Hub_Name
+LEFT OUTER JOIN dbo.vendRcvdDetail vrdLast ON vrdLast.EntryID = r.LastVRD_EntryID
+LEFT OUTER JOIN dbo.VendReceived vrLast ON vrLast.EntryID = vrdLast.RefID
+LEFT OUTER JOIN dbo.Processes pLast ON pLast.ProcessID = vrLast.ProcessID
+OUTER APPLY (
+    SELECT TOP (1) mpbr.EntryID AS MPB_D_EntryID, mpbh.BillNo
+    FROM dbo.MakerPostedBillsDetail_Receivings mpbr
+    LEFT OUTER JOIN dbo.MakerPostedBills mpbh ON mpbh.EntryID = mpbr.MPB_RefID
+    WHERE mpbr.VRD_RefID = vrd.EntryID
+    ORDER BY mpbr.EntryID DESC
+) TMPB
+OUTER APPLY (
+    SELECT CAST(ISNULL(STRING_AGG(CAST(e2.Name AS VARCHAR(1000)), ', '), '') AS VARCHAR(1000)) AS Empoloyees
+    FROM dbo.VendReceived_Employees vre
+    INNER JOIN dbo.Employees e2 ON vre.EmpID = e2.empid
+    WHERE vre.VR_RefID = vr.EntryID
+) TEmp
+OUTER APPLY (
+    SELECT foi.CompItemCode, SUM(foi.Qty) AS OrderQty
+    FROM dbo.VFOrderItems foi
+    WHERE foi.OrderNo = vrd.OrderNo
+      AND foi.CompItemCode = vrd.ItemCode
+    GROUP BY foi.CompItemCode
+) FOrderItems
+OUTER APPLY (
+    SELECT TOP (1) ltd.VRD_From_RefID
+    FROM dbo.LotTransferDetails ltd
+    WHERE ltd.Type = 1
+      AND ltd.VRD_From_RefID = vrd.EntryID
+) T1
+OUTER APPLY (
+    SELECT dld.VRD_RefID, SUM(dld.Qty) AS DispatchQty
+    FROM dbo.DispatchListDetail_VRD dld
+    WHERE dld.VRD_RefID = vrd.EntryID
+    GROUP BY dld.VRD_RefID
+) TDL
+OUTER APPLY (
+    SELECT MAX(dl.DispatchListNo) AS DispatchListNo
+    FROM dbo.vendRcvdDetail vrd2
+    INNER JOIN dbo.DispatchListDetail_VRD dld2 ON vrd2.EntryID = dld2.VRD_RefID
+    INNER JOIN dbo.DispatchListDetail_Inners dldi ON dld2.DLDC_RefID = dldi.EntryID
+    INNER JOIN dbo.DispatchListDetails_Adv dlda ON dldi.RefID = dlda.EntryID
+    INNER JOIN dbo.DispatchList dl ON dlda.RefID = dl.EntryID
+    WHERE r.HasDispatch = 1
+      AND vrd2.LotNo = vrd.LotNo
+) TLotDispatch
+OUTER APPLY (
+    SELECT
+        MAX(trf.EntryID) AS TTRFD_EntryID,
+        MAX(pl.Shelf_RefID) AS Shelf_RefID,
+        MAX(pl.StoreName) AS StoreName,
+        MAX(pl.ShelfNo) AS ShelfNo,
+        MAX(pl.RackNo) AS RackNo
+    FROM dbo.vendRcvdDetail vrd3
+    INNER JOIN dbo.TransferredToReadyFinishLotsDetail trf ON vrd3.EntryID = trf.VRD_RefID
+    INNER JOIN dbo.TransferredToReadyFinishLots trfh ON trf.RefID = trfh.EntryID
+    LEFT OUTER JOIN dbo.VRcvItemsSimpleDetail_Placement pl ON trfh.EntryID = pl.TTRFLD_RefID
+    WHERE r.HasFinishStore = 1
+      AND vrd3.LotNo = vrd.LotNo
+) TTRFLD
+OUTER APPLY (
+    SELECT SUM(trf2.Qty) AS StoreTransferQty
+    FROM dbo.TransferredToReadyFinishLotsDetail trf2
+    WHERE r.HasFinishStore = 1
+      AND trf2.VRD_RefID = vrd.EntryID
+) TTRF
+OUTER APPLY (
+    SELECT SUM(vrd4.RcvdQty) AS Total_Rcvd_Qty
+    FROM dbo.vendRcvdDetail vrd4
+    WHERE vrd.Issue_RefID <> 0
+      AND vrd4.Issue_RefID = vrd.Issue_RefID
+) TTotalRcvd;
+GO
+
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [dbo].[SP_InventoryOneClickReport_Summary]
+    @DTFrom DATETIME = NULL,
+    @DTTo   DATETIME = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @FromBound DATETIME = CASE WHEN @DTFrom IS NULL THEN NULL ELSE CAST(CAST(@DTFrom AS DATE) AS DATETIME) END;
+    DECLARE @ToBoundExcl DATETIME = CASE WHEN @DTTo IS NULL THEN NULL ELSE DATEADD(DAY, 1, CAST(CAST(@DTTo AS DATE) AS DATETIME)) END;
+    DECLARE @Today DATE = CAST(GETDATE() AS DATE);
+
+    -- Build closed lot set: Dispatched OR Transferred to Ready Finish Stock OR Manually Closed
+    IF OBJECT_ID('tempdb..#ClosedLots') IS NOT NULL DROP TABLE #ClosedLots;
+    CREATE TABLE #ClosedLots (LotNo VARCHAR(100) NOT NULL PRIMARY KEY);
+
+    INSERT INTO #ClosedLots (LotNo)
+    SELECT DISTINCT vrd.LotNo
+    FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
+    INNER JOIN dbo.DispatchListDetail_VRD dld WITH (NOLOCK) ON vrd.EntryID = dld.VRD_RefID
+    WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+    UNION
+    SELECT DISTINCT vrd.LotNo
+    FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
+    INNER JOIN dbo.TransferredToReadyFinishLotsDetail trf WITH (NOLOCK) ON vrd.EntryID = trf.VRD_RefID
+    WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+    UNION
+    SELECT DISTINCT lc.LotNo
+    FROM dbo.Lots_Closed lc WITH (NOLOCK)
+    WHERE lc.LotNo IS NOT NULL AND lc.LotNo <> '0';
+
+    -- Cumulative process rate per lot (completed/received processes)
+    IF OBJECT_ID('tempdb..#LotCumRate') IS NOT NULL DROP TABLE #LotCumRate;
+    CREATE TABLE #LotCumRate (
+        LotNo   VARCHAR(100) NOT NULL PRIMARY KEY,
+        CumRate DECIMAL(18, 4) NOT NULL
+    );
+
+    INSERT INTO #LotCumRate (LotNo, CumRate)
+    SELECT
+        vrd.LotNo,
+        SUM(CAST(ISNULL(NULLIF(vid.Rate, 0), ISNULL(vrd.Rate, 0)) AS DECIMAL(18, 4))) AS CumRate
+    FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
+    LEFT JOIN dbo.VendIssdDetail vid WITH (NOLOCK) ON vrd.Issue_RefID = vid.EntryID
+    WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+    GROUP BY vrd.LotNo;
+
+    -- Billed VRD set
+    IF OBJECT_ID('tempdb..#BilledVRD') IS NOT NULL DROP TABLE #BilledVRD;
+    CREATE TABLE #BilledVRD (VRD_RefID INT NOT NULL PRIMARY KEY);
+
+    INSERT INTO #BilledVRD (VRD_RefID)
+    SELECT DISTINCT mp.VRD_RefID
+    FROM dbo.MakerPostedBillsDetail_Receivings mp WITH (NOLOCK)
+    WHERE mp.VRD_RefID IS NOT NULL;
+
+    -- Unshipped customer orders
+    IF OBJECT_ID('tempdb..#UnshippedOrders') IS NOT NULL DROP TABLE #UnshippedOrders;
+    CREATE TABLE #UnshippedOrders (OrderNo VARCHAR(100) NOT NULL PRIMARY KEY);
+
+    INSERT INTO #UnshippedOrders (OrderNo)
+    SELECT DISTINCT uo.OrderNo
+    FROM dbo.VUnshippedOrderList uo WITH (NOLOCK)
+    WHERE uo.OrderNo IS NOT NULL;
+
+    -- Running lots (fast base-table union; avoids slow VRunningLots view)
+    IF OBJECT_ID('tempdb..#RunLots') IS NOT NULL DROP TABLE #RunLots;
+    CREATE TABLE #RunLots (
+        LotNo    VARCHAR(100) NOT NULL PRIMARY KEY,
+        OrderNo  VARCHAR(100) NULL,
+        ItemCode VARCHAR(100) NULL,
+        Qty      DECIMAL(18, 2) NOT NULL,
+        LastDT   DATETIME NULL
+    );
+
+    INSERT INTO #RunLots (LotNo, OrderNo, ItemCode, Qty, LastDT)
+    SELECT
+        t.LotNo,
+        MAX(t.OrderNo) AS OrderNo,
+        MAX(t.ItemCode) AS ItemCode,
+        SUM(t.Qty) AS Qty,
+        MAX(t.DT) AS LastDT
+    FROM (
+        SELECT
+            vid.LotNo,
+            vid.OrderNo,
+            vid.ItemCode,
+            vi.DT,
+            CAST(ISNULL(vid.IssQty, 0) - ISNULL(vid.RcvdQty, 0) AS DECIMAL(18, 2)) AS Qty
+        FROM dbo.VendIssdDetail vid WITH (NOLOCK)
+        INNER JOIN dbo.VendIssued vi WITH (NOLOCK) ON vid.RefID = vi.EntryID
+        WHERE vid.LotNo IS NOT NULL
+          AND vid.LotNo <> '0'
+          AND (ISNULL(vid.IssQty, 0) - ISNULL(vid.RcvdQty, 0)) > 0
+          AND NOT EXISTS (SELECT 1 FROM dbo.vendRcvdDetail r WITH (NOLOCK) WHERE r.Issue_RefID = vid.EntryID)
+
+        UNION ALL
+
+        SELECT
+            vrd.LotNo,
+            vrd.OrderNo,
+            vrd.ItemCode,
+            vr.DT,
+            CAST(ISNULL(vrd.RcvdQty, 0) - ISNULL(vrd.IssQty, 0) - ISNULL(vrd.Wastage, 0) - ISNULL(vrd.ReWorkQty, 0) AS DECIMAL(18, 2)) AS Qty
+        FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
+        INNER JOIN dbo.VendReceived vr WITH (NOLOCK) ON vrd.RefID = vr.EntryID
+        WHERE vrd.LotNo IS NOT NULL
+          AND vrd.LotNo <> '0'
+          AND (ISNULL(vrd.RcvdQty, 0) - ISNULL(vrd.IssQty, 0) - ISNULL(vrd.Wastage, 0) - ISNULL(vrd.ReWorkQty, 0)) > 0
+          AND ISNULL(vrd.Opening_RefID, 0) = 0
+          AND NOT EXISTS (SELECT 1 FROM dbo.VendIssdDetail vi2 WITH (NOLOCK) WHERE vi2.Rcvd_RefID = vrd.EntryID)
+    ) t
+    WHERE NOT EXISTS (SELECT 1 FROM #ClosedLots cl WHERE cl.LotNo = t.LotNo)
+      AND (@FromBound IS NULL OR t.DT >= @FromBound)
+      AND (@ToBoundExcl IS NULL OR t.DT < @ToBoundExcl)
+    GROUP BY t.LotNo;
+
+    -- Resolve Store IDs dynamically by StoreName with Wrangler ID fallbacks
+    DECLARE @StoreId_LhrSF INT = (
+        SELECT TOP 1 EntryID FROM dbo.Stores WITH (NOLOCK)
+        WHERE StoreName = 'Lahore Store (Semi-Finish)' OR EntryID = 1013
+        ORDER BY CASE WHEN StoreName = 'Lahore Store (Semi-Finish)' THEN 0 ELSE 1 END
+    );
+    DECLARE @StoreId_LhrFinish INT = (
+        SELECT TOP 1 EntryID FROM dbo.Stores WITH (NOLOCK)
+        WHERE StoreName = 'Lahore Store (Finish)' OR EntryID = 1012
+        ORDER BY CASE WHEN StoreName = 'Lahore Store (Finish)' THEN 0 ELSE 1 END
+    );
+    DECLARE @StoreId_LhrRej INT = (
+        SELECT TOP 1 EntryID FROM dbo.Stores WITH (NOLOCK)
+        WHERE StoreName = 'Lahore Store (Rej/Rework)' OR EntryID = 1014
+        ORDER BY CASE WHEN StoreName = 'Lahore Store (Rej/Rework)' THEN 0 ELSE 1 END
+    );
+    DECLARE @StoreId_SFMGoods INT = (
+        SELECT TOP 1 EntryID FROM dbo.Stores WITH (NOLOCK)
+        WHERE StoreName = 'SFM Goods' OR EntryID = 3
+        ORDER BY CASE WHEN StoreName = 'SFM Goods' THEN 0 ELSE 1 END
+    );
+
+    -- Result Table (16 Fixed Rows)
+    CREATE TABLE #Summary (
+        SortOrder    INT NOT NULL PRIMARY KEY,
+        RowKey       VARCHAR(50) NOT NULL,
+        SectionCode  CHAR(1) NOT NULL,
+        SectionTitle VARCHAR(100) NOT NULL,
+        ReportName   VARCHAR(150) NOT NULL,
+        CountLabel   VARCHAR(30) NOT NULL,
+        RecordCount  INT NOT NULL DEFAULT 0,
+        TotalQty     DECIMAL(18, 2) NOT NULL DEFAULT 0,
+        TotalValue   DECIMAL(18, 2) NOT NULL DEFAULT 0,
+        StoreId      INT NULL,
+        StoreName    VARCHAR(150) NULL
+    );
+
+    INSERT INTO #Summary (SortOrder, RowKey, SectionCode, SectionTitle, ReportName, CountLabel, StoreId, StoreName)
+    VALUES
+        (1,  'A1_BilledNotClosed',       'A', 'Order & Lot Status',             'Billed - Not Closed',          'Lots',  NULL, NULL),
+        (2,  'A2_OpenLotsNonBilled',     'A', 'Order & Lot Status',             'Open Lots (Non-Billed)',       'Lots',  NULL, NULL),
+        (3,  'A3_CloseLotsNonBilled',    'A', 'Order & Lot Status',             'Close Lots (Non-Billed)',      'Lots',  NULL, NULL),
+        (4,  'A4_DispatchNotShipped',    'A', 'Order & Lot Status',             'Dispatch - Not Shipped',       'Lots',  NULL, NULL),
+        (5,  'A5_OpenStockLots',         'A', 'Order & Lot Status',             'Open Stock Lots',              'Lots',  NULL, NULL),
+        (6,  'A6_RunningAgainstOrders',  'A', 'Order & Lot Status',             'Running against Orders',       'Lots',  NULL, NULL),
+        (7,  'A7_ShippedNotClosed',      'A', 'Order & Lot Status',             'Shipped - Not Closed',         'Lots',  NULL, NULL),
+        (8,  'B1_OpenMakerPO_Orders',    'B', 'Maker & Purchase Order Status',  'Open Maker PO (Orders)',       'POs',   NULL, NULL),
+        (9,  'B2_OpenMakerPO_Stock',     'B', 'Maker & Purchase Order Status',  'Open Maker PO (Stock)',        'POs',   NULL, NULL),
+        (10, 'B3_OverdueMakerPO_Orders', 'B', 'Maker & Purchase Order Status',  'Overdue Maker PO (Orders)',    'POs',   NULL, NULL),
+        (11, 'B4_OverdueMakerPO_Stock',  'B', 'Maker & Purchase Order Status',  'Overdue Maker PO (Stock)',     'POs',   NULL, NULL),
+        (12, 'C1_LahoreStore_SemiFinish','C', 'Store & Inventory Position',     'Lahore Store (Semi-Finished)', 'Items', @StoreId_LhrSF,     'Lahore Store (Semi-Finish)'),
+        (13, 'C2_LahoreStore_Finished',  'C', 'Store & Inventory Position',     'Lahore Store (Finished)',      'Items', @StoreId_LhrFinish, 'Lahore Store (Finish)'),
+        (14, 'C3_LahoreStore_RejRework', 'C', 'Store & Inventory Position',     'Lahore Store (Rej/Rework)',    'Items', @StoreId_LhrRej,    'Lahore Store (Rej/Rework)'),
+        (15, 'C4_SFMGoods',              'C', 'Store & Inventory Position',     'SFM Goods',                    'Items', @StoreId_SFMGoods,  'SFM Goods'),
+        (16, 'C5_RawMaterial',           'C', 'Store & Inventory Position',     'Raw Material',                 'Items', NULL,               'Raw Material');
+
+    -- Populate A1, A2, A3 (Mapped source processes in ProcessMaturityMapping only; direct MaturityProcessID + band checkpoint + Store/Dispatch/Closed; all qualifying rows, COUNT(DISTINCT LotNo))
+    DECLARE @ClosingProcID INT = ISNULL((
+        SELECT TOP 1 TRY_CAST(LTRIM(RTRIM(gd.DataValue)) AS INT)
+        FROM dbo.GeneralData gd WITH (NOLOCK)
+        WHERE gd.DataName = 'ReceivingList_ClosingProcessID'
+          AND TRY_CAST(LTRIM(RTRIM(gd.DataValue)) AS INT) > 0
+    ), 19);
+
+    IF OBJECT_ID('tempdb..#MatPoints') IS NOT NULL DROP TABLE #MatPoints;
+    CREATE TABLE #MatPoints (ProcessID INT NOT NULL PRIMARY KEY);
+    INSERT INTO #MatPoints (ProcessID)
+    SELECT DISTINCT MaturityProcessID FROM dbo.ProcessMaturityMapping WITH (NOLOCK) WHERE MaturityProcessID IS NOT NULL
+    UNION
+    SELECT @ClosingProcID;
+
+    IF OBJECT_ID('tempdb..#ItemProcTarget') IS NOT NULL DROP TABLE #ItemProcTarget;
+    CREATE TABLE #ItemProcTarget (
+        ItemID       VARCHAR(100) NOT NULL,
+        ProcessID    INT NOT NULL,
+        TargetMatSNO INT NULL,
+        PRIMARY KEY (ItemID, ProcessID)
+    );
+    ;WITH ItemProcAgg AS (
+        SELECT ItemID, ProcessID, MAX(SNO) AS SNO
+        FROM dbo.ItemProcesses WITH (NOLOCK)
+        GROUP BY ItemID, ProcessID
+    ),
+    ItemProcWin AS (
+        SELECT
+            ip.ItemID,
+            ip.ProcessID,
+            MIN(CASE WHEN mp.ProcessID IS NOT NULL THEN ip.SNO END)
+                OVER (
+                    PARTITION BY ip.ItemID
+                    ORDER BY ip.SNO ASC, CASE WHEN mp.ProcessID IS NOT NULL THEN 0 ELSE 1 END ASC
+                    ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING
+                ) AS NextMatSNO,
+            MAX(CASE WHEN ip.ProcessID = @ClosingProcID THEN ip.SNO END)
+                OVER (PARTITION BY ip.ItemID) AS CloseSNO
+        FROM ItemProcAgg ip
+        LEFT JOIN #MatPoints mp ON mp.ProcessID = ip.ProcessID
+    )
+    INSERT INTO #ItemProcTarget (ItemID, ProcessID, TargetMatSNO)
+    SELECT
+        ip.ItemID,
+        ip.ProcessID,
+        COALESCE(mappedMat.SNO, CASE WHEN pmm.ProcessID IS NULL THEN ip.NextMatSNO END, ip.CloseSNO) AS TargetMatSNO
+    FROM ItemProcWin ip
+    LEFT JOIN dbo.ProcessMaturityMapping pmm WITH (NOLOCK) ON pmm.ProcessID = ip.ProcessID
+    LEFT JOIN ItemProcAgg mappedMat ON mappedMat.ItemID = ip.ItemID AND mappedMat.ProcessID = pmm.MaturityProcessID;
+
+    IF OBJECT_ID('tempdb..#CloseMat') IS NOT NULL DROP TABLE #CloseMat;
+    CREATE TABLE #CloseMat (
+        ItemID   VARCHAR(100) NOT NULL PRIMARY KEY,
+        CloseSNO INT NOT NULL
+    );
+    INSERT INTO #CloseMat (ItemID, CloseSNO)
+    SELECT ItemID, MAX(SNO) AS CloseSNO
+    FROM dbo.ItemProcesses WITH (NOLOCK)
+    WHERE ProcessID = @ClosingProcID
+    GROUP BY ItemID;
+
+    IF OBJECT_ID('tempdb..#LotFlags') IS NOT NULL DROP TABLE #LotFlags;
+    CREATE TABLE #LotFlags (
+        LotNo          VARCHAR(100) NOT NULL PRIMARY KEY,
+        MaxLotSNO      INT NULL,
+        HasClosingProc BIT NOT NULL,
+        HasDispatch    BIT NOT NULL,
+        HasFinishStore BIT NOT NULL,
+        HasSFStore     BIT NOT NULL,
+        IsLotClosed    BIT NOT NULL
+    );
+    INSERT INTO #LotFlags (LotNo, MaxLotSNO, HasClosingProc, HasDispatch, HasFinishStore, HasSFStore, IsLotClosed)
+    SELECT
+        vrd.LotNo,
+        MAX(ip.SNO) AS MaxLotSNO,
+        CAST(MAX(CASE WHEN vr.ProcessID = @ClosingProcID THEN 1 ELSE 0 END) AS BIT) AS HasClosingProc,
+        CAST(MAX(CASE WHEN dld.VRD_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasDispatch,
+        CAST(MAX(CASE WHEN trf.VRD_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasFinishStore,
+        CAST(MAX(CASE WHEN ltd.VRD_From_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasSFStore,
+        CAST(MAX(CASE WHEN lc.LotNo IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS IsLotClosed
+    FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
+    INNER JOIN dbo.VendReceived vr WITH (NOLOCK) ON vrd.RefID = vr.EntryID
+    LEFT JOIN dbo.ItemProcesses ip WITH (NOLOCK) ON ip.ItemID = vrd.ItemCode AND ip.ProcessID = vr.ProcessID
+    LEFT JOIN (SELECT DISTINCT VRD_RefID FROM dbo.DispatchListDetail_VRD WITH (NOLOCK) WHERE VRD_RefID IS NOT NULL) dld ON dld.VRD_RefID = vrd.EntryID
+    LEFT JOIN (SELECT DISTINCT VRD_RefID FROM dbo.TransferredToReadyFinishLotsDetail WITH (NOLOCK) WHERE VRD_RefID IS NOT NULL) trf ON trf.VRD_RefID = vrd.EntryID
+    LEFT JOIN (SELECT DISTINCT VRD_From_RefID FROM dbo.LotTransferDetails WITH (NOLOCK) WHERE SOO_RefID IS NOT NULL AND SOO_RefID > 0) ltd ON ltd.VRD_From_RefID = vrd.EntryID
+    LEFT JOIN (SELECT DISTINCT LotNo FROM dbo.Lots_Closed WITH (NOLOCK) WHERE LotNo IS NOT NULL) lc ON lc.LotNo = vrd.LotNo
+    WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+    GROUP BY vrd.LotNo;
+
+    IF OBJECT_ID('tempdb..#LotProcs') IS NOT NULL DROP TABLE #LotProcs;
+    CREATE TABLE #LotProcs (
+        LotNo     VARCHAR(100) NOT NULL,
+        ProcessID INT NOT NULL,
+        PRIMARY KEY (LotNo, ProcessID)
+    );
+    INSERT INTO #LotProcs (LotNo, ProcessID)
+    SELECT DISTINCT vrd2.LotNo, vr2.ProcessID
+    FROM dbo.vendRcvdDetail vrd2 WITH (NOLOCK)
+    INNER JOIN dbo.VendReceived vr2 WITH (NOLOCK) ON vrd2.RefID = vr2.EntryID
+    INNER JOIN #MatPoints mp ON mp.ProcessID = vr2.ProcessID
+    WHERE vrd2.LotNo IS NOT NULL AND vrd2.LotNo <> '0';
+
+    ;WITH Classified AS (
+        SELECT
+            vrd.LotNo,
+            vrd.EntryID AS VRD_EntryID,
+            vr.DT,
+            CAST(ISNULL(vrd.RcvdQty, 0) AS DECIMAL(18, 2)) AS RcvdQty,
+            CAST(ISNULL(NULLIF(vid.Rate, 0), ISNULL(vrd.Rate, 0)) AS DECIMAL(18, 4)) AS Rate,
+            CASE
+                WHEN b.VRD_RefID IS NOT NULL AND IsMatured.Val = 0 THEN 'A1_BilledNotClosed'
+                WHEN b.VRD_RefID IS NULL     AND IsMatured.Val = 0 THEN 'A2_OpenLotsNonBilled'
+                WHEN b.VRD_RefID IS NULL     AND IsMatured.Val = 1 THEN 'A3_CloseLotsNonBilled'
+                ELSE NULL
+            END AS RowKey
+        FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
+        INNER JOIN dbo.VendReceived vr WITH (NOLOCK) ON vrd.RefID = vr.EntryID
+        INNER JOIN dbo.ProcessMaturityMapping pmm WITH (NOLOCK) ON pmm.ProcessID = vr.ProcessID
+        INNER JOIN dbo.Makers m WITH (NOLOCK) ON vr.VendID = m.VendID
+        INNER JOIN dbo.Processes p WITH (NOLOCK) ON vr.ProcessID = p.ProcessID
+        INNER JOIN dbo.Items i WITH (NOLOCK) ON vrd.ItemCode = i.ItemID
+        INNER JOIN #LotFlags lf ON lf.LotNo = vrd.LotNo
+        LEFT JOIN #LotProcs lp ON lp.LotNo = vrd.LotNo AND lp.ProcessID = pmm.MaturityProcessID
+        LEFT JOIN #ItemProcTarget ipt ON ipt.ItemID = vrd.ItemCode AND ipt.ProcessID = vr.ProcessID
+        LEFT JOIN #CloseMat cm ON cm.ItemID = vrd.ItemCode
+        LEFT JOIN #BilledVRD b ON vrd.EntryID = b.VRD_RefID
+        LEFT JOIN dbo.VendIssdDetail vid WITH (NOLOCK) ON vrd.Issue_RefID = vid.EntryID
+        CROSS APPLY (
+            SELECT CASE
+                WHEN lf.HasDispatch = 1 OR lf.HasFinishStore = 1 OR lf.HasSFStore = 1 OR lf.IsLotClosed = 1 OR lf.HasClosingProc = 1 THEN 1
+                WHEN lp.ProcessID IS NOT NULL THEN 1
+                WHEN COALESCE(ipt.TargetMatSNO, cm.CloseSNO) IS NOT NULL AND lf.MaxLotSNO >= COALESCE(ipt.TargetMatSNO, cm.CloseSNO) THEN 1
+                ELSE 0
+            END AS Val
+        ) IsMatured
+        WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+    ),
+    VrdBuckets AS (
+        SELECT
+            RowKey,
+            COUNT(DISTINCT LotNo) AS LotCount,
+            SUM(RcvdQty) AS TotalQty,
+            SUM(RcvdQty * Rate) AS TotalValue
+        FROM Classified
+        WHERE RowKey IS NOT NULL
+          AND (@FromBound IS NULL OR DT >= @FromBound)
+          AND (@ToBoundExcl IS NULL OR DT < @ToBoundExcl)
+        GROUP BY RowKey
+    )
+    UPDATE s
+    SET s.RecordCount = ISNULL(vb.LotCount, 0),
+        s.TotalQty    = ISNULL(vb.TotalQty, 0),
+        s.TotalValue  = ISNULL(vb.TotalValue, 0)
+    FROM #Summary s
+    INNER JOIN VrdBuckets vb ON s.RowKey = vb.RowKey
+    WHERE vb.RowKey IS NOT NULL;
+
+    -- Populate A4: Dispatch - Not Shipped
+    UPDATE s
+    SET s.RecordCount = ISNULL(d.LotCount, 0),
+        s.TotalQty    = ISNULL(d.TotalQty, 0),
+        s.TotalValue  = ISNULL(d.TotalValue, 0)
+    FROM #Summary s
+    CROSS APPLY (
+        SELECT
+            COUNT(DISTINCT vrd.LotNo) AS LotCount,
+            SUM(CAST(ISNULL(dldv.Qty, 0) AS DECIMAL(18, 2))) AS TotalQty,
+            SUM(CAST(ISNULL(dldv.Qty, 0) AS DECIMAL(18, 2))
+                * CAST(COALESCE(NULLIF(lcr.CumRate, 0), CAST(ISNULL(i.ReadyFinishPrice, 0) AS DECIMAL(18, 4)), 0) AS DECIMAL(18, 4))) AS TotalValue
+        FROM dbo.DispatchListDetail_VRD dldv WITH (NOLOCK)
+        INNER JOIN dbo.vendRcvdDetail vrd WITH (NOLOCK) ON dldv.VRD_RefID = vrd.EntryID
+        INNER JOIN dbo.DispatchListDetails_Adv dlda WITH (NOLOCK) ON dldv.DLD_RefID = dlda.EntryID
+        INNER JOIN dbo.DispatchList dl WITH (NOLOCK) ON dlda.RefID = dl.EntryID
+        INNER JOIN dbo.VUnshippedOrderItemList uoi WITH (NOLOCK)
+            ON vrd.OrderNo = uoi.OrderNo
+           AND vrd.ItemCode = uoi.CompItemCode
+        LEFT JOIN #LotCumRate lcr ON vrd.LotNo = lcr.LotNo
+        LEFT JOIN dbo.Items i WITH (NOLOCK) ON vrd.ItemCode = i.ItemID
+        WHERE (@FromBound IS NULL OR dl.DT >= @FromBound)
+          AND (@ToBoundExcl IS NULL OR dl.DT < @ToBoundExcl)
+    ) d
+    WHERE s.RowKey = 'A4_DispatchNotShipped';
+
+    -- Populate A5, A6, A7 (Running Lots using cumulative completed process rates, fallback Items.FillingPrice)
+    ;WITH RunBuckets AS (
+        SELECT
+            CASE
+                WHEN ISNULL(rl.OrderNo, '') IN ('Stock-Order', 'Stock-OrderIss', 'Stock', '') THEN 'A5_OpenStockLots'
+                WHEN uo.OrderNo IS NOT NULL THEN 'A6_RunningAgainstOrders'
+                ELSE 'A7_ShippedNotClosed'
+            END AS RowKey,
+            COUNT(*) AS LotCount,
+            SUM(rl.Qty) AS TotalQty,
+            SUM(rl.Qty * CAST(COALESCE(NULLIF(lcr.CumRate, 0), CAST(ISNULL(i.FillingPrice, 0) AS DECIMAL(18, 4)), 0) AS DECIMAL(18, 4))) AS TotalValue
+        FROM #RunLots rl
+        LEFT JOIN #UnshippedOrders uo ON rl.OrderNo = uo.OrderNo
+        LEFT JOIN #LotCumRate lcr ON rl.LotNo = lcr.LotNo
+        LEFT JOIN dbo.Items i WITH (NOLOCK) ON rl.ItemCode = i.ItemID
+        GROUP BY CASE
+                WHEN ISNULL(rl.OrderNo, '') IN ('Stock-Order', 'Stock-OrderIss', 'Stock', '') THEN 'A5_OpenStockLots'
+                WHEN uo.OrderNo IS NOT NULL THEN 'A6_RunningAgainstOrders'
+                ELSE 'A7_ShippedNotClosed'
+            END
+    )
+    UPDATE s
+    SET s.RecordCount = ISNULL(rb.LotCount, 0),
+        s.TotalQty    = ISNULL(rb.TotalQty, 0),
+        s.TotalValue  = ISNULL(rb.TotalValue, 0)
+    FROM #Summary s
+    INNER JOIN RunBuckets rb ON s.RowKey = rb.RowKey;
+
+    -- Populate Section B (Live Open & Overdue Maker POs)
+    ;WITH PoAgg AS (
+        SELECT
+            CASE WHEN ISNULL(OrderNo, '') IN ('Stock-Order', 'Stock-OrderIss', 'Stock', '') THEN 'Stock' ELSE 'Orders' END AS POType,
+            COUNT(DISTINCT MasterPONo) AS OpenPOs,
+            SUM(CAST(ISNULL(Qty, 0) AS DECIMAL(18, 2))) AS OpenQty,
+            SUM(CAST(ISNULL(Qty, 0) AS DECIMAL(18, 2)) * CAST(ISNULL(Rate, 0) AS DECIMAL(18, 4))) AS OpenValue,
+            COUNT(DISTINCT CASE WHEN ReturnDT < @Today THEN MasterPONo END) AS OverduePOs,
+            SUM(CASE WHEN ReturnDT < @Today THEN CAST(ISNULL(Qty, 0) AS DECIMAL(18, 2)) ELSE 0 END) AS OverdueQty,
+            SUM(CASE WHEN ReturnDT < @Today THEN CAST(ISNULL(Qty, 0) AS DECIMAL(18, 2)) * CAST(ISNULL(Rate, 0) AS DECIMAL(18, 4)) ELSE 0 END) AS OverdueValue
+        FROM dbo.VItemOpenPOs WITH (NOLOCK)
+        WHERE Qty > 0
+        GROUP BY CASE WHEN ISNULL(OrderNo, '') IN ('Stock-Order', 'Stock-OrderIss', 'Stock', '') THEN 'Stock' ELSE 'Orders' END
+    )
+    UPDATE s
+    SET s.RecordCount = CASE s.RowKey
+            WHEN 'B1_OpenMakerPO_Orders'    THEN ISNULL(pOrders.OpenPOs, 0)
+            WHEN 'B2_OpenMakerPO_Stock'     THEN ISNULL(pStock.OpenPOs, 0)
+            WHEN 'B3_OverdueMakerPO_Orders' THEN ISNULL(pOrders.OverduePOs, 0)
+            WHEN 'B4_OverdueMakerPO_Stock'  THEN ISNULL(pStock.OverduePOs, 0)
+        END,
+        s.TotalQty = CASE s.RowKey
+            WHEN 'B1_OpenMakerPO_Orders'    THEN ISNULL(pOrders.OpenQty, 0)
+            WHEN 'B2_OpenMakerPO_Stock'     THEN ISNULL(pStock.OpenQty, 0)
+            WHEN 'B3_OverdueMakerPO_Orders' THEN ISNULL(pOrders.OverdueQty, 0)
+            WHEN 'B4_OverdueMakerPO_Stock'  THEN ISNULL(pStock.OverdueQty, 0)
+        END,
+        s.TotalValue = CASE s.RowKey
+            WHEN 'B1_OpenMakerPO_Orders'    THEN ISNULL(pOrders.OpenValue, 0)
+            WHEN 'B2_OpenMakerPO_Stock'     THEN ISNULL(pStock.OpenValue, 0)
+            WHEN 'B3_OverdueMakerPO_Orders' THEN ISNULL(pOrders.OverdueValue, 0)
+            WHEN 'B4_OverdueMakerPO_Stock'  THEN ISNULL(pStock.OverdueValue, 0)
+        END
+    FROM #Summary s
+    LEFT JOIN PoAgg pOrders ON pOrders.POType = 'Orders'
+    LEFT JOIN PoAgg pStock  ON pStock.POType = 'Stock'
+    WHERE s.SectionCode = 'B';
+
+    -- Populate Section C: Semi-Finish Stores (C1, C3, C4)
+    ;WITH SfStoreAgg AS (
+        SELECT
+            vs.Store_RefID AS StoreId,
+            COUNT(DISTINCT soo.ItemID) AS ItemCount,
+            SUM(CAST(soo.Qty - ISNULL(iss.QtyIssd, 0) AS DECIMAL(18, 2))) AS NetQty,
+            SUM(CAST(soo.Qty - ISNULL(iss.QtyIssd, 0) AS DECIMAL(18, 2))
+                * CAST(ISNULL(i.FillingPrice, 0) AS DECIMAL(18, 4))) AS TotalValue
+        FROM dbo.StockOrderOpening soo WITH (NOLOCK)
+        LEFT JOIN (
+            SELECT SOO_RefID, SUM(ISNULL(QtyIssd, 0)) AS QtyIssd
+            FROM dbo.StockOrderOpening_Issuance WITH (NOLOCK)
+            GROUP BY SOO_RefID
+        ) iss ON soo.EntryID = iss.SOO_RefID
+        INNER JOIN dbo.VStoreShelfs vs WITH (NOLOCK) ON soo.Shelf_RefID = vs.EntryID
+        LEFT JOIN dbo.Items i WITH (NOLOCK) ON soo.ItemID = i.ItemID
+        WHERE (soo.Qty - ISNULL(iss.QtyIssd, 0)) > 0
+          AND vs.Store_RefID IN (@StoreId_LhrSF, @StoreId_LhrRej, @StoreId_SFMGoods)
+        GROUP BY vs.Store_RefID
+    )
+    UPDATE s
+    SET s.RecordCount = ISNULL(sf.ItemCount, 0),
+        s.TotalQty    = ISNULL(sf.NetQty, 0),
+        s.TotalValue  = ISNULL(sf.TotalValue, 0)
+    FROM #Summary s
+    INNER JOIN SfStoreAgg sf ON s.StoreId = sf.StoreId
+    WHERE s.RowKey IN ('C1_LahoreStore_SemiFinish', 'C3_LahoreStore_RejRework', 'C4_SFMGoods');
+
+    -- Populate C2: Lahore Store (Finished)
+    UPDATE s
+    SET s.RecordCount = ISNULL(fn.ItemCount, 0),
+        s.TotalQty    = ISNULL(fn.NetQty, 0),
+        s.TotalValue  = ISNULL(fn.TotalValue, 0)
+    FROM #Summary s
+    CROSS APPLY (
+        SELECT
+            COUNT(DISTINCT v.ItemID) AS ItemCount,
+            SUM(CAST(ISNULL(v.NetQty, 0) AS DECIMAL(18, 2))) AS NetQty,
+            SUM(CAST(ISNULL(v.NetQty, 0) AS DECIMAL(18, 2))
+                * CAST(ISNULL(i.ReadyFinishPrice, 0) AS DECIMAL(18, 4))) AS TotalValue
+        FROM dbo.VItemsWithShelfWiseStock v WITH (NOLOCK)
+        LEFT JOIN dbo.Items i WITH (NOLOCK) ON v.ItemID = i.ItemID
+        WHERE v.NetQty > 0
+          AND v.Store_RefID = @StoreId_LhrFinish
+    ) fn
+    WHERE s.RowKey = 'C2_LahoreStore_Finished';
+
+    -- Populate C5: Raw Material
+    UPDATE s
+    SET s.RecordCount = ISNULL(rm.ItemCount, 0),
+        s.TotalQty    = ISNULL(rm.TotalQty, 0),
+        s.TotalValue  = ISNULL(rm.TotalValue, 0)
+    FROM #Summary s
+    CROSS APPLY (
+        SELECT
+            COUNT(*) AS ItemCount,
+            SUM(CAST(ISNULL(QtyInStock, 0) AS DECIMAL(18, 2))) AS TotalQty,
+            SUM(CAST(ISNULL(QtyInStock, 0) AS DECIMAL(18, 2))
+                * CAST(CASE WHEN ISNULL(AvgRate, 0) > 0 THEN AvgRate ELSE ISNULL(Rate, 0) END AS DECIMAL(18, 4))) AS TotalValue
+        FROM dbo.VRM WITH (NOLOCK)
+        WHERE QtyInStock > 0
+    ) rm
+    WHERE s.RowKey = 'C5_RawMaterial';
+
+    -- Result Set 1: The 16 Summary Rows
+    SELECT
+        SortOrder,
+        RowKey,
+        SectionCode,
+        SectionTitle,
+        ReportName,
+        CountLabel,
+        RecordCount,
+        TotalQty,
+        TotalValue,
+        StoreId,
+        StoreName
+    FROM #Summary
+    ORDER BY SortOrder;
+
+    -- Result Set 2: Last 12 Months Trend Series
+    DECLARE @EndMonth DATETIME = DATEFROMPARTS(YEAR(ISNULL(@DTTo, GETDATE())), MONTH(ISNULL(@DTTo, GETDATE())), 1);
+    DECLARE @StartMonth DATETIME = DATEADD(MONTH, -11, @EndMonth);
+    DECLARE @EndMonthExcl DATETIME = DATEADD(MONTH, 1, @EndMonth);
+
+    ;WITH Months AS (
+        SELECT 0 AS n, @StartMonth AS MonthStart
+        UNION ALL SELECT 1, DATEADD(MONTH, 1, @StartMonth)
+        UNION ALL SELECT 2, DATEADD(MONTH, 2, @StartMonth)
+        UNION ALL SELECT 3, DATEADD(MONTH, 3, @StartMonth)
+        UNION ALL SELECT 4, DATEADD(MONTH, 4, @StartMonth)
+        UNION ALL SELECT 5, DATEADD(MONTH, 5, @StartMonth)
+        UNION ALL SELECT 6, DATEADD(MONTH, 6, @StartMonth)
+        UNION ALL SELECT 7, DATEADD(MONTH, 7, @StartMonth)
+        UNION ALL SELECT 8, DATEADD(MONTH, 8, @StartMonth)
+        UNION ALL SELECT 9, DATEADD(MONTH, 9, @StartMonth)
+        UNION ALL SELECT 10, DATEADD(MONTH, 10, @StartMonth)
+        UNION ALL SELECT 11, DATEADD(MONTH, 11, @StartMonth)
+    ),
+    RcvTrend AS (
+        SELECT
+            FORMAT(vr.DT, 'yyyy-MM') AS MonthKey,
+            SUM(CASE WHEN b.VRD_RefID IS NOT NULL
+                     THEN CAST(ISNULL(vrd.RcvdQty, 0) AS DECIMAL(18, 2)) * CAST(ISNULL(NULLIF(vid.Rate, 0), ISNULL(vrd.Rate, 0)) AS DECIMAL(18, 4))
+                     ELSE 0 END) AS BilledValue,
+            SUM(CASE WHEN b.VRD_RefID IS NULL
+                     THEN CAST(ISNULL(vrd.RcvdQty, 0) AS DECIMAL(18, 2)) * CAST(ISNULL(NULLIF(vid.Rate, 0), ISNULL(vrd.Rate, 0)) AS DECIMAL(18, 4))
+                     ELSE 0 END) AS UnbilledValue
+        FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
+        INNER JOIN dbo.VendReceived vr WITH (NOLOCK) ON vrd.RefID = vr.EntryID
+        LEFT JOIN dbo.VendIssdDetail vid WITH (NOLOCK) ON vrd.Issue_RefID = vid.EntryID
+        LEFT JOIN #BilledVRD b ON vrd.EntryID = b.VRD_RefID
+        WHERE vr.DT >= @StartMonth AND vr.DT < @EndMonthExcl
+          AND vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+        GROUP BY FORMAT(vr.DT, 'yyyy-MM')
+    ),
+    DispTrend AS (
+        SELECT
+            FORMAT(dl.DT, 'yyyy-MM') AS MonthKey,
+            SUM(CAST(ISNULL(dldv.Qty, 0) AS DECIMAL(18, 2))
+                * CAST(COALESCE(NULLIF(lcr.CumRate, 0), CAST(ISNULL(i.ReadyFinishPrice, 0) AS DECIMAL(18, 4)), 0) AS DECIMAL(18, 4))) AS DispatchedValue
+        FROM dbo.DispatchListDetail_VRD dldv WITH (NOLOCK)
+        INNER JOIN dbo.vendRcvdDetail vrd WITH (NOLOCK) ON dldv.VRD_RefID = vrd.EntryID
+        INNER JOIN dbo.DispatchListDetails_Adv dlda WITH (NOLOCK) ON dldv.DLD_RefID = dlda.EntryID
+        INNER JOIN dbo.DispatchList dl WITH (NOLOCK) ON dlda.RefID = dl.EntryID
+        LEFT JOIN #LotCumRate lcr ON vrd.LotNo = lcr.LotNo
+        LEFT JOIN dbo.Items i WITH (NOLOCK) ON vrd.ItemCode = i.ItemID
+        WHERE dl.DT >= @StartMonth AND dl.DT < @EndMonthExcl
+        GROUP BY FORMAT(dl.DT, 'yyyy-MM')
+    ),
+    PoTrend AS (
+        SELECT
+            FORMAT(vi.DT, 'yyyy-MM') AS MonthKey,
+            SUM(CAST(ISNULL(vid.IssQty, 0) AS DECIMAL(18, 2)) * CAST(ISNULL(vid.Rate, 0) AS DECIMAL(18, 4))) AS MakerPOIssuedValue
+        FROM dbo.VendIssued vi WITH (NOLOCK)
+        INNER JOIN dbo.VendIssdDetail vid WITH (NOLOCK) ON vi.EntryID = vid.RefID
+        WHERE vi.DT >= @StartMonth AND vi.DT < @EndMonthExcl
+          AND vid.LotNo = '0'
+        GROUP BY FORMAT(vi.DT, 'yyyy-MM')
+    )
+    SELECT
+        FORMAT(m.MonthStart, 'yyyy-MM') AS MonthKey,
+        FORMAT(m.MonthStart, 'MMM yy') AS MonthLabel,
+        CAST(ISNULL(rt.BilledValue, 0) AS DECIMAL(18, 2)) AS BilledValue,
+        CAST(ISNULL(rt.UnbilledValue, 0) AS DECIMAL(18, 2)) AS UnbilledValue,
+        CAST(ISNULL(dt.DispatchedValue, 0) AS DECIMAL(18, 2)) AS DispatchedValue,
+        CAST(ISNULL(pt.MakerPOIssuedValue, 0) AS DECIMAL(18, 2)) AS MakerPOIssuedValue
+    FROM Months m
+    LEFT JOIN RcvTrend rt ON FORMAT(m.MonthStart, 'yyyy-MM') = rt.MonthKey
+    LEFT JOIN DispTrend dt ON FORMAT(m.MonthStart, 'yyyy-MM') = dt.MonthKey
+    LEFT JOIN PoTrend pt ON FORMAT(m.MonthStart, 'yyyy-MM') = pt.MonthKey
+    ORDER BY m.n;
+END
+GO
+
+-- 4. Stored Procedure: Drill-Down Detail Modal (Uniform Schema for all 16 Rows)
+
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [dbo].[SP_InventoryOneClickReport_Detail]
+    @RowKey VARCHAR(50),
+    @DTFrom DATETIME = NULL,
+    @DTTo   DATETIME = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @FromBound DATETIME = CASE WHEN @DTFrom IS NULL THEN NULL ELSE CAST(CAST(@DTFrom AS DATE) AS DATETIME) END;
+    DECLARE @ToBoundExcl DATETIME = CASE WHEN @DTTo IS NULL THEN NULL ELSE DATEADD(DAY, 1, CAST(CAST(@DTTo AS DATE) AS DATETIME)) END;
+    DECLARE @Today DATE = CAST(GETDATE() AS DATE);
+
+    IF @RowKey = 'A4_DispatchNotShipped'
+    BEGIN
+        SELECT TOP 2000
+            CAST(ISNULL(DispatchListNo, '') AS VARCHAR(100)) AS RefNo,
+            CAST(ISNULL(OrderNo, '') + CASE WHEN ISNULL(LotNo, '') <> '' THEN ' / Lot ' + LotNo ELSE '' END AS VARCHAR(100)) AS SecondaryRef,
+            CAST(ISNULL(CustCode, '') AS VARCHAR(150)) AS PartyOrLocation,
+            CAST(ISNULL(ItemCode, '') AS VARCHAR(100)) AS ItemCode,
+            CAST(ISNULL(ItemName, '') AS VARCHAR(250)) AS ItemName,
+            CAST('Dispatched - Pending Invoice' AS VARCHAR(150)) AS ProcessOrStatus,
+            DispatchDT AS ActivityDT,
+            DispatchedQty AS Qty,
+            UnitRate,
+            TotalValue
+        FROM dbo.VInventoryOneClick_DispatchNotShipped WITH (NOLOCK)
+        WHERE (@FromBound IS NULL OR DispatchDT >= @FromBound)
+          AND (@ToBoundExcl IS NULL OR DispatchDT < @ToBoundExcl)
+        ORDER BY DispatchDT DESC, TotalValue DESC;
+        RETURN;
+    END
+
+    IF @RowKey = 'A7_ShippedNotClosed'
+    BEGIN
+        SELECT TOP 2000
+            CAST(ISNULL(LotNo, '') AS VARCHAR(100)) AS RefNo,
+            CAST(ISNULL(OrderNo, '') AS VARCHAR(100)) AS SecondaryRef,
+            CAST(ISNULL(CustCode, '') AS VARCHAR(150)) AS PartyOrLocation,
+            CAST(ISNULL(ItemCode, '') AS VARCHAR(100)) AS ItemCode,
+            CAST(ISNULL(ItemName, '') AS VARCHAR(250)) AS ItemName,
+            CAST(ISNULL(CurrentProcess, '') AS VARCHAR(150)) AS ProcessOrStatus,
+            LastActivityDT AS ActivityDT,
+            Qty,
+            UnitRate,
+            TotalValue
+        FROM dbo.VInventoryOneClick_ShippedNotClosed WITH (NOLOCK)
+        WHERE (@FromBound IS NULL OR LastActivityDT >= @FromBound)
+          AND (@ToBoundExcl IS NULL OR LastActivityDT < @ToBoundExcl)
+        ORDER BY LastActivityDT DESC, TotalValue DESC;
+        RETURN;
+    END
+
+    IF @RowKey IN ('A1_BilledNotClosed', 'A2_OpenLotsNonBilled', 'A3_CloseLotsNonBilled')
+    BEGIN
+        DECLARE @DClosingProcID INT = ISNULL((
+            SELECT TOP 1 TRY_CAST(LTRIM(RTRIM(gd.DataValue)) AS INT)
+            FROM dbo.GeneralData gd WITH (NOLOCK)
+            WHERE gd.DataName = 'ReceivingList_ClosingProcessID'
+              AND TRY_CAST(LTRIM(RTRIM(gd.DataValue)) AS INT) > 0
+        ), 19);
+
+        IF OBJECT_ID('tempdb..#DMatPoints') IS NOT NULL DROP TABLE #DMatPoints;
+        CREATE TABLE #DMatPoints (ProcessID INT NOT NULL PRIMARY KEY);
+        INSERT INTO #DMatPoints (ProcessID)
+        SELECT DISTINCT MaturityProcessID FROM dbo.ProcessMaturityMapping WITH (NOLOCK) WHERE MaturityProcessID IS NOT NULL
+        UNION
+        SELECT @DClosingProcID;
+
+        IF OBJECT_ID('tempdb..#DItemProcTarget') IS NOT NULL DROP TABLE #DItemProcTarget;
+        CREATE TABLE #DItemProcTarget (
+            ItemID       VARCHAR(100) NOT NULL,
+            ProcessID    INT NOT NULL,
+            TargetMatSNO INT NULL,
+            PRIMARY KEY (ItemID, ProcessID)
+        );
+        ;WITH ItemProcAgg AS (
+            SELECT ItemID, ProcessID, MAX(SNO) AS SNO
+            FROM dbo.ItemProcesses WITH (NOLOCK)
+            GROUP BY ItemID, ProcessID
+        ),
+        ItemProcWin AS (
+            SELECT
+                ip.ItemID,
+                ip.ProcessID,
+                MIN(CASE WHEN mp.ProcessID IS NOT NULL THEN ip.SNO END)
+                    OVER (
+                        PARTITION BY ip.ItemID
+                        ORDER BY ip.SNO ASC, CASE WHEN mp.ProcessID IS NOT NULL THEN 0 ELSE 1 END ASC
+                        ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING
+                    ) AS NextMatSNO,
+                MAX(CASE WHEN ip.ProcessID = @DClosingProcID THEN ip.SNO END)
+                    OVER (PARTITION BY ip.ItemID) AS CloseSNO
+            FROM ItemProcAgg ip
+            LEFT JOIN #DMatPoints mp ON mp.ProcessID = ip.ProcessID
+        )
+        INSERT INTO #DItemProcTarget (ItemID, ProcessID, TargetMatSNO)
+        SELECT
+            ip.ItemID,
+            ip.ProcessID,
+            COALESCE(mappedMat.SNO, CASE WHEN pmm.ProcessID IS NULL THEN ip.NextMatSNO END, ip.CloseSNO) AS TargetMatSNO
+        FROM ItemProcWin ip
+        LEFT JOIN dbo.ProcessMaturityMapping pmm WITH (NOLOCK) ON pmm.ProcessID = ip.ProcessID
+        LEFT JOIN ItemProcAgg mappedMat ON mappedMat.ItemID = ip.ItemID AND mappedMat.ProcessID = pmm.MaturityProcessID;
+
+        IF OBJECT_ID('tempdb..#DCloseMat') IS NOT NULL DROP TABLE #DCloseMat;
+        CREATE TABLE #DCloseMat (ItemID VARCHAR(100) NOT NULL PRIMARY KEY, CloseSNO INT NOT NULL);
+        INSERT INTO #DCloseMat (ItemID, CloseSNO)
+        SELECT ItemID, MAX(SNO) FROM dbo.ItemProcesses WITH (NOLOCK) WHERE ProcessID = @DClosingProcID GROUP BY ItemID;
+
+        IF OBJECT_ID('tempdb..#DBilledVRD') IS NOT NULL DROP TABLE #DBilledVRD;
+        CREATE TABLE #DBilledVRD (VRD_RefID INT NOT NULL PRIMARY KEY);
+        INSERT INTO #DBilledVRD (VRD_RefID)
+        SELECT DISTINCT VRD_RefID FROM dbo.MakerPostedBillsDetail_Receivings WITH (NOLOCK) WHERE VRD_RefID IS NOT NULL;
+
+        IF OBJECT_ID('tempdb..#DLotFlags') IS NOT NULL DROP TABLE #DLotFlags;
+        CREATE TABLE #DLotFlags (
+            LotNo           VARCHAR(100) NOT NULL PRIMARY KEY,
+            MaxLotSNO       INT NULL,
+            HasClosingProc  BIT NOT NULL,
+            HasDispatch     BIT NOT NULL,
+            HasFinishStore  BIT NOT NULL,
+            HasSFStore      BIT NOT NULL,
+            IsLotClosed     BIT NOT NULL,
+            LastVRD_EntryID INT NULL
+        );
+        INSERT INTO #DLotFlags (LotNo, MaxLotSNO, HasClosingProc, HasDispatch, HasFinishStore, HasSFStore, IsLotClosed, LastVRD_EntryID)
+        SELECT
+            vrd.LotNo,
+            MAX(ip.SNO) AS MaxLotSNO,
+            CAST(MAX(CASE WHEN vr.ProcessID = @DClosingProcID THEN 1 ELSE 0 END) AS BIT) AS HasClosingProc,
+            CAST(MAX(CASE WHEN dld.VRD_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasDispatch,
+            CAST(MAX(CASE WHEN trf.VRD_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasFinishStore,
+            CAST(MAX(CASE WHEN ltd.VRD_From_RefID IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS HasSFStore,
+            CAST(MAX(CASE WHEN lc.LotNo IS NOT NULL THEN 1 ELSE 0 END) AS BIT) AS IsLotClosed,
+            MAX(vrd.EntryID) AS LastVRD_EntryID
+        FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
+        INNER JOIN dbo.VendReceived vr WITH (NOLOCK) ON vrd.RefID = vr.EntryID
+        LEFT JOIN dbo.ItemProcesses ip WITH (NOLOCK) ON ip.ItemID = vrd.ItemCode AND ip.ProcessID = vr.ProcessID
+        LEFT JOIN (SELECT DISTINCT VRD_RefID FROM dbo.DispatchListDetail_VRD WITH (NOLOCK) WHERE VRD_RefID IS NOT NULL) dld ON dld.VRD_RefID = vrd.EntryID
+        LEFT JOIN (SELECT DISTINCT VRD_RefID FROM dbo.TransferredToReadyFinishLotsDetail WITH (NOLOCK) WHERE VRD_RefID IS NOT NULL) trf ON trf.VRD_RefID = vrd.EntryID
+        LEFT JOIN (SELECT DISTINCT VRD_From_RefID FROM dbo.LotTransferDetails WITH (NOLOCK) WHERE SOO_RefID IS NOT NULL AND SOO_RefID > 0) ltd ON ltd.VRD_From_RefID = vrd.EntryID
+        LEFT JOIN (SELECT DISTINCT LotNo FROM dbo.Lots_Closed WITH (NOLOCK) WHERE LotNo IS NOT NULL) lc ON lc.LotNo = vrd.LotNo
+        WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+        GROUP BY vrd.LotNo;
+
+        IF OBJECT_ID('tempdb..#DLotProcs') IS NOT NULL DROP TABLE #DLotProcs;
+        CREATE TABLE #DLotProcs (
+            LotNo     VARCHAR(100) NOT NULL,
+            ProcessID INT NOT NULL,
+            PRIMARY KEY (LotNo, ProcessID)
+        );
+        INSERT INTO #DLotProcs (LotNo, ProcessID)
+        SELECT DISTINCT vrd2.LotNo, vr2.ProcessID
+        FROM dbo.vendRcvdDetail vrd2 WITH (NOLOCK)
+        INNER JOIN dbo.VendReceived vr2 WITH (NOLOCK) ON vrd2.RefID = vr2.EntryID
+        INNER JOIN #DMatPoints mp ON mp.ProcessID = vr2.ProcessID
+        WHERE vrd2.LotNo IS NOT NULL AND vrd2.LotNo <> '0';
+
+        ;WITH Classified AS (
+            SELECT
+                vrd.LotNo,
+                vrd.OrderNo,
+                m.VenderName,
+                vrd.ItemCode,
+                i.ItemName,
+                p.Description AS ProcessName,
+                vr.DT,
+                vrd.EntryID AS VRD_EntryID,
+                lf.IsLotClosed,
+                lf.LastVRD_EntryID,
+                CAST(ISNULL(vrd.RcvdQty, 0) AS DECIMAL(18, 2)) AS Qty,
+                CAST(ISNULL(NULLIF(vid.Rate, 0), ISNULL(vrd.Rate, 0)) AS DECIMAL(18, 4)) AS UnitRate,
+                CASE
+                    WHEN b.VRD_RefID IS NOT NULL AND IsMatured.Val = 0 THEN 'A1_BilledNotClosed'
+                    WHEN b.VRD_RefID IS NULL     AND IsMatured.Val = 0 THEN 'A2_OpenLotsNonBilled'
+                    WHEN b.VRD_RefID IS NULL     AND IsMatured.Val = 1 THEN 'A3_CloseLotsNonBilled'
+                    ELSE NULL
+                END AS RowKey
+            FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
+            INNER JOIN dbo.VendReceived vr WITH (NOLOCK) ON vrd.RefID = vr.EntryID
+            INNER JOIN dbo.ProcessMaturityMapping pmm WITH (NOLOCK) ON pmm.ProcessID = vr.ProcessID
+            INNER JOIN dbo.Makers m WITH (NOLOCK) ON vr.VendID = m.VendID
+            INNER JOIN dbo.Processes p WITH (NOLOCK) ON vr.ProcessID = p.ProcessID
+            INNER JOIN dbo.Items i WITH (NOLOCK) ON vrd.ItemCode = i.ItemID
+            INNER JOIN #DLotFlags lf ON lf.LotNo = vrd.LotNo
+            LEFT JOIN #DLotProcs lp ON lp.LotNo = vrd.LotNo AND lp.ProcessID = pmm.MaturityProcessID
+            LEFT JOIN #DItemProcTarget ipt ON ipt.ItemID = vrd.ItemCode AND ipt.ProcessID = vr.ProcessID
+            LEFT JOIN #DCloseMat cm ON cm.ItemID = vrd.ItemCode
+            LEFT JOIN #DBilledVRD b ON vrd.EntryID = b.VRD_RefID
+            LEFT JOIN dbo.VendIssdDetail vid WITH (NOLOCK) ON vrd.Issue_RefID = vid.EntryID
+            CROSS APPLY (
+                SELECT CASE
+                    WHEN lf.HasDispatch = 1 OR lf.HasFinishStore = 1 OR lf.HasSFStore = 1 OR lf.IsLotClosed = 1 OR lf.HasClosingProc = 1 THEN 1
+                    WHEN lp.ProcessID IS NOT NULL THEN 1
+                    WHEN COALESCE(ipt.TargetMatSNO, cm.CloseSNO) IS NOT NULL AND lf.MaxLotSNO >= COALESCE(ipt.TargetMatSNO, cm.CloseSNO) THEN 1
+                    ELSE 0
+                END AS Val
+            ) IsMatured
+            WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+        )
+        SELECT TOP 2000
+            CAST(ISNULL(c.LotNo, '') AS VARCHAR(100)) AS RefNo,
+            CAST(ISNULL(c.OrderNo, '') AS VARCHAR(100)) AS SecondaryRef,
+            CAST(ISNULL(c.VenderName, '') AS VARCHAR(150)) AS PartyOrLocation,
+            CAST(ISNULL(c.ItemCode, '') AS VARCHAR(100)) AS ItemCode,
+            CAST(ISNULL(c.ItemName, '') AS VARCHAR(250)) AS ItemName,
+            CAST(ISNULL(c.ProcessName, '') + CASE WHEN c.IsLotClosed = 0 AND NULLIF(LTRIM(RTRIM(ISNULL(pLast.Description, ''))), '') IS NOT NULL AND ISNULL(pLast.Description, '') <> ISNULL(c.ProcessName, '') THEN ' [Now: ' + pLast.Description + ']' ELSE '' END AS VARCHAR(150)) AS ProcessOrStatus,
+            c.DT AS ActivityDT,
+            c.Qty,
+            c.UnitRate,
+            c.Qty * c.UnitRate AS TotalValue
+        FROM Classified c
+        LEFT JOIN dbo.vendRcvdDetail vrdLast WITH (NOLOCK) ON vrdLast.EntryID = c.LastVRD_EntryID
+        LEFT JOIN dbo.VendReceived vrLast WITH (NOLOCK) ON vrLast.EntryID = vrdLast.RefID
+        LEFT JOIN dbo.Processes pLast WITH (NOLOCK) ON pLast.ProcessID = vrLast.ProcessID
+        WHERE c.RowKey = @RowKey
+          AND (@FromBound IS NULL OR c.DT >= @FromBound)
+          AND (@ToBoundExcl IS NULL OR c.DT < @ToBoundExcl)
+        ORDER BY c.DT DESC, TotalValue DESC;
+        RETURN;
+    END
+
+    IF @RowKey IN ('A5_OpenStockLots', 'A6_RunningAgainstOrders')
+    BEGIN
+        IF OBJECT_ID('tempdb..#RClosedLots') IS NOT NULL DROP TABLE #RClosedLots;
+        CREATE TABLE #RClosedLots (LotNo VARCHAR(100) NOT NULL PRIMARY KEY);
+        INSERT INTO #RClosedLots (LotNo)
+        SELECT DISTINCT vrd.LotNo FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
+        INNER JOIN dbo.DispatchListDetail_VRD dld WITH (NOLOCK) ON vrd.EntryID = dld.VRD_RefID
+        WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+        UNION
+        SELECT DISTINCT vrd.LotNo FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
+        INNER JOIN dbo.TransferredToReadyFinishLotsDetail trf WITH (NOLOCK) ON vrd.EntryID = trf.VRD_RefID
+        WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+        UNION
+        SELECT DISTINCT LotNo FROM dbo.Lots_Closed WITH (NOLOCK)
+        WHERE LotNo IS NOT NULL AND LotNo <> '0';
+
+        IF OBJECT_ID('tempdb..#RCumRate') IS NOT NULL DROP TABLE #RCumRate;
+        CREATE TABLE #RCumRate (LotNo VARCHAR(100) NOT NULL PRIMARY KEY, CumRate DECIMAL(18, 4) NOT NULL);
+        INSERT INTO #RCumRate (LotNo, CumRate)
+        SELECT vrd.LotNo, SUM(CAST(ISNULL(NULLIF(vid.Rate, 0), ISNULL(vrd.Rate, 0)) AS DECIMAL(18, 4)))
+        FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
+        LEFT JOIN dbo.VendIssdDetail vid WITH (NOLOCK) ON vrd.Issue_RefID = vid.EntryID
+        WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+        GROUP BY vrd.LotNo;
+
+        IF OBJECT_ID('tempdb..#RUnshipped') IS NOT NULL DROP TABLE #RUnshipped;
+        CREATE TABLE #RUnshipped (OrderNo VARCHAR(100) NOT NULL PRIMARY KEY);
+        INSERT INTO #RUnshipped (OrderNo)
+        SELECT DISTINCT OrderNo FROM dbo.VUnshippedOrderList WITH (NOLOCK) WHERE OrderNo IS NOT NULL;
+
+        ;WITH RunRows AS (
+            SELECT vid.LotNo, vid.OrderNo, vid.ItemCode, vi.ProcessID, vi.DT,
+                   CAST(ISNULL(vid.IssQty, 0) - ISNULL(vid.RcvdQty, 0) AS DECIMAL(18, 2)) AS Qty
+            FROM dbo.VendIssdDetail vid WITH (NOLOCK)
+            INNER JOIN dbo.VendIssued vi WITH (NOLOCK) ON vid.RefID = vi.EntryID
+            WHERE vid.LotNo IS NOT NULL AND vid.LotNo <> '0' AND (ISNULL(vid.IssQty, 0) - ISNULL(vid.RcvdQty, 0)) > 0
+              AND NOT EXISTS (SELECT 1 FROM dbo.vendRcvdDetail r WITH (NOLOCK) WHERE r.Issue_RefID = vid.EntryID)
+            UNION ALL
+            SELECT vrd.LotNo, vrd.OrderNo, vrd.ItemCode, vr.ProcessID, vr.DT,
+                   CAST(ISNULL(vrd.RcvdQty, 0) - ISNULL(vrd.IssQty, 0) - ISNULL(vrd.Wastage, 0) - ISNULL(vrd.ReWorkQty, 0) AS DECIMAL(18, 2)) AS Qty
+            FROM dbo.vendRcvdDetail vrd WITH (NOLOCK)
+            INNER JOIN dbo.VendReceived vr WITH (NOLOCK) ON vrd.RefID = vr.EntryID
+            WHERE vrd.LotNo IS NOT NULL AND vrd.LotNo <> '0'
+              AND (ISNULL(vrd.RcvdQty, 0) - ISNULL(vrd.IssQty, 0) - ISNULL(vrd.Wastage, 0) - ISNULL(vrd.ReWorkQty, 0)) > 0
+              AND ISNULL(vrd.Opening_RefID, 0) = 0
+              AND NOT EXISTS (SELECT 1 FROM dbo.VendIssdDetail vi2 WITH (NOLOCK) WHERE vi2.Rcvd_RefID = vrd.EntryID)
+        ),
+        Agg AS (
+            SELECT rr.LotNo, MAX(rr.OrderNo) AS OrderNo, MAX(rr.ItemCode) AS ItemCode,
+                   MAX(rr.ProcessID) AS ProcessID, MAX(rr.DT) AS LastDT, SUM(rr.Qty) AS Qty
+            FROM RunRows rr
+            WHERE NOT EXISTS (SELECT 1 FROM #RClosedLots cl WHERE cl.LotNo = rr.LotNo)
+              AND (@FromBound IS NULL OR rr.DT >= @FromBound)
+              AND (@ToBoundExcl IS NULL OR rr.DT < @ToBoundExcl)
+            GROUP BY rr.LotNo
+        )
+        SELECT TOP 2000
+            CAST(a.LotNo AS VARCHAR(100)) AS RefNo,
+            CAST(ISNULL(a.OrderNo, '') AS VARCHAR(100)) AS SecondaryRef,
+            CAST(ISNULL(co.CustCode, '') AS VARCHAR(150)) AS PartyOrLocation,
+            CAST(ISNULL(a.ItemCode, '') AS VARCHAR(100)) AS ItemCode,
+            CAST(ISNULL(i.ItemName, '') AS VARCHAR(250)) AS ItemName,
+            CAST(ISNULL(p.Description, '') AS VARCHAR(150)) AS ProcessOrStatus,
+            a.LastDT AS ActivityDT,
+            a.Qty,
+            CAST(COALESCE(NULLIF(lcr.CumRate, 0), CAST(ISNULL(i.FillingPrice, 0) AS DECIMAL(18, 4)), 0) AS DECIMAL(18, 4)) AS UnitRate,
+            a.Qty * CAST(COALESCE(NULLIF(lcr.CumRate, 0), CAST(ISNULL(i.FillingPrice, 0) AS DECIMAL(18, 4)), 0) AS DECIMAL(18, 4)) AS TotalValue
+        FROM Agg a
+        LEFT JOIN #RUnshipped uo ON a.OrderNo = uo.OrderNo
+        LEFT JOIN #RCumRate lcr ON a.LotNo = lcr.LotNo
+        LEFT JOIN dbo.FCustomerOrders co WITH (NOLOCK) ON a.OrderNo = co.OrderNo
+        LEFT JOIN dbo.Items i WITH (NOLOCK) ON a.ItemCode = i.ItemID
+        LEFT JOIN dbo.Processes p WITH (NOLOCK) ON a.ProcessID = p.ProcessID
+        WHERE (
+            (@RowKey = 'A5_OpenStockLots'        AND ISNULL(a.OrderNo, '') IN ('Stock-Order', 'Stock-OrderIss', 'Stock', ''))
+         OR (@RowKey = 'A6_RunningAgainstOrders' AND ISNULL(a.OrderNo, '') NOT IN ('Stock-Order', 'Stock-OrderIss', 'Stock', '') AND uo.OrderNo IS NOT NULL)
+        )
+        ORDER BY TotalValue DESC;
+        RETURN;
+    END
+
+    IF @RowKey IN ('B1_OpenMakerPO_Orders', 'B2_OpenMakerPO_Stock', 'B3_OverdueMakerPO_Orders', 'B4_OverdueMakerPO_Stock')
+    BEGIN
+        SELECT TOP 2000
+            CAST(ISNULL(v.MasterPONo, v.RecieptID) AS VARCHAR(100)) AS RefNo,
+            CAST(ISNULL(v.OrderNo, '') AS VARCHAR(100)) AS SecondaryRef,
+            CAST(ISNULL(v.VenderName, '') AS VARCHAR(150)) AS PartyOrLocation,
+            CAST(ISNULL(v.ItemCode, '') AS VARCHAR(100)) AS ItemCode,
+            CAST(ISNULL(i.ItemName, '') AS VARCHAR(250)) AS ItemName,
+            CAST(CASE WHEN v.ReturnDT < @Today THEN 'Overdue' ELSE 'On Schedule' END AS VARCHAR(150)) AS ProcessOrStatus,
+            v.ReturnDT AS ActivityDT,
+            CAST(ISNULL(v.Qty, 0) AS DECIMAL(18, 2)) AS Qty,
+            CAST(ISNULL(v.Rate, 0) AS DECIMAL(18, 4)) AS UnitRate,
+            CAST(ISNULL(v.Qty, 0) AS DECIMAL(18, 2)) * CAST(ISNULL(v.Rate, 0) AS DECIMAL(18, 4)) AS TotalValue
+        FROM dbo.VItemOpenPOs v WITH (NOLOCK)
+        LEFT JOIN dbo.Items i WITH (NOLOCK) ON v.ItemCode = i.ItemID
+        WHERE v.Qty > 0
+          AND (
+              (@RowKey = 'B1_OpenMakerPO_Orders'    AND ISNULL(v.OrderNo, '') NOT IN ('Stock-Order', 'Stock-OrderIss', 'Stock', ''))
+           OR (@RowKey = 'B2_OpenMakerPO_Stock'     AND ISNULL(v.OrderNo, '') IN ('Stock-Order', 'Stock-OrderIss', 'Stock', ''))
+           OR (@RowKey = 'B3_OverdueMakerPO_Orders' AND ISNULL(v.OrderNo, '') NOT IN ('Stock-Order', 'Stock-OrderIss', 'Stock', '') AND v.ReturnDT < @Today)
+           OR (@RowKey = 'B4_OverdueMakerPO_Stock'  AND ISNULL(v.OrderNo, '') IN ('Stock-Order', 'Stock-OrderIss', 'Stock', '') AND v.ReturnDT < @Today)
+          )
+        ORDER BY v.ReturnDT ASC, TotalValue DESC;
+        RETURN;
+    END
+
+    IF @RowKey IN ('C1_LahoreStore_SemiFinish', 'C3_LahoreStore_RejRework', 'C4_SFMGoods')
+    BEGIN
+        DECLARE @TargetStoreId INT = CASE @RowKey
+            WHEN 'C1_LahoreStore_SemiFinish' THEN (SELECT TOP 1 EntryID FROM dbo.Stores WITH (NOLOCK) WHERE StoreName = 'Lahore Store (Semi-Finish)' OR EntryID = 1013 ORDER BY CASE WHEN StoreName = 'Lahore Store (Semi-Finish)' THEN 0 ELSE 1 END)
+            WHEN 'C3_LahoreStore_RejRework'  THEN (SELECT TOP 1 EntryID FROM dbo.Stores WITH (NOLOCK) WHERE StoreName = 'Lahore Store (Rej/Rework)' OR EntryID = 1014 ORDER BY CASE WHEN StoreName = 'Lahore Store (Rej/Rework)' THEN 0 ELSE 1 END)
+            WHEN 'C4_SFMGoods'               THEN (SELECT TOP 1 EntryID FROM dbo.Stores WITH (NOLOCK) WHERE StoreName = 'SFM Goods' OR EntryID = 3 ORDER BY CASE WHEN StoreName = 'SFM Goods' THEN 0 ELSE 1 END)
+        END;
+
+        SELECT TOP 2000
+            CAST(ISNULL(soo.LotNo_Manual, CAST(soo.EntryID AS VARCHAR(50))) AS VARCHAR(100)) AS RefNo,
+            CAST(ISNULL(vs.StoreName, '') AS VARCHAR(100)) AS SecondaryRef,
+            CAST(CONCAT(ISNULL(vs.RackNo, ''), CASE WHEN ISNULL(vs.ShelfNo, '') <> '' THEN ' / ' + vs.ShelfNo ELSE '' END) AS VARCHAR(150)) AS PartyOrLocation,
+            CAST(ISNULL(soo.ItemID, '') AS VARCHAR(100)) AS ItemCode,
+            CAST(ISNULL(i.ItemName, '') AS VARCHAR(250)) AS ItemName,
+            CAST(ISNULL(p.Description, 'Semi-Finish') AS VARCHAR(150)) AS ProcessOrStatus,
+            soo.DTEntry AS ActivityDT,
+            CAST(soo.Qty - ISNULL(iss.QtyIssd, 0) AS DECIMAL(18, 2)) AS Qty,
+            CAST(ISNULL(i.FillingPrice, 0) AS DECIMAL(18, 4)) AS UnitRate,
+            CAST(soo.Qty - ISNULL(iss.QtyIssd, 0) AS DECIMAL(18, 2)) * CAST(ISNULL(i.FillingPrice, 0) AS DECIMAL(18, 4)) AS TotalValue
+        FROM dbo.StockOrderOpening soo WITH (NOLOCK)
+        LEFT JOIN (SELECT SOO_RefID, SUM(ISNULL(QtyIssd, 0)) AS QtyIssd FROM dbo.StockOrderOpening_Issuance WITH (NOLOCK) GROUP BY SOO_RefID) iss ON soo.EntryID = iss.SOO_RefID
+        INNER JOIN dbo.VStoreShelfs vs WITH (NOLOCK) ON soo.Shelf_RefID = vs.EntryID
+        LEFT JOIN dbo.Items i WITH (NOLOCK) ON soo.ItemID = i.ItemID
+        LEFT JOIN dbo.Processes p WITH (NOLOCK) ON soo.ProcessID = p.ProcessID
+        WHERE (soo.Qty - ISNULL(iss.QtyIssd, 0)) > 0
+          AND vs.Store_RefID = @TargetStoreId
+        ORDER BY TotalValue DESC;
+        RETURN;
+    END
+
+    IF @RowKey = 'C2_LahoreStore_Finished'
+    BEGIN
+        DECLARE @FinishStoreId INT = (SELECT TOP 1 EntryID FROM dbo.Stores WITH (NOLOCK) WHERE StoreName = 'Lahore Store (Finish)' OR EntryID = 1012 ORDER BY CASE WHEN StoreName = 'Lahore Store (Finish)' THEN 0 ELSE 1 END);
+
+        SELECT TOP 2000
+            CAST(ISNULL(v.RackNo, '') AS VARCHAR(100)) AS RefNo,
+            CAST(ISNULL(v.StoreName, '') AS VARCHAR(100)) AS SecondaryRef,
+            CAST(CONCAT(ISNULL(v.RackNo, ''), CASE WHEN ISNULL(v.ShelfNo, '') <> '' THEN ' / ' + v.ShelfNo ELSE '' END) AS VARCHAR(150)) AS PartyOrLocation,
+            CAST(ISNULL(v.ItemID, '') AS VARCHAR(100)) AS ItemCode,
+            CAST(ISNULL(i.ItemName, '') AS VARCHAR(250)) AS ItemName,
+            CAST('Finished Stock' AS VARCHAR(150)) AS ProcessOrStatus,
+            CAST(NULL AS DATETIME) AS ActivityDT,
+            CAST(ISNULL(v.NetQty, 0) AS DECIMAL(18, 2)) AS Qty,
+            CAST(ISNULL(i.ReadyFinishPrice, 0) AS DECIMAL(18, 4)) AS UnitRate,
+            CAST(ISNULL(v.NetQty, 0) AS DECIMAL(18, 2)) * CAST(ISNULL(i.ReadyFinishPrice, 0) AS DECIMAL(18, 4)) AS TotalValue
+        FROM dbo.VItemsWithShelfWiseStock v WITH (NOLOCK)
+        LEFT JOIN dbo.Items i WITH (NOLOCK) ON v.ItemID = i.ItemID
+        WHERE v.NetQty > 0
+          AND v.Store_RefID = @FinishStoreId
+        ORDER BY TotalValue DESC;
+        RETURN;
+    END
+
+    IF @RowKey = 'C5_RawMaterial'
+    BEGIN
+        SELECT TOP 2000
+            CAST(ISNULL(RMID1, '') AS VARCHAR(100)) AS RefNo,
+            CAST(ISNULL(Unit, '') AS VARCHAR(100)) AS SecondaryRef,
+            CAST(ISNULL(GroupName, '') AS VARCHAR(150)) AS PartyOrLocation,
+            CAST(ISNULL(RMID1, '') AS VARCHAR(100)) AS ItemCode,
+            CAST(ISNULL(RMName, '') AS VARCHAR(250)) AS ItemName,
+            CAST('Raw Material' AS VARCHAR(150)) AS ProcessOrStatus,
+            CAST(NULL AS DATETIME) AS ActivityDT,
+            CAST(ISNULL(QtyInStock, 0) AS DECIMAL(18, 2)) AS Qty,
+            CAST(CASE WHEN ISNULL(AvgRate, 0) > 0 THEN AvgRate ELSE ISNULL(Rate, 0) END AS DECIMAL(18, 4)) AS UnitRate,
+            CAST(ISNULL(QtyInStock, 0) AS DECIMAL(18, 2))
+                * CAST(CASE WHEN ISNULL(AvgRate, 0) > 0 THEN AvgRate ELSE ISNULL(Rate, 0) END AS DECIMAL(18, 4)) AS TotalValue
+        FROM dbo.VRM WITH (NOLOCK)
+        WHERE QtyInStock > 0
+        ORDER BY TotalValue DESC;
+        RETURN;
+    END
+END
+GO
+
+
+
+
+
+-- ============================================================================
+-- APPENDED: Fix_CustomPaymentStatus_GatePassDependency_2027-01-02.sql
+-- ============================================================================
+-- ====================================================================================================
+-- Standalone Migration: Strict GatePassNo Dependency for Custom Payment Status
+-- Date: 2027-01-02
+-- Database-independent & 100% Idempotent (no USE statement)
+--
+-- Objects updated:
+--   1. View:        dbo.VPaymentsRcvd
+--      Replaces hardcoded (0 AS FreeSamples, 'MyGPNo' AS GatePassNo) with the parent invoice's
+--      real dbo.CustomInvoice.FreeSamples and dbo.CustomInvoice.GatePassNo so payment rows can
+--      never appear orphaned without their invoice header.
+--   2. Stored Proc: dbo.SP_PaymentStatus
+--      Filters strictly on ISNULL(LTRIM(RTRIM(GatePassNo)), '') <> '' across all 6 branches.
+-- ====================================================================================================
+
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER VIEW dbo.VPaymentsRcvd
+AS
+SELECT     TOP 100 PERCENT dbo.CustomInvoice.CustomInvoice, dbo.FCustPayments.DT, dbo.FCustPayments.Description, dbo.CustomInvoice.CustCode,
+                      dbo.CustomInvoice.Country, '' AS Orders, '' AS Proformas, '' AS FormE, dbo.FCustPayments.FDBCNo, dbo.FCustPayments.DT AS FDBCDT,
+                      1 AS EntryType, dbo.FCustPayments.EntryID, dbo.FCustPayments.BankID, dbo.BankList.Bank, dbo.BankList.Branch, '' AS AccNo,
+                      dbo.FCustPayments.CustomPayment, dbo.FCustPayments.AdvEntryID, dbo.CustomInvoice.DT AS InvoiceDT,
+                      dbo.FCustPayments.AmtRcvd AS TotalCommercialAmt, 0 AS TotalCommercialAmtRcvd, 0 AS CommercialAmtToRcv, 0 AS TotalCustomAmt,
+                      0 AS TotalCustomAmtRcvd, 0 AS CustomAmtToRcv, dbo.FCustPayments.PRCVchrNo, dbo.FCustPayments.ExchRate, AWBNoDT,
+                      CustomInvoice.PaymentTerms, PaymentDays, Curr,
+                      ISNULL(dbo.CustomInvoice.FreeSamples, 0) AS FreeSamples,
+                      ISNULL(dbo.CustomInvoice.GatePassNo, '') AS GatePassNo
+FROM         dbo.FCustPayments INNER JOIN
+                      dbo.CustomInvoice ON dbo.FCustPayments.CustomInvoice = dbo.CustomInvoice.CustomInvoice INNER JOIN
+                      dbo.BankList ON dbo.FCustPayments.BankID = dbo.BankList.BankID INNER JOIN
+                      dbo.ForeignCustomers ON dbo.CustomInvoice.CustCode = dbo.ForeignCustomers.CustCode
+                                          AND dbo.CustomInvoice.Country = dbo.ForeignCustomers.Country;
+GO
+
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [dbo].[SP_PaymentStatus]
+    @CustCode VARCHAR(50) = NULL,
+    @Status INT = 2,
+    @CustomPayments BIT = 0
+AS
+/*
+@Status
+0=Unpaid
+1=Paid
+2=All
+*/
+IF @CustomPayments = 1
+BEGIN
+    IF @Status = 0
+        SELECT * FROM VPaymentStatus
+        WHERE FreeSamples = 0 AND ISNULL(LTRIM(RTRIM(GatePassNo)), '') <> ''
+          AND (CustCode = @CustCode OR @CustCode IS NULL)
+          AND CustomPayment <> 0
+          AND CustomInvoice IN (SELECT CustomInvoice FROM VrptCustomInvoice WHERE TotalCustomAmtToRcv > 0)
+        ORDER BY CustomInvoice, EntryType, DT, EntryID;
+    ELSE IF @Status = 1
+        SELECT * FROM VPaymentStatus
+        WHERE FreeSamples = 0 AND ISNULL(LTRIM(RTRIM(GatePassNo)), '') <> ''
+          AND (CustCode = @CustCode OR @CustCode IS NULL)
+          AND CustomPayment <> 0
+          AND CustomInvoice IN (SELECT CustomInvoice FROM VrptCustomInvoice WHERE TotalCustomAmtToRcv <= 0)
+        ORDER BY CustomInvoice, EntryType, DT, EntryID;
+    ELSE IF @Status = 2
+        SELECT * FROM VPaymentStatus
+        WHERE FreeSamples = 0 AND ISNULL(LTRIM(RTRIM(GatePassNo)), '') <> ''
+          AND (CustCode = @CustCode OR @CustCode IS NULL)
+          AND CustomPayment <> 0
+        ORDER BY CustomInvoice, EntryType, DT, EntryID;
+END
+ELSE
+BEGIN
+    IF @Status = 0
+        SELECT * FROM VPaymentStatus
+        WHERE FreeSamples = 0 AND ISNULL(LTRIM(RTRIM(GatePassNo)), '') <> ''
+          AND (CustCode = @CustCode OR @CustCode IS NULL)
+          AND CustomPayment <> 1
+          AND CustomInvoice IN (SELECT CustomInvoice FROM VrptCustomInvoice WHERE TotalCommercialAmtToRcv > 0)
+        ORDER BY CustomInvoice, EntryType, DT, EntryID;
+    ELSE IF @Status = 1
+        SELECT * FROM VPaymentStatus
+        WHERE FreeSamples = 0 AND ISNULL(LTRIM(RTRIM(GatePassNo)), '') <> ''
+          AND (CustCode = @CustCode OR @CustCode IS NULL)
+          AND CustomPayment <> 1
+          AND CustomInvoice IN (SELECT CustomInvoice FROM VrptCustomInvoice WHERE TotalCommercialAmtToRcv <= 0)
+        ORDER BY CustomInvoice, EntryType, DT, EntryID;
+    ELSE IF @Status = 2
+        SELECT * FROM VPaymentStatus
+        WHERE FreeSamples = 0 AND ISNULL(LTRIM(RTRIM(GatePassNo)), '') <> ''
+          AND (CustCode = @CustCode OR @CustCode IS NULL)
+          AND CustomPayment <> 1
+        ORDER BY CustomInvoice, EntryType, DT, EntryID;
+END
+GO

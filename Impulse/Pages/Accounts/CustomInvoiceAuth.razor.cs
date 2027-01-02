@@ -119,6 +119,14 @@ namespace Impulse.Pages.Accounts
         // Legacy LV_ItemCheck: checking a row selects it and opens the exchange-rate editor
         private void OnRowChecked(CustomInvoiceAuthItemModel item, ChangeEventArgs e)
         {
+            if (!item.HasGatePass)
+            {
+                item.IsChecked = false;
+                NotificationServiceManager.ShowWarning("Gate Pass No. Required",
+                    $"Invoice '{item.CustomInvoice}' does not have a Gate Pass No. Please enter Gate Pass No. on the Custom Invoice first.");
+                return;
+            }
+
             item.IsChecked = e.Value is bool isChecked && isChecked;
             if (item.IsChecked)
                 BeginRateEdit(item);
@@ -127,6 +135,14 @@ namespace Impulse.Pages.Accounts
         // Legacy LV_DblClick: open the inline exchange-rate editor (txtDesc) for the row
         private void BeginRateEdit(CustomInvoiceAuthItemModel item)
         {
+            if (!item.HasGatePass)
+            {
+                item.IsChecked = false;
+                NotificationServiceManager.ShowWarning("Gate Pass No. Required",
+                    $"Invoice '{item.CustomInvoice}' does not have a Gate Pass No. Please enter Gate Pass No. on the Custom Invoice first.");
+                return;
+            }
+
             foreach (var other in allItems.Where(x => x.IsEditingRate && x != item))
                 other.IsEditingRate = false;
 
@@ -184,6 +200,8 @@ namespace Impulse.Pages.Accounts
                     ("Country", false) => allItems.OrderByDescending(x => x.Country),
                     ("Invoice", true) => allItems.OrderBy(x => x.CustomInvoice),
                     ("Invoice", false) => allItems.OrderByDescending(x => x.CustomInvoice),
+                    ("GatePassNo", true) => allItems.OrderBy(x => x.GatePassNo),
+                    ("GatePassNo", false) => allItems.OrderByDescending(x => x.GatePassNo),
                     ("DT", false) => allItems.OrderByDescending(x => x.DT),
                     ("Amt", true) => allItems.OrderBy(x => x.TotalCustomAmt),
                     ("Amt", false) => allItems.OrderByDescending(x => x.TotalCustomAmt),
@@ -212,6 +230,14 @@ namespace Impulse.Pages.Accounts
             if (checkedItems.Count == 0)
             {
                 NotificationServiceManager.ShowWarning("No Invoices Selected", "Please check at least one invoice to authorize.");
+                return;
+            }
+
+            var missingGatePassItems = checkedItems.Where(x => !x.HasGatePass).ToList();
+            if (missingGatePassItems.Count > 0)
+            {
+                NotificationServiceManager.ShowError("Gate Pass No. Required",
+                    $"Cannot authorize invoice(s) without Gate Pass No.: {string.Join(", ", missingGatePassItems.Select(x => x.CustomInvoice))}");
                 return;
             }
 

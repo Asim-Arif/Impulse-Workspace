@@ -34,6 +34,7 @@
                         <label class="form-label fw-bold text-secondary mb-1">Customer</label>
                         <BlazoredTypeahead SearchMethod="SearchCustomers"
                                            EnableDropDown="true"
+                                           MaximumSuggestions="1000"
                                            TValue="CustomerLookupModel"
                                            TItem="CustomerLookupModel"
                                            Value="SelectedCustomer"
@@ -84,6 +85,7 @@
                         <label class="form-label fw-bold text-secondary mb-1">Custom Invoice</label>
                         <BlazoredTypeahead SearchMethod="SearchInvoices"
                                            EnableDropDown="true"
+                                           MaximumSuggestions="1000"
                                            TValue="string"
                                            TItem="string"
                                            Value="PaymentModel.CustomInvoice"
@@ -97,8 +99,34 @@
                                 @invResult
                             </ResultTemplate>
                         </BlazoredTypeahead>
+                        @if (!string.IsNullOrWhiteSpace(PaymentModel.CustomInvoice))
+                        {
+                            <div class="mt-1 small">
+                                <span class="text-secondary fw-semibold">Gate Pass No.: </span>
+                                @if (IsGatePassMissing)
+                                {
+                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                        <i class="fas fa-ban me-1"></i>Missing
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                        <i class="fas fa-check-circle me-1"></i>@SelectedInvoiceGatePassNo
+                                    </span>
+                                }
+                            </div>
+                        }
                     </div>
                 </div>
+
+                @if (IsGatePassMissing)
+                {
+                    <div class="alert alert-danger py-2 mb-3" role="alert">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        <strong>Payment receiving blocked:</strong> Invoice <strong>@PaymentModel.CustomInvoice</strong> does not have a Gate Pass No. Please enter Gate Pass No. on the Custom Invoice first.
+                    </div>
+                }
 
                 <div class="row g-3 mb-3">
                     <div class="col-md-4">
@@ -127,7 +155,7 @@
                         <button type="button" class="btn btn-outline-secondary me-2" @onclick="GoBack">
                             <i class="fas fa-times me-1"></i> Cancel
                         </button>
-                        <button type="submit" class="btn btn-success fw-bold px-4" disabled="@IsLoading">
+                        <button type="submit" class="btn btn-success fw-bold px-4" disabled="@(IsLoading || IsGatePassMissing)">
                             <i class="fas fa-check me-1"></i> Receive
                         </button>
                     </div>

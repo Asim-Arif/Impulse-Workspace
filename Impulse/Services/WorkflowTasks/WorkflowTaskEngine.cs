@@ -610,6 +610,9 @@ namespace Impulse.Services.WorkflowTasks
                     }
                 });
 
+                await _auditLog.LogActionAsync("Export", "FCustomerOrders", orderNo, "Approve",
+                    $"Authorized customer order {orderNo} by {authorizedByUserName}");
+
                 return true;
             }
             catch (Exception ex)
@@ -833,6 +836,9 @@ namespace Impulse.Services.WorkflowTasks
                     }
                 }
 
+                await _auditLog.LogActionAsync("Accounts", "Vouchers_Main", vchrNo, "Approve",
+                    $"Approved voucher deletion {vchrNo}: {directorRemarks}");
+
                 return true;
             }
             catch (Exception ex)
@@ -884,6 +890,9 @@ namespace Impulse.Services.WorkflowTasks
                         _logger.LogError(notifEx, "Failed to send rejection notification to originator '{Originator}' for Voucher #{VchrNo}", originator, vchrNo);
                     }
                 }
+
+                await _auditLog.LogActionAsync("Accounts", "Vouchers_Main", vchrNo, "Reject",
+                    $"Rejected voucher deletion {vchrNo}: {rejectionReason}");
 
                 return true;
             }
@@ -1082,6 +1091,9 @@ namespace Impulse.Services.WorkflowTasks
                     }
                 }
 
+                await _auditLog.LogActionAsync("Payroll", "AttendanceWorkflow", $"TASK-{taskId}", "Approve",
+                    $"Approved attendance workflow task #{taskId}: {directorRemarks}");
+
                 return true;
             }
             catch (Exception ex)
@@ -1127,6 +1139,9 @@ namespace Impulse.Services.WorkflowTasks
                         _logger.LogError(notifEx, "Failed to send rejection notification to originator '{Originator}' for task #{TaskId}", request.OriginatorUserName, taskId);
                     }
                 }
+
+                await _auditLog.LogActionAsync("Payroll", "AttendanceWorkflow", $"TASK-{taskId}", "Reject",
+                    $"Rejected attendance workflow task #{taskId}: {rejectionReason}");
 
                 return true;
             }
@@ -1300,6 +1315,9 @@ namespace Impulse.Services.WorkflowTasks
                     }
                 }
 
+                await _auditLog.LogActionAsync("Production", "MakerItemRateWorkflow", $"TASK-{taskId}", "Approve",
+                    $"Approved maker item rate change task #{taskId}: {directorRemarks}");
+
                 return true;
             }
             catch (Exception ex)
@@ -1344,6 +1362,9 @@ namespace Impulse.Services.WorkflowTasks
                         _logger.LogError(notifEx, "Failed to send rate rejection notification to originator '{Originator}' for task #{TaskId}", request.OriginatorUserName, taskId);
                     }
                 }
+
+                await _auditLog.LogActionAsync("Production", "MakerItemRateWorkflow", $"TASK-{taskId}", "Reject",
+                    $"Rejected maker item rate change task #{taskId}: {rejectionReason}");
 
                 return true;
             }
@@ -1547,6 +1568,9 @@ namespace Impulse.Services.WorkflowTasks
                     }
                 }
 
+                await _auditLog.LogActionAsync("Production", "VendRcvdDetail", $"REQ-{requestId}", "Approve",
+                    $"Approved lot receiving deletion request #{requestId}: {directorRemarks}");
+
                 return true;
             }
             catch (Exception ex)
@@ -1613,6 +1637,9 @@ namespace Impulse.Services.WorkflowTasks
                         }
                     }
                 }
+
+                await _auditLog.LogActionAsync("Production", "VendRcvdDetail", $"REQ-{requestId}", "Reject",
+                    $"Rejected lot receiving deletion request #{requestId}: {rejectionReason}");
 
                 return true;
             }
@@ -1777,6 +1804,9 @@ namespace Impulse.Services.WorkflowTasks
                     }
                 }
 
+                await _auditLog.LogActionAsync("Production", "VendIssdDetail", $"REQ-{requestId}", "Approve",
+                    $"Approved production issuance deletion request #{requestId}: {directorRemarks}");
+
                 return true;
             }
             catch (Exception ex)
@@ -1843,6 +1873,9 @@ namespace Impulse.Services.WorkflowTasks
                         }
                     }
                 }
+
+                await _auditLog.LogActionAsync("Production", "VendIssdDetail", $"REQ-{requestId}", "Reject",
+                    $"Rejected production issuance deletion request #{requestId}: {rejectionReason}");
 
                 return true;
             }
@@ -1992,6 +2025,9 @@ namespace Impulse.Services.WorkflowTasks
                     }
                 }
 
+                await _auditLog.LogActionAsync("Production", "SkipProcessRequest", $"REQ-{requestId}", "Approve",
+                    $"Approved skip-process request #{requestId}: {directorRemarks}");
+
                 return true;
             }
             catch (Exception ex)
@@ -2058,6 +2094,9 @@ namespace Impulse.Services.WorkflowTasks
                         }
                     }
                 }
+
+                await _auditLog.LogActionAsync("Production", "SkipProcessRequest", $"REQ-{requestId}", "Reject",
+                    $"Rejected skip-process request #{requestId}: {rejectionReason}");
 
                 return true;
             }

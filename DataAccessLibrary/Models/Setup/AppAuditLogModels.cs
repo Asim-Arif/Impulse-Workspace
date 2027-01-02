@@ -10,6 +10,7 @@ namespace DataAccessLibrary.Models.Setup
         public string UserName { get; set; } = string.Empty;
         public string? MachineName { get; set; }
         public string Module { get; set; } = string.Empty;
+        public string? ScreenName { get; set; }
         public string TableName { get; set; } = string.Empty;
         public string RecordKey { get; set; } = string.Empty;
         public string Action { get; set; } = string.Empty; // Create, Update, Delete, Approve, Reject, Cancel
@@ -24,6 +25,7 @@ namespace DataAccessLibrary.Models.Setup
         public DateTime? DateTo { get; set; }
         public string? UserName { get; set; }
         public string? Module { get; set; }
+        public string? ScreenName { get; set; }
         public string? Action { get; set; }
         public string? TableName { get; set; }
         public string? SearchText { get; set; }

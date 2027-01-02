@@ -140,6 +140,7 @@
                                     <th class="sortable" @onclick='() => SortBy("Customer")'>Customer <i class="fas @GetSortIcon("Customer")"></i></th>
                                     <th class="sortable" @onclick='() => SortBy("Country")'>Country <i class="fas @GetSortIcon("Country")"></i></th>
                                     <th class="sortable" @onclick='() => SortBy("Invoice")'>Invoice # <i class="fas @GetSortIcon("Invoice")"></i></th>
+                                    <th class="sortable" @onclick='() => SortBy("GatePassNo")'>Gate Pass # <i class="fas @GetSortIcon("GatePassNo")"></i></th>
                                     <th class="sortable" @onclick='() => SortBy("DT")'>Invoice DT <i class="fas @GetSortIcon("DT")"></i></th>
                                     <th class="sortable text-end" @onclick='() => SortBy("Amt")'>Invoice Amt <i class="fas @GetSortIcon("Amt")"></i></th>
                                     <th class="sortable text-end" @onclick='() => SortBy("Rate")'>Exch. Rate <i class="fas @GetSortIcon("Rate")"></i></th>
@@ -153,14 +154,30 @@
                                     @foreach (var item in SortedItems)
                                     {
                                         var rowItem = item;
-                                        <tr @key="rowItem.CustomInvoice" class="clickable-row" @ondblclick="() => BeginRateEdit(rowItem)" title="Check the row or double-click to enter the exchange rate">
+                                        <tr @key="rowItem.CustomInvoice"
+                                            class="clickable-row"
+                                            style="@(!rowItem.HasGatePass ? "background-color: #fff5f5;" : "")"
+                                            @ondblclick="() => BeginRateEdit(rowItem)"
+                                            title="@(rowItem.HasGatePass ? "Check the row or double-click to enter the exchange rate" : "Gate Pass No. is required before authorizing this invoice")">
                                             <td class="text-center">
-                                                <input class="form-check-input" type="checkbox" checked="@rowItem.IsChecked" @onchange="(e) => OnRowChecked(rowItem, e)" />
+                                                <input class="form-check-input" type="checkbox" checked="@rowItem.IsChecked" disabled="@(!rowItem.HasGatePass)" @onchange="(e) => OnRowChecked(rowItem, e)" />
                                             </td>
                                             <td>@(index++)</td>
                                             <td>@rowItem.CustCode</td>
                                             <td>@rowItem.Country</td>
                                             <td>@rowItem.CustomInvoice</td>
+                                            <td>
+                                                @if (rowItem.HasGatePass)
+                                                {
+                                                    @rowItem.GatePassNo
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                                        <i class="fas fa-ban me-1"></i>Missing Gate Pass
+                                                    </span>
+                                                }
+                                            </td>
                                             <td>@rowItem.DT?.ToString("dd-MMM-yyyy")</td>
                                             <td class="text-end">@($"{rowItem.Curr} {rowItem.TotalCustomAmt:N2}")</td>
                                             <td class="text-end">
@@ -183,7 +200,7 @@
                                 else
                                 {
                                     <tr>
-                                        <td colspan="9" class="text-center py-4 text-muted">
+                                        <td colspan="10" class="text-center py-4 text-muted">
                                             <i class="fas fa-inbox fa-2x mb-2 text-light"></i>
                                             <p class="mb-0">No invoices pending authorization found matching your filters.</p>
                                         </td>
@@ -194,6 +211,10 @@
                     </div>
                     <div class="card-footer bg-white border-0 py-2 text-muted" style="font-size: 0.8rem;">
                         Total Records: @allItems.Count &nbsp;|&nbsp; Selected: @allItems.Count(x => x.IsChecked)
+                        @if (allItems.Any(x => !x.HasGatePass))
+                        {
+                            <span>&nbsp;|&nbsp; <span class="text-danger fw-semibold"><i class="fas fa-ban me-1"></i>Blocked (No Gate Pass): @allItems.Count(x => !x.HasGatePass)</span></span>
+                        }
                     </div>
                 </div>
             }

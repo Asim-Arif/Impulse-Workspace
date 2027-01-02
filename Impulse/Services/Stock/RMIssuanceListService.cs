@@ -3,16 +3,19 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Stock;
 using DataAccessLibrary.Models.ViewModels.Stock;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services.Stock
 {
     public class RMIssuanceListService : IRMIssuanceListService
     {
         private readonly IRMIssuanceListDataAccess _dataAccess;
+        private readonly IAuditLogService _auditLog;
 
-        public RMIssuanceListService(IRMIssuanceListDataAccess dataAccess)
+        public RMIssuanceListService(IRMIssuanceListDataAccess dataAccess, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
+            _auditLog = auditLog;
         }
 
         public async Task<IEnumerable<RMGroupLookupModel>> GetRMGroupsAsync()
@@ -40,7 +43,10 @@ namespace Impulse.Services.Stock
 
         public async Task<bool> DeleteIssuanceAsync(string issNo)
         {
-            return await _dataAccess.DeleteIssuanceAsync(issNo);
+            var ok = await _dataAccess.DeleteIssuanceAsync(issNo);
+            if (ok)
+                await _auditLog.LogDeleteAsync("Stock", "RMIssuance", issNo, new { IssNo = issNo }, $"Deleted RM issuance #{issNo}");
+            return ok;
         }
     }
 }

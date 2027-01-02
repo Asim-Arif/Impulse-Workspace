@@ -120,7 +120,7 @@
                                             <td class="cps-ellipsis text-secondary fw-normal" title="@item.Orders">@item.Orders</td>
                                             <td class="cps-ellipsis fw-normal" title="@item.FormE">@item.FormE</td>
                                             <td class="cps-ellipsis fw-normal" title="@item.FDBCNo">@item.FDBCNo</td>
-                                            <td class="text-nowrap fw-normal">@(item.FDBCDT?.ToString("dd-MMM-yyyy"))</td>
+                                            <td class="text-nowrap fw-normal">@(item.FDBCDT.HasValue && item.FDBCDT.Value.Year > 1900 ? item.FDBCDT.Value.ToString("dd-MMM-yyyy") : "")</td>
                                             <td class="text-nowrap fw-normal">@(item.DT?.ToString("dd-MMM-yyyy"))</td>
                                             <td class="text-end text-nowrap cps-num">@item.TotalCustomAmt.ToString("N0")</td>
                                             <td class="text-end text-nowrap cps-num" style="@(item.CustomAmtToRcv > 0 ? "color: #dc2626;" : "")">@item.CustomAmtToRcv.ToString("N0")</td>
@@ -136,6 +136,18 @@
                                             <td colspan="4" class="cps-ellipsis fst-italic ps-4 pe-3" title="@paymentLabel">
                                                 <i class="fas fa-level-up-alt fa-rotate-90 text-primary me-2"></i>
                                                 <span class="text-muted">@paymentLabel</span>
+                                                @if (!string.IsNullOrWhiteSpace(item.PRCVchrNo))
+                                                {
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle ms-2 fst-normal" title="PRC Posted: @item.PRCVchrNo">
+                                                        <i class="fas fa-check-circle me-1"></i>PRC: @item.PRCVchrNo
+                                                    </span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-2 fst-normal" title="PRC not yet posted">
+                                                        <i class="fas fa-clock me-1"></i>PRC Pending
+                                                    </span>
+                                                }
                                             </td>
                                             <td class="cps-ellipsis" title="@item.FDBCNo">@item.FDBCNo</td>
                                             <td class="text-nowrap"></td>

@@ -1,6 +1,7 @@
 using DataAccessLibrary.Interface.Accounts;
 using DataAccessLibrary.Models.ViewModels.Accounts;
 using DataAccessLibrary.Models.ViewModels.Export;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services
 {
@@ -9,12 +10,18 @@ namespace Impulse.Services
         private readonly ICustomInvoiceAuthDataAccess _dataAccess;
         private readonly IDBHelperService _dbHelper;
         private readonly IAuditService _auditService;
+        private readonly IAuditLogService _auditLog;
 
-        public CustomInvoiceAuthService(ICustomInvoiceAuthDataAccess dataAccess, IDBHelperService dbHelper, IAuditService auditService)
+        public CustomInvoiceAuthService(
+            ICustomInvoiceAuthDataAccess dataAccess,
+            IDBHelperService dbHelper,
+            IAuditService auditService,
+            IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
             _dbHelper = dbHelper;
             _auditService = auditService;
+            _auditLog = auditLog;
         }
 
         public Task<IEnumerable<CustomerLookupModel>> GetCustomersAsync() => _dataAccess.GetCustomersAsync();
@@ -40,7 +47,18 @@ namespace Impulse.Services
                 MachineName = _auditService.GetClientIpAddress(),
                 Items = items
             };
-            return await _dataAccess.AuthorizeInvoicesAsync(request);
+            int count = await _dataAccess.AuthorizeInvoicesAsync(request);
+            if (count > 0)
+            {
+                var invoiceNos = items.Select(i => i.CustomInvoice).ToList();
+                await _auditLog.LogCreateAsync(
+                    "Accounts",
+                    "CustomInvoiceAuthorization",
+                    string.Join(",", invoiceNos),
+                    new { VoucherDate = voucherDate, SalesAccNo = salesAccNo, Count = count, Invoices = invoiceNos },
+                    $"Authorized {count} custom invoice(s) on {voucherDate:dd-MMM-yyyy}");
+            }
+            return count;
         }
     }
 }

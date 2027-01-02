@@ -55,6 +55,11 @@ namespace Impulse.Services.Export
             return await _dataAccess.GetCustomInvoiceBalanceAsync(customInvoice);
         }
 
+        public async Task<string> GetCustomInvoiceGatePassNoAsync(string customInvoice)
+        {
+            return await _dataAccess.GetCustomInvoiceGatePassNoAsync(customInvoice);
+        }
+
         public async Task<bool> SaveReceivePaymentAsync(ReceivePaymentModel payment)
         {
             bool ok = await _dataAccess.SaveReceivePaymentAsync(payment);

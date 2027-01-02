@@ -110,12 +110,11 @@ namespace DataAccessLibrary.DAC.Dashboard
             try
             {
                 var sf = await db.QueryFirstOrDefaultAsync<(long Qty, decimal Val)>(@"
-                    SELECT ISNULL(SUM(CAST(vrd.RcvdQty - vrd.IssQty AS BIGINT)), 0) AS Qty,
-                           ISNULL(SUM(CAST(vrd.RcvdQty - vrd.IssQty AS DECIMAL(18, 4)) * CAST(COALESCE(NULLIF(i.PriceForCost, 0), ISNULL(i.FillingPrice, 0)) AS DECIMAL(18, 4))), 0) AS Val
-                    FROM dbo.VendRcvdDetail vrd WITH (NOLOCK)
-                    INNER JOIN dbo.VStockOrderOpening soo WITH (NOLOCK) ON vrd.Opening_RefID = soo.EntryID
-                    INNER JOIN dbo.Items i WITH (NOLOCK) ON vrd.ItemCode = i.ItemID
-                    WHERE (vrd.RcvdQty - vrd.IssQty) > 0");
+                    SELECT ISNULL(SUM(CAST(soo.Qty - soo.IssdQty AS BIGINT)), 0) AS Qty,
+                           ISNULL(SUM(CAST(soo.Qty - soo.IssdQty AS DECIMAL(18, 4)) * CAST(COALESCE(NULLIF(i.PriceForCost, 0), ISNULL(i.FillingPrice, 0)) AS DECIMAL(18, 4))), 0) AS Val
+                    FROM dbo.VStockOrderOpening soo WITH (NOLOCK)
+                    INNER JOIN dbo.Items i WITH (NOLOCK) ON soo.ItemID = i.ItemID
+                    WHERE (soo.Qty - soo.IssdQty) > 0");
                 stock.SFStockQty = sf.Qty;
                 stock.SFStockValue = sf.Val;
             }
@@ -395,7 +394,6 @@ namespace DataAccessLibrary.DAC.Dashboard
                            ISNULL(SUM(CAST(Qty - IssdQty AS BIGINT)), 0) AS TotalStock,
                            ISNULL(SUM(CAST(Qty - IssdQty AS DECIMAL(18, 4)) * CAST(COALESCE(NULLIF(Items.PriceForCost, 0), ISNULL(Items.FillingPrice, 0)) AS DECIMAL(18, 4))), 0) AS TotalValue
                     FROM dbo.VStockOrderOpening WITH (NOLOCK)
-                    INNER JOIN (SELECT Opening_RefID FROM dbo.VendRcvdDetail WITH (NOLOCK) GROUP BY Opening_RefID) T1 ON T1.Opening_RefID = VStockOrderOpening.EntryID
                     INNER JOIN dbo.Items WITH (NOLOCK) ON VStockOrderOpening.ItemID = Items.ItemID
                     INNER JOIN dbo.ItemGroups WITH (NOLOCK) ON Items.GroupID = ItemGroups.ID
                     WHERE Qty > IssdQty
@@ -453,7 +451,6 @@ namespace DataAccessLibrary.DAC.Dashboard
                            ISNULL(SUM(CAST(Qty - IssdQty AS BIGINT)), 0) AS TotalStock,
                            ISNULL(SUM(CAST(Qty - IssdQty AS DECIMAL(18, 4)) * CAST(COALESCE(NULLIF(Items.PriceForCost, 0), ISNULL(Items.FillingPrice, 0)) AS DECIMAL(18, 4))), 0) AS TotalValue
                     FROM dbo.VStockOrderOpening WITH (NOLOCK)
-                    INNER JOIN (SELECT Opening_RefID FROM dbo.VendRcvdDetail WITH (NOLOCK) GROUP BY Opening_RefID) T1 ON T1.Opening_RefID = VStockOrderOpening.EntryID
                     INNER JOIN dbo.Items WITH (NOLOCK) ON VStockOrderOpening.ItemID = Items.ItemID
                     WHERE Items.GroupID = @GroupID AND Qty > IssdQty
                     GROUP BY Items.ItemID, Items.ItemName

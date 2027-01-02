@@ -111,9 +111,29 @@ namespace DataAccessLibrary.DAC.Export
             return await db.QueryFirstOrDefaultAsync<decimal>(sql, new { CustomInvoice = customInvoice });
         }
 
+        public async Task<string> GetCustomInvoiceGatePassNoAsync(string customInvoice)
+        {
+            if (string.IsNullOrWhiteSpace(customInvoice))
+                return string.Empty;
+
+            using IDbConnection db = new SqlConnection(_connectionString);
+            string sql = @"SELECT ISNULL(LTRIM(RTRIM(GatePassNo)), '') FROM dbo.CustomInvoice WHERE CustomInvoice = @CustomInvoice";
+            return await db.QueryFirstOrDefaultAsync<string>(sql, new { CustomInvoice = customInvoice }) ?? string.Empty;
+        }
+
         public async Task<bool> SaveReceivePaymentAsync(ReceivePaymentModel payment)
         {
             using IDbConnection db = new SqlConnection(_connectionString);
+            string gatePassNo = await db.QueryFirstOrDefaultAsync<string>(
+                @"SELECT ISNULL(LTRIM(RTRIM(GatePassNo)), '') FROM dbo.CustomInvoice WHERE CustomInvoice = @CustomInvoice",
+                new { payment.CustomInvoice }) ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(gatePassNo))
+            {
+                throw new InvalidOperationException(
+                    $"Cannot receive payment for invoice '{payment.CustomInvoice}' because Gate Pass No. is not entered.");
+            }
+
             string sql = @"
                 INSERT INTO FCustPayments(CustomInvoice, DT, AmtRcvd, Description, CustomPayment, FDBCNo, BankID, ExchRate, AmountEE)
                 VALUES (@CustomInvoice, @Date, @Amount, @Description, @IsCustomPayment, @FDBCNo, @BankID, @ExchangeRate, @Amount)";

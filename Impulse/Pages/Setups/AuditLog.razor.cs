@@ -30,6 +30,7 @@ namespace Impulse.Pages.Setups
 
         public List<string> DistinctUsers { get; set; } = new();
         public List<string> DistinctModules { get; set; } = new();
+        public List<string> DistinctScreens { get; set; } = new();
         public List<string> DistinctTables { get; set; } = new();
 
         public AppAuditLogModel? SelectedLog { get; set; }
@@ -47,6 +48,7 @@ namespace Impulse.Pages.Setups
             {
                 DistinctUsers = await AuditLogService.GetDistinctUsersAsync();
                 DistinctModules = await AuditLogService.GetDistinctModulesAsync();
+                DistinctScreens = await AuditLogService.GetDistinctScreensAsync();
                 DistinctTables = await AuditLogService.GetDistinctTablesAsync();
             }
             catch
@@ -69,6 +71,14 @@ namespace Impulse.Pages.Setups
                 var res = await AuditLogService.SearchAsync(Filter);
                 AuditItems = res.Items;
                 TotalCount = res.TotalCount;
+
+                if (TotalCount > 0 && !AuditItems.Any() && Filter.PageNumber > TotalPages)
+                {
+                    Filter.PageNumber = TotalPages;
+                    res = await AuditLogService.SearchAsync(Filter);
+                    AuditItems = res.Items;
+                    TotalCount = res.TotalCount;
+                }
             }
             catch (Exception ex)
             {

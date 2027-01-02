@@ -59,24 +59,27 @@ namespace DataAccessLibrary.DAC.Accounts
         public async Task<IEnumerable<CustomInvoiceAuthItemModel>> GetPendingInvoicesAsync(string? customerCode, string? country, DateTime fromDate, DateTime toDate)
         {
             using var db = new SqlConnection(_connectionString);
-            var sql = @"SELECT Curr, CustomInvoice, DT, CustCode, Country, TotalAmt, PackingInfo, ISNULL(AccNo, '') AS AccNo, TotalCustomAmt
-                        FROM dbo.VCustomInvoiceAuth
-                        WHERE DT >= @FromDate AND DT <= @ToDate";
+            var sql = @"SELECT v.Curr, v.CustomInvoice, v.DT, v.CustCode, v.Country, v.TotalAmt, v.PackingInfo,
+                               ISNULL(v.AccNo, '') AS AccNo, v.TotalCustomAmt,
+                               ISNULL(LTRIM(RTRIM(ci.GatePassNo)), '') AS GatePassNo
+                        FROM dbo.VCustomInvoiceAuth v
+                        INNER JOIN dbo.CustomInvoice ci ON ci.CustomInvoice = v.CustomInvoice
+                        WHERE v.DT >= @FromDate AND v.DT <= @ToDate";
             var parameters = new DynamicParameters();
             parameters.Add("@FromDate", fromDate.Date);
             parameters.Add("@ToDate", toDate.Date.AddDays(1).AddSeconds(-1));
 
             if (!string.IsNullOrEmpty(customerCode) && customerCode != "0")
             {
-                sql += " AND CustCode = @CustomerCode";
+                sql += " AND v.CustCode = @CustomerCode";
                 parameters.Add("@CustomerCode", customerCode);
             }
             if (!string.IsNullOrEmpty(country))
             {
-                sql += " AND Country = @Country";
+                sql += " AND v.Country = @Country";
                 parameters.Add("@Country", country);
             }
-            sql += " ORDER BY DT";
+            sql += " ORDER BY v.DT";
             return await db.QueryAsync<CustomInvoiceAuthItemModel>(sql, parameters);
         }
 
@@ -88,6 +91,29 @@ namespace DataAccessLibrary.DAC.Accounts
             using var transaction = db.BeginTransaction();
             try
             {
+                // Enforce GatePassNo on every invoice prior to posting authorization vouchers
+                var invoiceNos = request.Items
+                    .Select(x => x.CustomInvoice)
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Distinct()
+                    .ToList();
+
+                if (invoiceNos.Count > 0)
+                {
+                    var missingGatePassInvoices = (await db.QueryAsync<string>(
+                        @"SELECT CustomInvoice
+                          FROM dbo.CustomInvoice
+                          WHERE CustomInvoice IN @Invoices
+                            AND ISNULL(LTRIM(RTRIM(GatePassNo)), '') = ''",
+                        new { Invoices = invoiceNos }, transaction)).ToList();
+
+                    if (missingGatePassInvoices.Count > 0)
+                    {
+                        throw new InvalidOperationException(
+                            $"Cannot authorize invoice(s) without Gate Pass No.: {string.Join(", ", missingGatePassInvoices)}");
+                    }
+                }
+
                 int authorizedCount = 0;
                 foreach (var item in request.Items)
                 {

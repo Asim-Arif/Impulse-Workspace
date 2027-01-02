@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Setup;
 using DataAccessLibrary.Models.Setup;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Impulse.Services.Setup
@@ -14,18 +16,49 @@ namespace Impulse.Services.Setup
         private readonly IAuditLogDataAccess _auditDataAccess;
         private readonly AuthenticationStateProvider _authStateProvider;
         private readonly IHttpContextAccessor _httpContextAccessor;
+        private readonly IServiceProvider _serviceProvider;
         private readonly ILogger<AuditLogService> _logger;
 
         public AuditLogService(
             IAuditLogDataAccess auditDataAccess,
             AuthenticationStateProvider authStateProvider,
             IHttpContextAccessor httpContextAccessor,
+            IServiceProvider serviceProvider,
             ILogger<AuditLogService> logger)
         {
             _auditDataAccess = auditDataAccess;
             _authStateProvider = authStateProvider;
             _httpContextAccessor = httpContextAccessor;
+            _serviceProvider = serviceProvider;
             _logger = logger;
+        }
+
+        private string? ResolveCurrentScreenName(string? explicitScreenName)
+        {
+            if (!string.IsNullOrWhiteSpace(explicitScreenName))
+                return explicitScreenName.Trim();
+
+            string? rawPath = null;
+            try
+            {
+                var nav = _serviceProvider.GetService<NavigationManager>();
+                if (nav != null)
+                {
+                    rawPath = nav.ToBaseRelativePath(nav.Uri);
+                }
+            }
+            catch { }
+
+            if (string.IsNullOrWhiteSpace(rawPath))
+            {
+                try
+                {
+                    rawPath = _httpContextAccessor.HttpContext?.Request.Path.Value;
+                }
+                catch { }
+            }
+
+            return AuditScreenRegistry.Resolve(rawPath, explicitScreenName);
         }
 
         private async Task<(string UserName, string MachineName)> GetActorContextAsync()
@@ -76,7 +109,7 @@ namespace Impulse.Services.Setup
             return trimmed.Length <= maxLen ? trimmed : trimmed.Substring(0, maxLen);
         }
 
-        private Task InsertSafeAsync(string userName, string machineName, string module, string tableName, string recordKey, string action, string? summary, string? oldJson, string? newJson)
+        private Task InsertSafeAsync(string userName, string machineName, string module, string? screenName, string tableName, string recordKey, string action, string? summary, string? oldJson, string? newJson)
         {
             return _auditDataAccess.InsertAsync(new AppAuditLogModel
             {
@@ -84,6 +117,7 @@ namespace Impulse.Services.Setup
                 UserName = Trunc(userName, 100, "System"),
                 MachineName = Trunc(machineName, 100),
                 Module = Trunc(module, 50, "General"),
+                ScreenName = string.IsNullOrWhiteSpace(screenName) ? null : Trunc(screenName, 150),
                 TableName = Trunc(tableName, 128, "Unknown"),
                 RecordKey = Trunc(recordKey, 150, "-"),
                 Action = Trunc(action, 20, "Update"),
@@ -93,13 +127,14 @@ namespace Impulse.Services.Setup
             });
         }
 
-        public async Task LogCreateAsync(string module, string tableName, string recordKey, object? newValues, string? summary = null)
+        public async Task LogCreateAsync(string module, string tableName, string recordKey, object? newValues, string? summary = null, string? screenName = null)
         {
             try
             {
                 var (userName, machineName) = await GetActorContextAsync();
+                string? resolvedScreen = ResolveCurrentScreenName(screenName);
                 await InsertSafeAsync(
-                    userName, machineName, module, tableName, recordKey, "Create",
+                    userName, machineName, module, resolvedScreen, tableName, recordKey, "Create",
                     summary ?? $"Created {tableName} [{recordKey}]",
                     null,
                     AuditDiffHelper.SerializeSnapshot(newValues));
@@ -110,7 +145,7 @@ namespace Impulse.Services.Setup
             }
         }
 
-        public async Task LogUpdateAsync(string module, string tableName, string recordKey, object? oldValues, object? newValues, string? summary = null)
+        public async Task LogUpdateAsync(string module, string tableName, string recordKey, object? oldValues, object? newValues, string? summary = null, string? screenName = null)
         {
             try
             {
@@ -122,8 +157,9 @@ namespace Impulse.Services.Setup
                 }
 
                 var (userName, machineName) = await GetActorContextAsync();
+                string? resolvedScreen = ResolveCurrentScreenName(screenName);
                 await InsertSafeAsync(
-                    userName, machineName, module, tableName, recordKey, "Update",
+                    userName, machineName, module, resolvedScreen, tableName, recordKey, "Update",
                     summary ?? (changedCount > 0 ? $"Updated {tableName} [{recordKey}] ({changedCount} field(s) changed)" : $"Updated {tableName} [{recordKey}]"),
                     oldJson,
                     newJson);
@@ -134,13 +170,14 @@ namespace Impulse.Services.Setup
             }
         }
 
-        public async Task LogDeleteAsync(string module, string tableName, string recordKey, object? oldValues, string? summary = null)
+        public async Task LogDeleteAsync(string module, string tableName, string recordKey, object? oldValues, string? summary = null, string? screenName = null)
         {
             try
             {
                 var (userName, machineName) = await GetActorContextAsync();
+                string? resolvedScreen = ResolveCurrentScreenName(screenName);
                 await InsertSafeAsync(
-                    userName, machineName, module, tableName, recordKey, "Delete",
+                    userName, machineName, module, resolvedScreen, tableName, recordKey, "Delete",
                     summary ?? $"Deleted {tableName} [{recordKey}]",
                     AuditDiffHelper.SerializeSnapshot(oldValues),
                     null);
@@ -151,11 +188,12 @@ namespace Impulse.Services.Setup
             }
         }
 
-        public async Task LogActionAsync(string module, string tableName, string recordKey, string action, string? summary = null, object? oldValues = null, object? newValues = null)
+        public async Task LogActionAsync(string module, string tableName, string recordKey, string action, string? summary = null, object? oldValues = null, object? newValues = null, string? screenName = null)
         {
             try
             {
                 var (userName, machineName) = await GetActorContextAsync();
+                string? resolvedScreen = ResolveCurrentScreenName(screenName);
                 string? oldJson = null;
                 string? newJson = null;
 
@@ -175,7 +213,7 @@ namespace Impulse.Services.Setup
                 }
 
                 await InsertSafeAsync(
-                    userName, machineName, module, tableName, recordKey, action,
+                    userName, machineName, module, resolvedScreen, tableName, recordKey, action,
                     summary ?? $"{action} {tableName} [{recordKey}]",
                     oldJson,
                     newJson);
@@ -189,6 +227,7 @@ namespace Impulse.Services.Setup
         public Task<AuditLogPageResult> SearchAsync(AuditLogFilterModel filter) => _auditDataAccess.SearchAsync(filter);
         public Task<List<string>> GetDistinctUsersAsync() => _auditDataAccess.GetDistinctUsersAsync();
         public Task<List<string>> GetDistinctModulesAsync() => _auditDataAccess.GetDistinctModulesAsync();
+        public Task<List<string>> GetDistinctScreensAsync() => _auditDataAccess.GetDistinctScreensAsync();
         public Task<List<string>> GetDistinctTablesAsync() => _auditDataAccess.GetDistinctTablesAsync();
     }
 }

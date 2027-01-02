@@ -15,6 +15,8 @@ namespace DataAccessLibrary.Models.ViewModels.Accounts
         public int PackingInfo { get; set; }
         public string AccNo { get; set; } = string.Empty;
         public double TotalCustomAmt { get; set; }
+        public string GatePassNo { get; set; } = string.Empty;
+        public bool HasGatePass => !string.IsNullOrWhiteSpace(GatePassNo);
 
         // Helper derived fields for UI display (legacy ListView checkbox / inline exchange-rate editor state)
         public bool IsChecked { get; set; }

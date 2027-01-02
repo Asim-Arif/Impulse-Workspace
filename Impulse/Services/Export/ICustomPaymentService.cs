@@ -14,6 +14,7 @@ namespace Impulse.Services.Export
         Task<List<GenericDropDownModel>> GetPrcBanksAsync();
         Task<List<string>> GetCustomInvoicesForPaymentAsync(string custCode);
         Task<decimal> GetCustomInvoiceBalanceAsync(string customInvoice);
+        Task<string> GetCustomInvoiceGatePassNoAsync(string customInvoice);
         Task<bool> SaveReceivePaymentAsync(ReceivePaymentModel payment);
         Task<PostPrcModel> GetPrcDetailsAsync(int entryId);
         Task<string> PostPrcAsync(PostPrcModel model);

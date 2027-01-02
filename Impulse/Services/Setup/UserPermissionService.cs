@@ -15,6 +15,7 @@ namespace Impulse.Services.Setup
         private readonly AuthenticationStateProvider _authStateProvider;
         private readonly ILogger<UserPermissionService> _logger;
         private readonly Impulse.Services.Licensing.ILicenseService _licenseService;
+        private readonly IAuditLogService _auditLog;
 
         private bool _isInitialized = false;
         private string _currentUserName = string.Empty;
@@ -34,12 +35,14 @@ namespace Impulse.Services.Setup
             IUserPermissionDataAccess permissionData,
             AuthenticationStateProvider authStateProvider,
             ILogger<UserPermissionService> logger,
-            Impulse.Services.Licensing.ILicenseService licenseService)
+            Impulse.Services.Licensing.ILicenseService licenseService,
+            IAuditLogService auditLog)
         {
             _permissionData = permissionData;
             _authStateProvider = authStateProvider;
             _logger = logger;
             _licenseService = licenseService;
+            _auditLog = auditLog;
         }
 
         public async Task InitializeAsync(string? userName = null)
@@ -1171,11 +1174,23 @@ namespace Impulse.Services.Setup
         public Task<HashSet<string>> GetUserMenuOptionIdsAsync(int userId)
             => _permissionData.GetUserMenuOptionIdsAsync(userId);
 
-        public Task<bool> SaveUserMenuOptionsAsync(int userId, string moduleName, IEnumerable<string> selectedOptionIds)
-            => _permissionData.SaveUserMenuOptionsAsync(userId, moduleName, selectedOptionIds);
+        public async Task<bool> SaveUserMenuOptionsAsync(int userId, string moduleName, IEnumerable<string> selectedOptionIds)
+        {
+            var ids = selectedOptionIds?.ToList() ?? new List<string>();
+            var ok = await _permissionData.SaveUserMenuOptionsAsync(userId, moduleName, ids);
+            if (ok)
+                await _auditLog.LogUpdateAsync("Setup", "UserMenuPermissions", $"User-{userId}/{moduleName}", null, new { UserId = userId, Module = moduleName, OptionCount = ids.Count }, $"Updated {moduleName} permissions for User #{userId} ({ids.Count} option(s))");
+            return ok;
+        }
 
-        public Task<bool> SaveAllUserMenuOptionsAsync(int userId, IEnumerable<string> allOptionIds)
-            => _permissionData.SaveAllUserMenuOptionsAsync(userId, allOptionIds);
+        public async Task<bool> SaveAllUserMenuOptionsAsync(int userId, IEnumerable<string> allOptionIds)
+        {
+            var ids = allOptionIds?.ToList() ?? new List<string>();
+            var ok = await _permissionData.SaveAllUserMenuOptionsAsync(userId, ids);
+            if (ok)
+                await _auditLog.LogUpdateAsync("Setup", "UserMenuPermissions", $"User-{userId}", null, new { UserId = userId, OptionCount = ids.Count }, $"Updated all menu permissions for User #{userId} ({ids.Count} option(s))");
+            return ok;
+        }
 
         public IEnumerable<string> GetOptionAliases(string optionId)
         {
@@ -1217,6 +1232,7 @@ namespace Impulse.Services.Setup
                     });
                 }
                 await _permissionData.SyncMenuOptionsAsync(coreOptions);
+                await _auditLog.LogActionAsync("Setup", "MenuOptions", "All", "Update", "Reset/synced standard menu options catalog");
                 return true;
             }
             catch (Exception ex)

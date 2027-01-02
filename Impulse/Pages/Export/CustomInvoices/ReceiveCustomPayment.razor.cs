@@ -23,6 +23,10 @@ namespace Impulse.Pages.Export.CustomInvoices
         public CustomerLookupModel? SelectedCustomer { get; set; }
         public List<GenericDropDownModel> Banks { get; set; } = new();
         public List<string> CustomerInvoices { get; set; } = new();
+        public string SelectedInvoiceGatePassNo { get; set; } = string.Empty;
+        public bool IsGatePassMissing =>
+            !string.IsNullOrWhiteSpace(PaymentModel.CustomInvoice) &&
+            string.IsNullOrWhiteSpace(SelectedInvoiceGatePassNo);
 
         protected override async Task OnInitializedAsync()
         {
@@ -67,6 +71,10 @@ namespace Impulse.Pages.Export.CustomInvoices
 
             PaymentModel.ExchangeRate = await CustomPaymentService.GetCurrencyExchangeRateAsync(PaymentModel.Currency);
 
+            PaymentModel.CustomInvoice = string.Empty;
+            PaymentModel.Amount = 0;
+            SelectedInvoiceGatePassNo = string.Empty;
+
             CustomerInvoices = await CustomPaymentService.GetCustomInvoicesForPaymentAsync(cust.CustCode);
         }
 
@@ -81,8 +89,27 @@ namespace Impulse.Pages.Export.CustomInvoices
 
         public async Task OnInvoiceChanged(string invoice)
         {
-            PaymentModel.CustomInvoice = invoice;
-            PaymentModel.Amount = await CustomPaymentService.GetCustomInvoiceBalanceAsync(invoice);
+            PaymentModel.CustomInvoice = invoice ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(PaymentModel.CustomInvoice))
+            {
+                SelectedInvoiceGatePassNo = string.Empty;
+                PaymentModel.Amount = 0;
+                return;
+            }
+
+            PaymentModel.Amount = await CustomPaymentService.GetCustomInvoiceBalanceAsync(PaymentModel.CustomInvoice);
+            SelectedInvoiceGatePassNo = await CustomPaymentService.GetCustomInvoiceGatePassNoAsync(PaymentModel.CustomInvoice);
+
+            if (IsGatePassMissing)
+            {
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Warning,
+                    Summary = "Gate Pass No. Missing",
+                    Detail = $"Invoice '{PaymentModel.CustomInvoice}' does not have a Gate Pass No. Payment receiving is blocked until Gate Pass No. is entered.",
+                    Duration = 5000
+                });
+            }
         }
 
         public async Task SavePayment()
@@ -92,6 +119,19 @@ namespace Impulse.Pages.Export.CustomInvoices
             if (string.IsNullOrEmpty(PaymentModel.CustomInvoice))
             {
                 NotificationService.Notify(new NotificationMessage { Severity = NotificationSeverity.Warning, Summary = "Warning", Detail = "Please select a valid invoice." });
+                return;
+            }
+
+            SelectedInvoiceGatePassNo = await CustomPaymentService.GetCustomInvoiceGatePassNoAsync(PaymentModel.CustomInvoice);
+            if (IsGatePassMissing)
+            {
+                NotificationService.Notify(new NotificationMessage
+                {
+                    Severity = NotificationSeverity.Error,
+                    Summary = "Gate Pass No. Required",
+                    Detail = $"Cannot receive payment for invoice '{PaymentModel.CustomInvoice}' because Gate Pass No. is not entered.",
+                    Duration = 5000
+                });
                 return;
             }
 

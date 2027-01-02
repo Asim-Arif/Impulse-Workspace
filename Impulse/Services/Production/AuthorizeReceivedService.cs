@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Production;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Services.Setup;
 using Microsoft.Extensions.Logging;
 
 namespace Impulse.Services.Production
@@ -12,15 +13,18 @@ namespace Impulse.Services.Production
     {
         private readonly IAuthorizeReceivedDataAccess _dataAccess;
         private readonly IHubWorkflowOrchestrator _hubOrchestrator;
+        private readonly IAuditLogService _auditLog;
         private readonly ILogger<AuthorizeReceivedService> _logger;
 
         public AuthorizeReceivedService(
             IAuthorizeReceivedDataAccess dataAccess,
             IHubWorkflowOrchestrator hubOrchestrator,
+            IAuditLogService auditLog,
             ILogger<AuthorizeReceivedService> logger)
         {
             _dataAccess = dataAccess;
             _hubOrchestrator = hubOrchestrator;
+            _auditLog = auditLog;
             _logger = logger;
         }
 
@@ -65,6 +69,21 @@ namespace Impulse.Services.Production
 
             if (success && items != null && items.Any())
             {
+                var checkedItems = items.Where(i => i.IsChecked).ToList();
+                await _auditLog.LogActionAsync(
+                    "Production",
+                    "VendRcvdDetail",
+                    checkedItems.Count == 1 ? (!string.IsNullOrWhiteSpace(checkedItems[0].LotNo) ? checkedItems[0].LotNo : checkedItems[0].EntryID.ToString()) : $"{checkedItems.Count} lots",
+                    "Approve",
+                    $"Authorized {checkedItems.Count} received lot(s) (Inspector: {inspectorEmpId})",
+                    null,
+                    new
+                    {
+                        InspectorEmpId = inspectorEmpId,
+                        Count = checkedItems.Count,
+                        Lots = checkedItems.Select(x => new { x.EntryID, x.LotNo, x.ItemCode, x.RcvdQty, x.Wastage, x.ReWorkQty }).Take(50).ToList()
+                    });
+
                 try
                 {
                     var distinctAuthorizedLots = items

@@ -1,5 +1,6 @@
 using DataAccessLibrary.Interface.Stock;
 using DataAccessLibrary.Models.ViewModels.Stock;
+using Impulse.Services.Setup;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -9,10 +10,12 @@ namespace Impulse.Services.Stock
     public class VendorBillingListService : IVendorBillingListService
     {
         private readonly IVendorBillingListDataAccess _dataAccess;
+        private readonly IAuditLogService _auditLog;
 
-        public VendorBillingListService(IVendorBillingListDataAccess dataAccess)
+        public VendorBillingListService(IVendorBillingListDataAccess dataAccess, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
+            _auditLog = auditLog;
         }
 
         public Task<IEnumerable<VendorBillingListViewModel>> GetVendorBillingListAsync(DateTime fromDate, DateTime toDate, string vendorId, bool isSample, int catalogType = 0)
@@ -25,9 +28,10 @@ namespace Impulse.Services.Stock
             return _dataAccess.GetVendorsAsync();
         }
 
-        public Task DeleteVendorBillAsync(int entryId)
+        public async Task DeleteVendorBillAsync(int entryId)
         {
-            return _dataAccess.DeleteVendorBillAsync(entryId);
+            await _dataAccess.DeleteVendorBillAsync(entryId);
+            await _auditLog.LogDeleteAsync("Stock", "VendorBills", entryId.ToString(), new { EntryId = entryId }, $"Deleted vendor bill #{entryId}");
         }
     }
 }

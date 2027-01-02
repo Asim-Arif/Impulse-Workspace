@@ -1,6 +1,7 @@
 using DataAccessLibrary.Interface.Stock;
 using DataAccessLibrary.Models.ViewModels.Company;
 using DataAccessLibrary.Models.ViewModels.Stock;
+using Impulse.Services.Setup;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -9,10 +10,12 @@ namespace Impulse.Services.Stock
     public class SFMovementService : ISFMovementService
     {
         private readonly ISFMovementDataAccess _dataAccess;
+        private readonly IAuditLogService _auditLog;
 
-        public SFMovementService(ISFMovementDataAccess dataAccess)
+        public SFMovementService(ISFMovementDataAccess dataAccess, IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
+            _auditLog = auditLog;
         }
 
         public Task<List<ItemViewModel>> GetArticlesAsync() => _dataAccess.GetArticlesAsync();
@@ -31,6 +34,12 @@ namespace Impulse.Services.Stock
 
         public Task<int> GetTargetLocationQtyAsync(string itemId, int processId, int shelfRefId) => _dataAccess.GetTargetLocationQtyAsync(itemId, processId, shelfRefId);
 
-        public Task<bool> TransferLocationAsync(SFMovementRequest request) => _dataAccess.TransferLocationAsync(request);
+        public async Task<bool> TransferLocationAsync(SFMovementRequest request)
+        {
+            var ok = await _dataAccess.TransferLocationAsync(request);
+            if (ok)
+                await _auditLog.LogActionAsync("Stock", "StockOrderOpening", request.SOO_EntryID.ToString(), "Transfer", $"Moved SF stock ({request.ItemID}, Qty: {request.QtyToMove}) to {request.TargetLocationDisplay}", null, request);
+            return ok;
+        }
     }
 }

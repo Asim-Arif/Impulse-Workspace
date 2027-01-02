@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using DataAccessLibrary.Interface.Production;
 using DataAccessLibrary.Models.ViewModels.Accounts;
 using DataAccessLibrary.Models.ViewModels.Production;
+using Impulse.Services.Setup;
 
 namespace Impulse.Services.Production
 {
@@ -12,15 +13,18 @@ namespace Impulse.Services.Production
         private readonly IMakerBillingListDataAccess _dataAccess;
         private readonly IVoucherService _voucherService;
         private readonly IAuditService _auditService;
+        private readonly IAuditLogService _auditLog;
 
         public MakerBillingListService(
             IMakerBillingListDataAccess dataAccess,
             IVoucherService voucherService,
-            IAuditService auditService)
+            IAuditService auditService,
+            IAuditLogService auditLog)
         {
             _dataAccess = dataAccess;
             _voucherService = voucherService;
             _auditService = auditService;
+            _auditLog = auditLog;
         }
 
         public Task<List<LookupItemInt>> GetMakersAsync() => _dataAccess.GetMakersAsync();
@@ -85,9 +89,18 @@ namespace Impulse.Services.Production
 
             await _voucherService.SaveVoucherAsync(voucher);
             await _dataAccess.RecordPaymentVoucherAsync(request.MPB_RefID, vchrNo, request.Amount);
+            await _auditLog.LogCreateAsync("Production", "MakerPostedBills_Payment", vchrNo,
+                new { request.MPB_RefID, request.BillNo, request.VendID, request.MakerName, request.Amount, request.PaymentMode, VoucherNo = vchrNo },
+                $"Posted payment voucher {vchrNo} ({request.Amount:N2}) against Maker Bill #{request.BillNo}");
             return vchrNo;
         }
 
-        public Task<bool> DeletePostedBillAsync(long entryId, string userName) => _dataAccess.DeletePostedBillAsync(entryId, userName);
+        public async Task<bool> DeletePostedBillAsync(long entryId, string userName)
+        {
+            var ok = await _dataAccess.DeletePostedBillAsync(entryId, userName);
+            if (ok)
+                await _auditLog.LogDeleteAsync("Production", "MakerPostedBills", entryId.ToString(), new { EntryId = entryId, UserName = userName }, $"Deleted posted maker bill #{entryId}");
+            return ok;
+        }
     }
 }

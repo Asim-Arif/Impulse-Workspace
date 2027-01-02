@@ -10,6 +10,7 @@ namespace DataAccessLibrary.Interface.Setup
         Task<AuditLogPageResult> SearchAsync(AuditLogFilterModel filter);
         Task<List<string>> GetDistinctUsersAsync();
         Task<List<string>> GetDistinctModulesAsync();
+        Task<List<string>> GetDistinctScreensAsync();
         Task<List<string>> GetDistinctTablesAsync();
     }
 }

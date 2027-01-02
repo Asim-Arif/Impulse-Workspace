@@ -1367,6 +1367,13 @@ a, .btn-link {
     background-color: rgb(7, 44, 96);    
 }
 
+/* Ensure all BlazorContextMenu overlays stay above toolbars, typeaheads, and sticky headers */
+.blazor-context-menu,
+.blazor-context-menu--default,
+.win11-context-menu-container {
+    z-index: 100000 !important;
+}
+
 /* --- Win11 Context Menu Container --- */
 .win11-context-menu-container {
     /* 1. Set the subtle blue tint and transparency using RGBA */
@@ -1385,6 +1392,7 @@ a, .btn-link {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important;
     font-weight: 400;
     cursor: default;
+    z-index: 100000 !important;
 }
 
 /* --- Menu Items --- */
